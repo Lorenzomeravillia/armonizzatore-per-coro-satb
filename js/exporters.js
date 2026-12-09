@@ -27,7 +27,7 @@
         const pickup = b === 0 && lenAll < barLen;
         while (s < e) {
           const posInBar = pickup ? s - bars[b] + (barLen - lenAll) : s - bars[b];
-          const L = pickLen(posInBar, e - s, barLen);
+          const L = pickLen(T.alignPos(song.meter, posInBar), T.groupLimit(song.meter, posInBar, e - s), barLen);
           out[b].push({ start: s, dur: L, midi: ev.midi, spell: ev.spell, lyric: (s === ev.start ? ev.lyric : null), cont: s !== ev.start, tieNext: ev.midi != null && s + L < ev.start + ev.dur, mel: !!ev.mel, melisma: !!ev.melisma && s === ev.start });
           s += L;
         }
@@ -78,12 +78,12 @@
     const sig = T.keySig(song.key.fifths);
     const chordCuts = song.chords.map(c => c.start);
     const M = res.voices.map((ev, i) => measures(song, ev, i === 0 ? chordCuts : null));
-    const beat = E.beatLen(song), barLen = E.barLen(song);
+    const barLen = E.barLen(song), gStarts = new Set(T.groupStarts(song.meter));
     const chordAtStart = {};
     for (const c of song.chords) chordAtStart[c.start] = c.ch.sym;
     let h = 'X:1\nT:' + (song.title || 'Armonizzazione') + '\n';
     h += 'C:Armonizzazione a 4 voci miste\n';
-    h += 'M:' + song.meter.num + '/' + song.meter.den + '\nL:1/16\nQ:1/4=' + Math.round(song.tempo) + '\n';
+    h += 'M:' + T.meterAbc(song.meter) + '\nL:1/16\nQ:1/4=' + Math.round(song.tempo) + '\n';
     if (o.barNumbers) h += '%%barnumbers 1\n';
     if (short) {
       h += '%%score [(S A) (T B)]\n';
@@ -103,9 +103,13 @@
           const state = {};
           const pieces = M[v].out[b];
           const barStart = M[v].bars[b];
+          // posizione nella battuta intera (anche in levare): le crome si uniscono per movimento
+          const off = b === 0 && E.hasPickup(song) ? barLen - (M[v].bounds[1] - barStart) : 0;
+          // chiave di violino ottava sotto: le note si scrivono un'ottava sopra il suono
+          const up = !short && PART[v].clef === 'treble-8';
           pieces.forEach((p, k) => {
-            const pos = p.start - barStart;
-            if (k > 0 && pos % beat === 0) line += ' ';
+            const pos = p.start - barStart + off;
+            if (k > 0 && gStarts.has(pos)) line += ' ';
             if (v === 0 && o.chords && chordAtStart[p.start] != null) line += '"' + esc(chordAtStart[p.start]) + '"';
             const d = p.dur === 1 ? '' : String(p.dur);
             if (p.midi == null) {
@@ -119,7 +123,7 @@
               line += r + d;
             }
             else {
-              line += abcPitch(p.spell, state, sig) + d + (p.tieNext ? '-' : '');
+              line += abcPitch(up ? Object.assign({}, p.spell, { oct: p.spell.oct + 1 }) : p.spell, state, sig) + d + (p.tieNext ? '-' : '');
               // nota in più sulla stessa sillaba: linea di prolungamento (o niente dopo un trattino)
               let tok = p.cont ? '*' : p.melisma ? (ly.length && /[^\\]-$/.test(ly[ly.length - 1]) ? '*' : '_') : lyricToken(p.lyric);
               if (o.lyricsFor === 'mel' && !p.mel) tok = '*';
@@ -181,7 +185,7 @@
         const pickup = b === 0 && len < barLen;
         x += '<measure number="' + (pickup ? 0 : (E.hasPickup(song) ? b : b + 1)) + '"' + (pickup ? ' implicit="yes"' : '') + '>';
         if (b === 0) {
-          x += '<attributes><divisions>4</divisions><key><fifths>' + song.key.fifths + '</fifths><mode>' + song.key.mode + '</mode></key><time><beats>' + song.meter.num + '</beats><beat-type>' + song.meter.den + '</beat-type></time>';
+          x += '<attributes><divisions>4</divisions><key><fifths>' + song.key.fifths + '</fifths><mode>' + song.key.mode + '</mode></key><time><beats>' + T.meterAbc(song.meter).split('/')[0] + '</beats><beat-type>' + song.meter.den + '</beat-type></time>';
           const cl = PART[v].clef;
           x += cl === 'bass' ? '<clef><sign>F</sign><line>4</line></clef>' : '<clef><sign>G</sign><line>2</line>' + (cl === 'treble-8' ? '<clef-octave-change>-1</clef-octave-change>' : '') + '</clef>';
           x += '</attributes>';

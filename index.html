@@ -202,6 +202,7 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
 .edscore .ed-sel{fill:#3b3fb6}
 .edscore .ed-play{fill:#e8590c}
 .edcaret{position:absolute;width:3px;border-radius:2px;background:#3b3fb6;pointer-events:none;animation:edblink 1.1s steps(2,start) infinite}
+.edcaret.ch{background:#d97706;width:4px}
 @keyframes edblink{to{visibility:hidden}}
 .edtail{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:2px 2px 6px;font-size:12.5px;color:#5b6170}
 .edtail .btn.small{min-height:30px;padding:3px 9px;font-size:12.5px}
@@ -264,6 +265,22 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
 .chb[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chb[aria-pressed=true] span{color:inherit;opacity:.75}
 .chrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+.chstrip{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;padding:2px 0;min-height:60px}
+.chstrip::-webkit-scrollbar{display:none}
+.chs{flex:1 0 30px;min-width:30px;min-height:56px;display:grid;grid-template-rows:12px 22px 14px;place-items:center;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);cursor:pointer;padding:3px 1px;font:500 11px Inter,sans-serif}
+.chs.gs{margin-left:5px}.chs.gs:first-child{margin-left:0}
+.chs i{font-style:normal;font-size:10px;color:var(--mute)}
+.chs b{font:700 13px Inter,sans-serif;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+.chs small{font-size:10px;color:var(--mute)}
+.chs[aria-pressed=true]{border-color:var(--v3);box-shadow:inset 0 0 0 2px var(--v3)}
+.chs:disabled{opacity:.35;cursor:default}
+.chnow b{color:var(--ink);font-weight:600;margin-right:4px}
+.chadv{display:grid;gap:5px;font-size:13.5px;color:var(--mute)}
+.chadv .seg button{font-size:13px;padding:7px 4px;min-height:36px}
+div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
+#edNewClef button,#edNewMeter button{font-size:13.5px;padding:8px 3px}
+.edstart{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.edstart .btn{white-space:normal;padding:10px 8px;line-height:1.2}
 .lyrlist{display:grid;gap:10px}
 .lyrlist .lh{display:flex;gap:8px;align-items:baseline}.lyrlist .lh span{font-weight:400;color:var(--mute);font-size:12.5px}
 .lyrlist textarea{font:16px/1.4 Inter,sans-serif}
@@ -288,8 +305,8 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
   <aside class="side" aria-label="Melodia, accordi e impostazioni">
     <section class="sec">
       <h2>Melodia</h2>
-      <button type="button" class="btn primary" id="openEd">✎ Scrivi o correggi con l'editor</button>
-      <p class="hint">Tocchi il rigo all'altezza della nota e la senti, poi scegli la durata. Le battute si sistemano da sole; accordi e testo si aggiungono dopo.</p>
+      <div class="edstart"><button type="button" class="btn primary" id="openEdNew">✎ Melodia nuova</button><button type="button" class="btn" id="openEd">✎ Correggi questa</button></div>
+      <p class="hint">Nell'editor tocchi il rigo all'altezza della nota e la senti, poi scegli la durata. Le battute si sistemano da sole; accordi e testo si aggiungono dopo. «Melodia nuova» parte da un foglio vuoto: scegli chiave, tonalità e tempo.</p>
       <div class="seg" role="group" aria-label="Origine della melodia">
         <button type="button" id="tabAbc" aria-pressed="true">Scrivi in ABC</button>
         <button type="button" id="tabFile" aria-pressed="false">Carica un file</button>
@@ -465,7 +482,7 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
       <button type="button" class="eda play" id="edPlay" aria-pressed="false" aria-label="Ascolta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg><span id="edPlayTxt">Ascolta</span></button>
       <button type="button" class="eda" id="edChordBtn">Accordo</button>
       <button type="button" class="eda" id="edLyrBtn">Testo</button>
-      <button type="button" class="eda" id="edTie" aria-pressed="false" aria-label="Legatura">Lega<span class="edfull">tura</span></button>
+      <button type="button" class="eda" id="edTie" aria-pressed="false" aria-label="Legatura"><span>Lega<span class="edfull">tura</span></span></button>
       <span class="edsp"></span>
       <button type="button" class="eda ic" id="edUndo" aria-label="Annulla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H4V2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 7.5A8 8 0 1 1 6 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
       <button type="button" class="eda ic" id="edRedo" aria-label="Ripeti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7h5V2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 7.5A8 8 0 1 0 18 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
@@ -499,16 +516,17 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
       <button type="button" class="edok" id="edOk" aria-label="Inserisci la nota" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div class="edsh" id="edChords" hidden role="region" aria-label="Accordi">
-      <div class="shead"><h3>Accordo</h3><span class="where" id="edChWhere"></span><span class="edsp"></span>
-        <button type="button" class="btn small" id="edChPrev" aria-label="Nota prima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <button type="button" class="btn small" id="edChNext" aria-label="Nota dopo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="shead"><h3>Accordi</h3><span class="edsp"></span>
+        <button type="button" class="btn small" id="edChPrev" aria-label="Battuta prima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn small" id="edChNext" aria-label="Battuta dopo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="btn small primary" id="edChClose">Fatto</button></div>
-      <p class="hint" id="edChNow"></p>
+      <div class="chstrip" id="edChStrip" role="group" aria-label="Punto della battuta, a crome: tocca dove comincia l'accordo"></div>
+      <p class="hint chnow"><b id="edChWhere"></b> <span id="edChNow"></span></p>
       <div class="chgrid" id="edChGrid"></div>
       <div class="chrow"><input type="text" id="edChTxt" placeholder="Altra sigla: Am7, D/F#, E7b9" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Altra sigla">
         <button type="button" class="btn small" id="edChUse">Usa</button>
         <button type="button" class="btn small" id="edChDel">Togli</button></div>
-      <label class="chk" for="edChAuto"><input type="checkbox" id="edChAuto" checked> Dopo la scelta passa alla battuta seguente</label>
+      <div class="chadv"><span>Dopo la scelta vai</span><div class="seg" id="edChAdv" role="group" aria-label="Dopo la scelta dell'accordo"><button type="button" data-adv="bar" aria-pressed="true">alla battuta dopo</button><button type="button" data-adv="beat" aria-pressed="false">al tempo dopo</button><button type="button" data-adv="stay" aria-pressed="false">resta qui</button></div></div>
     </div>
     <div class="edsh" id="edLyr" hidden role="region" aria-label="Testo">
       <div class="shead"><h3>Testo</h3><span class="edsp"></span><button type="button" class="btn small primary" id="edLyrClose">Fatto</button></div>
@@ -517,21 +535,39 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
       <p><button type="button" class="btn small" id="edLyrAdd">+ Aggiungi una strofa</button></p>
     </div>
     <div class="edsh" id="edSet" hidden role="region" aria-label="Brano">
-      <div class="shead"><h3>Brano</h3><span class="edsp"></span><button type="button" class="btn small primary" id="edSetClose">Fatto</button></div>
+      <div class="shead"><h3>Brano</h3><span class="edsp"></span><button type="button" class="btn small" id="edSetNew">Foglio nuovo</button><button type="button" class="btn small primary" id="edSetClose">Fatto</button></div>
       <label class="f" for="edSetTitle">Titolo<input type="text" id="edSetTitle" autocomplete="off"></label>
       <div class="row">
+        <label class="f" for="edSetClef">Chiave<select id="edSetClef"></select></label>
         <label class="f" for="edSetKey">Tonalità<select id="edSetKey"></select></label>
-        <label class="f" for="edSetMeter">Tempo<select id="edSetMeter"></select></label>
       </div>
       <div class="row">
-        <label class="f" for="edSetPick">Levare (prima della battuta 1)<select id="edSetPick"></select></label>
+        <label class="f" for="edSetMeter">Tempo<select id="edSetMeter"></select></label>
+        <label class="f" for="edSetPick">Levare<select id="edSetPick"></select></label>
+      </div>
+      <div class="row">
         <label class="f" for="edSetTempo">Metronomo (♩ al minuto)<input type="number" id="edSetTempo" min="30" max="240" step="1"></label>
       </div>
       <p><button type="button" class="btn small" id="edSetBar1">La battuta 1 comincia dalla nota scelta</button></p>
       <p class="hint">Cambiare tonalità tiene le stesse note (cambia solo come sono scritte); per spostarle tutte usa la trasposizione.</p>
       <p class="acts"><button type="button" class="btn small" id="edSetDown">Trasporta ½ tono giù</button> <button type="button" class="btn small" id="edSetUp">Trasporta ½ tono su</button></p>
       <label class="chk" for="edSetFast"><input type="checkbox" id="edSetFast"> Scrittura veloce: la nota entra appena alzi il dito (con la durata scelta per ultima)</label>
-      <p class="acts"><button type="button" class="btn small" id="edSetPage">Riprendi la melodia della pagina</button> <button type="button" class="btn small" id="edSetNew">Nuova melodia</button></p>
+      <p class="acts"><button type="button" class="btn small" id="edSetPage">Riprendi la melodia della pagina</button></p>
+    </div>
+    <div class="edsh" id="edNew" hidden role="region" aria-label="Foglio nuovo">
+      <div class="shead"><h3>Foglio nuovo</h3><span class="edsp"></span><button type="button" class="btn small" id="edNewCancel">Annulla</button><button type="button" class="btn small primary" id="edNewGo">Comincia</button></div>
+      <label class="f" for="edNewTitle">Titolo<input type="text" id="edNewTitle" autocomplete="off" placeholder="Nuova melodia"></label>
+      <div class="f"><span class="fl">Chiave</span><div class="seg" id="edNewClef" role="group" aria-label="Chiave"><button type="button" data-clef="treble" aria-pressed="true">Violino</button><button type="button" data-clef="treble-8" aria-pressed="false">Violino 8ª sotto</button><button type="button" data-clef="bass" aria-pressed="false">Basso</button></div></div>
+      <div class="f"><span class="fl">Tempo</span><div class="seg" id="edNewMeter" role="group" aria-label="Tempo"><button type="button" data-m="4/4" aria-pressed="true">4/4</button><button type="button" data-m="3/4" aria-pressed="false">3/4</button><button type="button" data-m="7/8:2+2+3" aria-pressed="false">7/8</button><button type="button" data-m="5/4" aria-pressed="false">5/4</button></div>
+        <select id="edNewMeterAll" aria-label="Tutti i tempi, anche irregolari"></select></div>
+      <div class="row">
+        <label class="f" for="edNewKey">Tonalità<select id="edNewKey"></select></label>
+        <label class="f" for="edNewPick">Levare<select id="edNewPick"></select></label>
+      </div>
+      <div class="row">
+        <label class="f" for="edNewTempo">Metronomo (♩ al minuto)<input type="number" id="edNewTempo" min="30" max="240" step="1" value="90"></label>
+      </div>
+      <p class="hint">Violino 8ª sotto è la chiave dei tenori: si legge come quella di violino e suona un'ottava sotto. Nei tempi irregolari (7/8, 5/8, 9/8, 11/8…) i numeri tra parentesi dicono come si raggruppano le crome. Le stanghette si mettono da sole: non serve far tornare le battute.</p>
     </div>
   </div>
   <div class="edtoast" id="edToast" role="status" aria-live="polite"></div>

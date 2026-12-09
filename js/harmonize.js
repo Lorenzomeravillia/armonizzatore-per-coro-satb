@@ -29,7 +29,9 @@
     let b = 0;
     while (b + 1 < bars.length && bars[b + 1] <= t) b++;
     const no = hasPickup(song) ? b : b + 1;
-    const beat = Math.floor((t - bars[b]) / beatLen(song)) + 1;
+    // movimento: nella battuta in levare si conta come nella battuta intera (i tempi irregolari per gruppi)
+    const bl = barLen(song), inBar = b === 0 && hasPickup(song) ? t - bars[0] + bl - (bars[1] - bars[0]) : t - bars[b];
+    const beat = T.groupIndex(song.meter, inBar) + 1;
     return 'batt. ' + no + (beat > 1 ? ' (' + beat + '° tempo)' : '');
   }
   function chordAt(song, t) {

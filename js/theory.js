@@ -170,5 +170,66 @@
     return m ? m[1] : '';
   }
 
-  S.theory = { STEP_PC, LETTERS, NAMES_IT, mod, midiOf, spellWithLetter, spellInKey, keySig, keyTonic, keyFromTonic, keyName, noteName, parseChord, chordPcs, toneOfPc, spellInChord, transposeChord, MAJOR_FIFTHS_BY_PC };
+  // ---------- tempi ----------
+  // gruppi di crome dei tempi irregolari (musica popolare balcanica e dell'Est): la prima è quella proposta
+  const GROUPINGS = {
+    5: [[2, 3], [3, 2]],
+    7: [[2, 2, 3], [3, 2, 2], [2, 3, 2]],
+    8: [[3, 3, 2], [3, 2, 3], [2, 3, 3]],
+    9: [[3, 3, 3], [2, 2, 2, 3], [2, 2, 3, 2], [3, 2, 2, 2]],
+    10: [[3, 3, 2, 2], [2, 2, 3, 3], [3, 2, 2, 3]],
+    11: [[2, 2, 3, 2, 2], [3, 2, 2, 2, 2], [2, 2, 2, 2, 3]],
+    13: [[2, 2, 3, 2, 2, 2], [3, 2, 2, 2, 2, 2], [2, 2, 2, 2, 2, 3]],
+  };
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  // movimenti della battuta in sedicesimi: semiminime nei tempi semplici, semiminime puntate nei composti,
+  // gruppi di 2 e 3 crome negli irregolari
+  function meterGroups(m) {
+    const u = 16 / m.den;
+    if (m.groups && m.groups.length > 1 && sum(m.groups) === m.num) return m.groups.map(g => g * u);
+    if (m.den >= 8) {
+      if (m.num % 3 === 0) return Array(m.num / 3).fill(3 * u);
+      const g = GROUPINGS[m.num] ? GROUPINGS[m.num][0] : null;
+      if (g) return g.map(x => x * u);
+      const out = Array(Math.floor(m.num / 2)).fill(2 * u);
+      if (m.num % 2) out[out.length - 1] += u;
+      return out;
+    }
+    return Array(m.num).fill(u);
+  }
+  // inizio di ogni movimento nella battuta (lo 0 compreso)
+  function groupStarts(m) { const out = [0]; let a = 0; for (const g of meterGroups(m)) { a += g; out.push(a); } out.pop(); return out; }
+  function groupIndex(m, pos) { const st = groupStarts(m); let k = 0; while (k + 1 < st.length && st[k + 1] <= pos) k++; return k; }
+  // posizione per allineare i valori: dall'inizio del gruppo nei tempi in ottavi, dall'inizio della battuta negli altri
+  function alignPos(m, pos) { return m.den >= 8 ? pos - groupStarts(m)[groupIndex(m, pos)] : pos; }
+  // tempi in ottavi (composti e irregolari): una nota non scavalca un movimento, a meno di cominciare
+  // all'inizio di un movimento e di finire alla fine di un altro. Restituisce quanto può durare il pezzo da pos.
+  function groupLimit(m, pos, len) {
+    if (m.den < 8) return len;
+    const ends = []; let a = 0;
+    for (const g of meterGroups(m)) { a += g; ends.push(a); }
+    const next = ends.find(b => b > pos);
+    if (next == null || pos + len <= next) return len;
+    const atStart = pos === 0 || ends.includes(pos);
+    if (!atStart) return next - pos;
+    // fino alla fine di un movimento, con un valore che si scrive con una nota sola (o puntata)
+    const ONE = [1, 2, 3, 4, 6, 8, 12, 16, 24];
+    let best = next;
+    for (const e of ends) if (e <= pos + len && ONE.includes(e - pos)) best = e;
+    return best - pos;
+  }
+  const explicitGroups = m => !!(m.groups && m.groups.length > 1 && sum(m.groups) === m.num);
+  // "7/8 (2+2+3)" per le persone, "2+2+3/8" per l'ABC, "2+2+3" per MusicXML
+  function meterLabel(m) { return m.num + '/' + m.den + (explicitGroups(m) ? ' (' + m.groups.join('+') + ')' : ''); }
+  function meterAbc(m) { return (explicitGroups(m) ? m.groups.join('+') : m.num) + '/' + m.den; }
+  // "3+2+2" o "7" con il denominatore: { num, den, groups? }
+  function parseMeter(beats, den) {
+    const parts = String(beats).split('+').map(x => parseInt(x, 10)).filter(x => x > 0);
+    if (!parts.length || !(den > 0)) return null;
+    const m = { num: sum(parts), den: +den };
+    if (parts.length > 1) m.groups = parts;
+    return m;
+  }
+
+  S.theory = { GROUPINGS, meterGroups, groupStarts, groupIndex, alignPos, groupLimit, meterLabel, meterAbc, parseMeter, STEP_PC, LETTERS, NAMES_IT, mod, midiOf, spellWithLetter, spellInKey, keySig, keyTonic, keyFromTonic, keyName, noteName, parseChord, chordPcs, toneOfPc, spellInChord, transposeChord, MAJOR_FIFTHS_BY_PC };
 })(globalThis.SATB = globalThis.SATB || {});

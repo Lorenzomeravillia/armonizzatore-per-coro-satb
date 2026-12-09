@@ -8,12 +8,14 @@
   const LET = 'CDEFGAB';
 
   function emptyDoc() {
-    return { title: 'Nuova melodia', key: { fifths: 0, mode: 'major' }, meter: { num: 4, den: 4 }, pickup: 0, tempo: 90, notes: [], lyrics: [''] };
+    return { title: 'Nuova melodia', clef: 'treble', key: { fifths: 0, mode: 'major' }, meter: { num: 4, den: 4 }, pickup: 0, tempo: 90, notes: [], lyrics: [''] };
   }
   const barLen = doc => doc.meter.num * 16 / doc.meter.den;
-  // raggruppamento delle crome: a gruppi di tre nei tempi composti, per semiminima negli altri
-  const beamLen = doc => (doc.meter.den === 8 && doc.meter.num % 3 === 0) ? 6 : doc.meter.den === 2 ? 8 : 4;
-  const beatLen = doc => (doc.meter.den === 8 && doc.meter.num % 3 === 0 && doc.meter.num > 3) ? 6 : 16 / doc.meter.den;
+  // movimenti (anche i gruppi dei tempi irregolari, 7/8 = 2+2+3 ...): servono per unire le crome e contare i tempi
+  const beatLen = doc => T.meterGroups(doc.meter)[0];
+  // chiavi: riga più bassa del pentagramma (in gradi: ottava * 7 + nota). Violino ottava sotto: suona un'ottava sotto
+  const CLEFS = { treble: { line: 30, name: 'Violino' }, 'treble-8': { line: 23, name: 'Violino ottava sotto (tenori)' }, bass: { line: 18, name: 'Basso' } };
+  const clefLine = doc => (CLEFS[doc.clef] || CLEFS.treble).line;
 
   // ---------- altezze ----------
   const dia = sp => sp.oct * 7 + LET.indexOf(sp.step);
@@ -48,7 +50,7 @@
   function posLabel(doc, t) {
     const b = barOf(doc, t), bs = barStartOf(doc, t), bl = barLen(doc);
     const inBar = (doc.pickup > 0 && b === 0) ? t - bs + (bl - doc.pickup) : t - bs;
-    const beat = Math.floor(inBar / beatLen(doc)) + 1;
+    const beat = T.groupIndex(doc.meter, inBar) + 1;
     return 'batt. ' + b + (beat > 1 ? ', ' + beat + '° tempo' : '');
   }
   // stanghette fino alla fine (posizioni in sedicesimi, senza lo 0)
@@ -140,18 +142,18 @@
   // Restituisce l'ABC e, per ogni nota o pausa disegnata, l'indice della nota del modello.
   function toABC(doc, o) {
     o = Object.assign({ forView: false, barsPerLine: 4, barNumbers: false }, o || {});
-    const bl = barLen(doc), beam = beamLen(doc), compound = doc.meter.den === 8 && doc.meter.num % 3 === 0;
+    const bl = barLen(doc), gs = new Set(T.groupStarts(doc.meter)), up8 = doc.clef === 'treble-8';
     // nel disegno dell'editor niente titolo né metronomo: stanno nella barra in alto
     let h = 'X:1\n' + (o.forView ? '' : 'T:' + (doc.title || 'Senza titolo').replace(/\n/g, ' ') + '\n');
-    h += 'M:' + doc.meter.num + '/' + doc.meter.den + '\nL:1/8\n';
+    h += 'M:' + T.meterAbc(doc.meter) + '\nL:1/8\n';
     if (doc.tempo && !o.forView) h += 'Q:1/4=' + Math.round(doc.tempo) + '\n';
     if (o.barNumbers) h += '%%barnumbers 1\n';
-    h += 'K:' + abcKey(doc.key) + '\n';
-    const pieces = [];
+    h += 'K:' + abcKey(doc.key) + (doc.clef && doc.clef !== 'treble' ? ' clef=' + doc.clef : '') + '\n';
+    const pieces = [], times = [];
     const end = total(doc);
     if (!doc.notes.length) {
-      if (o.forView) { h += 'x' + abcDur(doc.pickup || bl) + ' |\n'; pieces.push(-1); }
-      return { abc: h, pieces };
+      if (o.forView) { h += 'x' + abcDur(doc.pickup || bl) + ' |\n'; pieces.push(-1); times.push(0); }
+      return { abc: h, pieces, times };
     }
     const lines = barLines(doc, end);
     const bounds = [0].concat(lines, [end]);
@@ -165,19 +167,21 @@
     let b = 0;
     doc.notes.forEach((n, i) => {
       const s0 = st[i], e0 = s0 + n.d;
+      // accordi dentro la nota: la nota si scrive divisa (legata) nel punto dell'accordo
+      const mids = (n.mid || []).filter(m => m.o > 0 && m.o < n.d);
       let s = s0;
       while (s < e0) {
         while (b + 1 < bars.length && bars[b].e <= s) b++;
         const bar = bars[b];
-        const segEnd = Math.min(e0, bar.e);
+        const cut = mids.map(m => s0 + m.o).filter(x => x > s).sort((x, y) => x - y)[0];
+        const segEnd = Math.min(e0, bar.e, cut != null ? cut : Infinity);
         const pickupBar = b === 0 && doc.pickup > 0;
         while (s < segEnd) {
           const pos = pickupBar ? s + (bl - doc.pickup) : s - bar.s;
-          // tempi composti: si vede sempre il movimento puntato (niente note a cavallo dei movimenti)
-          let lim = segEnd;
-          if (compound) lim = pos % 6 ? Math.min(lim, s + 6 - pos % 6) : (lim - s > 6 && (lim - s) % 6 ? s + 6 * Math.floor((lim - s) / 6) : lim);
-          const L = pickLen(pos, lim - s, bl);
-          bar.items.push({ i, s, L, first: s === s0, last: s + L === e0 });
+          // tempi in ottavi: si vede sempre il movimento (niente note a cavallo dei gruppi)
+          const L = pickLen(T.alignPos(doc.meter, pos), T.groupLimit(doc.meter, pos, segEnd - s), bl);
+          const m = mids.find(x => s0 + x.o === s);
+          bar.items.push({ i, s, L, first: s === s0, last: s + L === e0, ch: s === s0 ? n.ch : m ? m.sym : null });
           s += L;
         }
       }
@@ -193,13 +197,14 @@
         bar.items.forEach((it, k) => {
           const n = doc.notes[it.i];
           const pos = (bi === 0 && doc.pickup > 0) ? it.s + (bl - doc.pickup) : it.s - bar.s;
-          if (k > 0 && pos % beam === 0) line += ' ';
-          if (it.first && n.ch) line += '"' + esc(n.ch) + '"';
-          pieces.push(it.i);
+          if (k > 0 && gs.has(pos)) line += ' ';
+          if (it.ch) line += '"' + esc(it.ch) + '"';
+          pieces.push(it.i); times.push(it.s);
           if (n.p == null) { line += 'z' + abcDur(it.L); return; }
           const next = doc.notes[it.i + 1];
           const tie = !it.last || (n.tie && next && next.p === n.p);
-          line += abcPitch(n.sp, state) + abcDur(it.L) + (tie ? '-' : '');
+          // violino ottava sotto: scritta un'ottava sopra il suono
+          line += abcPitch(up8 ? Object.assign({}, n.sp, { oct: n.sp.oct + 1 }) : n.sp, state) + abcDur(it.L) + (tie ? '-' : '');
           // sillabe: solo il primo pezzo di una nota che la riceve
           const takes = it.first && bear.has(it.i);
           verses.forEach((v, vi) => {
@@ -216,13 +221,14 @@
         if (tk.some(x => x !== '*' && x !== '_')) body += 'w: ' + tk.map((x, i) => x + (i < tk.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';
       });
     }
-    return { abc: h + body, pieces };
+    return { abc: h + body, pieces, times };
   }
 
   // ---------- dal brano (letto da ABC, MIDI o MusicXML) all'editor ----------
   function fromSong(song, chords) {
     const doc = emptyDoc();
     doc.title = song.title && song.title !== 'Senza titolo' ? song.title : 'Melodia';
+    doc.clef = CLEFS[song.clef] ? song.clef : 'treble';
     doc.key = Object.assign({}, song.key);
     doc.meter = Object.assign({}, song.meter);
     doc.tempo = song.tempo || 90;
@@ -239,21 +245,12 @@
       t = n.start + n.dur;
     }
     if ((song.end || 0) > t) notes.push({ p: null, d: song.end - t });
-    // accordi: sulla nota che comincia in quel punto; se cade dentro una nota, la nota si divide (legata)
+    doc.notes = notes;
+    // accordi: sulla nota che comincia in quel punto, oppure dentro la nota (a metà di una nota lunga)
     for (const c of (chords || song.chords || [])) {
       const sym = c.sym || (c.ch && c.ch.sym);
-      if (!sym || (c.ch && c.ch.nc && !sym)) continue;
-      let s = 0, i = 0;
-      while (i < notes.length && s + notes[i].d <= c.start) { s += notes[i].d; i++; }
-      if (i >= notes.length) continue;
-      if (s === c.start) { notes[i].ch = sym; continue; }
-      const a = notes[i], cut = c.start - s;
-      const bnote = Object.assign({}, a, { d: a.d - cut, ch: sym, ly: null });
-      a.d = cut;
-      if (a.p != null) a.tie = true;
-      notes.splice(i + 1, 0, bnote);
+      if (sym) setChordAt(doc, c.start, sym);
     }
-    doc.notes = notes;
     // testo: una riga per strofa
     const nv = song.verses || (notes.some(n => n.ly) ? 1 : 0);
     const bear = bearers(doc);
@@ -273,6 +270,75 @@
     return doc;
   }
 
+  // ---------- accordi ----------
+  // un accordo sta sulla nota (n.ch, all'inizio) o dentro la nota (n.mid: [{ o: distanza dall'inizio, sym }])
+  function noteAt(doc, t) {
+    let s = 0;
+    for (let i = 0; i < doc.notes.length; i++) { const d = doc.notes[i].d; if (t >= s && t < s + d) return { i, o: t - s }; s += d; }
+    return null;
+  }
+  function chordList(doc) {
+    const out = [];
+    let s = 0;
+    doc.notes.forEach((n, i) => {
+      if (n.ch) out.push({ t: s, sym: n.ch, i, o: 0 });
+      for (const m of (n.mid || [])) if (m.o > 0 && m.o < n.d) out.push({ t: s + m.o, sym: m.sym, i, o: m.o });
+      s += n.d;
+    });
+    return out.sort((a, b) => a.t - b.t);
+  }
+  function chordAt(doc, t) {
+    const at = noteAt(doc, t);
+    if (!at) return null;
+    const n = doc.notes[at.i];
+    if (!at.o) return n.ch || null;
+    const m = (n.mid || []).find(x => x.o === at.o);
+    return m ? m.sym : null;
+  }
+  // l'accordo che suona in t (anche se comincia prima)
+  function soundingAt(doc, t) { let c = null; for (const x of chordList(doc)) { if (x.t <= t) c = x.sym; else break; } return c; }
+  // mette (sym) o toglie (null) l'accordo nel punto t; falso se t è oltre la fine della melodia
+  function setChordAt(doc, t, sym) {
+    const at = noteAt(doc, t);
+    if (!at) return false;
+    const n = doc.notes[at.i];
+    if (!at.o) { if (sym) n.ch = sym; else delete n.ch; return true; }
+    const mid = (n.mid || []).filter(x => x.o !== at.o);
+    if (sym) mid.push({ o: at.o, sym });
+    mid.sort((a, b) => a.o - b.o);
+    if (mid.length) n.mid = mid; else delete n.mid;
+    return true;
+  }
+  // dopo aver accorciato la nota i: gli accordi rimasti fuori passano alla nota seguente (se non ne ha), gli altri si perdono
+  function fixMid(doc, i) {
+    const n = doc.notes[i];
+    if (!n || !n.mid) return;
+    const out = n.mid.filter(x => x.o >= n.d);
+    n.mid = n.mid.filter(x => x.o < n.d);
+    if (!n.mid.length) delete n.mid;
+    const nx = doc.notes[i + 1];
+    if (out.length && nx && !nx.ch) nx.ch = out[out.length - 1].sym;
+  }
+  // battuta b (la levare è la 0): inizio e fine; inizio della battuta intera (negativo per la levare)
+  function barSpan(doc, b) {
+    const bl = barLen(doc), p = doc.pickup || 0;
+    if (p > 0 && b === 0) return { s: 0, e: p, full: p - bl };
+    const s = p > 0 ? p + (b - 1) * bl : (b - 1) * bl;
+    return { s, e: s + bl, full: s };
+  }
+  function lastBar(doc) { const end = total(doc); return end ? barOf(doc, end - 1) : (doc.pickup > 0 ? 0 : 1); }
+  // caselle per gli accordi di una battuta: una per croma, più i punti dove c'è già un accordo fuori griglia
+  function chordSlots(doc, b) {
+    const sp = barSpan(doc, b), end = total(doc), gs = new Set(T.groupStarts(doc.meter));
+    const ts = new Set();
+    for (let t = sp.full; t < sp.e; t += 2) if (t >= sp.s) ts.add(t);
+    for (const c of chordList(doc)) if (c.t >= sp.s && c.t < sp.e) ts.add(c.t);
+    return [...ts].sort((a, b) => a - b).map(t => {
+      const at = noteAt(doc, t);
+      return { t, sym: chordAt(doc, t), group: gs.has(t - sp.full), beat: T.groupIndex(doc.meter, t - sp.full) + 1, note: at ? at.i : -1, onset: !!at && at.o === 0, ok: t < end };
+    });
+  }
+
   // ---------- modifiche ----------
   function clone(doc) { return JSON.parse(JSON.stringify(doc)); }
   // cambia armatura tenendo le stesse altezze (solo la grafia cambia)
@@ -285,7 +351,8 @@
     doc.key = Object.assign({}, doc.key, tk);
     if (doc.key.tonicPc != null) doc.key.tonicPc = T.mod(doc.key.tonicPc + k, 12);
     for (const n of doc.notes) if (n.p != null) { n.p += k; const sp = T.spellInKey(n.p, doc.key.fifths); n.sp = { step: sp.step, alter: sp.alter, oct: sp.oct }; }
-    for (const n of doc.notes) if (n.ch) { const ch = T.parseChord(n.ch); if (ch && !ch.nc) n.ch = T.transposeChord(ch, k, doc.key.fifths).sym; }
+    const tr = sym => { const ch = T.parseChord(sym); return ch && !ch.nc && !ch.unknown ? T.transposeChord(ch, k, doc.key.fifths).sym : sym; };
+    for (const n of doc.notes) { if (n.ch) n.ch = tr(n.ch); for (const m of (n.mid || [])) m.sym = tr(m.sym); }
   }
   // accordi più usati nella tonalità, scritti con la grafia giusta
   function palette(key) {
@@ -314,10 +381,11 @@
         if (st[i] < bounds[b] || st[i] >= bounds[b + 1]) return;
         w += n.d >= 8 ? 34 : n.d >= 4 ? 30 : n.d >= 2 ? 24 : 21;
         if (n.ch) w += 6;
+        if (n.mid) w += 22 * n.mid.length;
       });
       out.push(w);
     }
     return out;
   }
-  S.sketch = { barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, bearers, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
+  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, bearers, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
 })(globalThis.SATB = globalThis.SATB || {});

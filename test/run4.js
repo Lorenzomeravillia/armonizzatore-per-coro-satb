@@ -63,5 +63,53 @@ if (K.palette({ fifths: 1, mode: 'major' }).map(x => x[0]).slice(0, 6).join() !=
 // testo: sillabe, tenute e note saltate
 const sl = K.lyricSlots('A-ma-zing_ grace * how');
 if (sl.length !== 7 || !sl[3].hold || !sl[5].skip || sl[6].t !== 'how') fail('sillabe', JSON.stringify(sl));
+// accordi dentro una nota lunga (più accordi per battuta, a livello di ottavi)
+let f = K.fromSong(P.parseABC('X:1\nM:4/4\nL:1/8\nK:C\n"C"c4- "G7"c2- "F"c2 | "C"e8 |]'));
+if (f.notes.length !== 2 || !f.notes[0].mid || f.notes[0].mid.map(m => m.o + m.sym).join() !== '8G7,12F') fail('accordi dentro la nota', JSON.stringify(f.notes[0]));
+s = P.parseABC(K.toABC(f).abc);
+if (s.melody.length !== 2 || s.melody[0].dur !== 16 || s.chords.map(c => c.start + c.ch.sym).join() !== '0C,8G7,12F,16C') fail('accordi dentro la nota: ritorno', mel(s), chs(s));
+f = K.emptyDoc();
+f.notes = [{ p: 72, sp: { step: 'C', alter: 0, oct: 5 }, d: 16 }, { p: 74, sp: { step: 'D', alter: 0, oct: 5 }, d: 16 }];
+for (const [t0, sym] of [[0, 'C'], [6, 'Am'], [10, 'F'], [16, 'G']]) if (!K.setChordAt(f, t0, sym)) fail('accordo in', t0);
+if (K.setChordAt(f, 40, 'C')) fail('accordo oltre la fine');
+if (K.chordList(f).map(c => c.t + c.sym).join() !== '0C,6Am,10F,16G') fail('elenco accordi', JSON.stringify(K.chordList(f)));
+if (K.soundingAt(f, 8) !== 'Am' || K.chordAt(f, 8) !== null) fail('accordo che suona', K.soundingAt(f, 8));
+if (K.chordSlots(f, 1).length !== 8 || K.chordSlots(f, 1)[3].sym !== 'Am' || !K.chordSlots(f, 1)[3].ok) fail('caselle degli accordi', JSON.stringify(K.chordSlots(f, 1)));
+s = P.parseABC(K.toABC(f).abc);
+if (chs(s) !== '0:C 6:Am 10:F 16:G' || s.melody.length !== 2) fail('accordi a croma: ritorno', chs(s), mel(s));
+f.notes[0].d = 8; K.fixMid(f, 0);
+if (f.notes[0].mid.length !== 1 || f.notes[1].ch !== 'G') fail('nota accorciata', JSON.stringify(f.notes.slice(0, 2)));
+// tempi irregolari: 7/8 per gruppi, M:3+2+2/8, crome unite per gruppo, note che non scavalcano i gruppi
+const g = K.emptyDoc();
+g.meter = { num: 7, den: 8, groups: [3, 2, 2] };
+for (const dur of [2, 2, 2, 4, 4, 14]) g.notes.push({ p: 67, sp: G, d: dur });
+let abc = K.toABC(g).abc;
+if (!/M:3\+2\+2\/8/.test(abc) || !/GGG G2 G2 \| G3- G4 \|\]/.test(abc)) fail('7/8 (3+2+2) in ABC', abc);
+s = P.parseABC(abc);
+if (s.meter.num !== 7 || (s.meter.groups || []).join() !== '3,2,2' || s.bars.join() !== '0,14' || s.melody.length !== 6) fail('7/8: ritorno', JSON.stringify(s.meter), s.bars.join(), s.melody.length);
+if (K.posLabel(g, 6) !== 'batt. 1, 2° tempo' || K.chordSlots(g, 1).filter(x => x.group).map(x => x.t).join() !== '0,6,10') fail('7/8: tempi e gruppi', K.posLabel(g, 6), JSON.stringify(K.chordSlots(g, 1)));
+if (S.theory.meterLabel(s.meter) !== '7/8 (3+2+2)') fail('nome del tempo', S.theory.meterLabel(s.meter));
+// chiavi: violino ottava sotto (scritta un'ottava sopra) e basso, le altezze restano quelle
+for (const clef of ['treble-8', 'bass']) {
+  const c = K.emptyDoc(); c.clef = clef;
+  c.notes = [{ p: 48, sp: { step: 'C', alter: 0, oct: 3 }, d: 4 }, { p: 55, sp: { step: 'G', alter: 0, oct: 3 }, d: 4 }];
+  const out = K.toABC(c).abc, back = P.parseABC(out);
+  if (!out.includes('clef=' + clef) || back.clef !== clef || mel(back) !== '0:4:48 4:4:55') fail('chiave ' + clef, out, mel(back));
+  if (K.fromSong(back).clef !== clef) fail('chiave dal brano', clef);
+}
+// partitura a 4 righi: i tenori in chiave di violino ottava sotto si scrivono un'ottava sopra (niente tagli in basso)
+{
+  const song = P.parseABC(EXAMPLE), res = S.engine.harmonize(song, {});
+  const ten = S.exporters.toABC(song, res).split('\n').filter(l => l.startsWith('[V:T]')).join(' ');
+  if (/[A-Ga-g],/.test(ten)) fail('tenori un\'ottava sopra', ten.slice(0, 80));
+}
+// riga degli accordi della pagina: anche accordi a croma (fuori dai movimenti) tornano al loro posto
+{
+  const song = P.parseABC('X:1\nM:4/4\nL:1/8\nK:C\n"C"c3 "F"c "G7"d4 | "C"e2 "Am"e2 "Dm"f "G"f3 | "C"c8 |]');
+  const line = P.formatChordLine(song), back = P.parseChordLine(line, song).chords.map(c => c.start + c.ch.sym).join();
+  if (back !== song.chords.map(c => c.start + c.ch.sym).join()) fail('riga degli accordi a crome', line, back);
+  const line2 = P.formatChordLine(P.parseABC(SONGS.valzer));
+  if (/\. \. \./.test(line2)) fail('riga degli accordi a movimenti', line2);
+}
 console.log(fails ? fails + ' errori' : 'editor ok');
 process.exit(fails ? 1 : 0);

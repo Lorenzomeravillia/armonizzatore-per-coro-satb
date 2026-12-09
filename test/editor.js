@@ -30,7 +30,12 @@ const state = page => page.evaluate(() => {
     await page.click('#openEd2'); await sleep(600);
     let s = await state(page);
     console.log('telefono aperto', JSON.stringify(s));
-    check(s.n === 33 && s.sel === 32 && s.caret, 'apertura con la melodia della pagina');
+    // 32 note: l'accordo D7 a metà della nota legata non la divide più
+    const n0 = s.n;
+    check(n0 === 32 && s.sel === 31 && s.caret, 'apertura con la melodia della pagina');
+    // "Legatura" scritta tutta attaccata (niente spazio tra "Lega" e "tura")
+    const tieW = await page.evaluate(() => { const sp = document.querySelector('#edTie > span'); const t = document.createElement('span'); t.style.font = getComputedStyle(sp).font; t.textContent = 'Legatura'; document.body.appendChild(t); const r = [sp.getBoundingClientRect().width, t.getBoundingClientRect().width]; t.remove(); return r; });
+    check(tieW[0] > 0 && Math.abs(tieW[0] - tieW[1]) < 1.5, 'Legatura senza spazio: ' + tieW.join(' / '));
     await page.evaluate(() => { document.getElementById('edView').scrollTop = 0; });
     await page.screenshot({ path: path.join(__dirname, 'shot-phone-editor.png') });
     // tocco su una nota disegnata: diventa la nota scelta
@@ -48,10 +53,10 @@ const state = page => page.evaluate(() => {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(150);
     s = await state(page);
     console.log('trascinamento', seen.join(' → '), '| in attesa:', s.pending);
-    check(new Set(seen).size >= 3 && s.pending && s.n === 33, 'trascinamento sul rigo');
+    check(new Set(seen).size >= 3 && s.pending && s.n === n0, 'trascinamento sul rigo');
     await page.click('#edRepl'); await sleep(250);
     s = await state(page);
-    check(s.n === 33 && s.status.includes(seen[seen.length - 1]), 'sostituisci la nota scelta: ' + s.status);
+    check(s.n === n0 && s.status.includes(seen[seen.length - 1]), 'sostituisci la nota scelta: ' + s.status);
     await page.click('#edUndo'); await sleep(250);
     check((await state(page)).status.includes('Si'), 'annulla');
     // una nota nuova: tocco, durata (che la inserisce), punto dopo
@@ -59,11 +64,11 @@ const state = page => page.evaluate(() => {
     await page.mouse.click(x, pb.y + pb.height * 0.5); await sleep(150);
     await page.click('#edDurs [data-d="2"]'); await sleep(250);
     s = await state(page);
-    check(s.n === 34 && s.sel === 4 && /croma$/.test(s.status), 'inserisci con la durata: ' + s.status);
+    check(s.n === n0 + 1 && s.sel === 4 && /croma$/.test(s.status), 'inserisci con la durata: ' + s.status);
     await page.click('#edDot'); await sleep(250);
     check(/croma puntata/.test((await state(page)).status), 'punto dopo l\'inserimento');
     await page.click('#edDel'); await sleep(250);
-    check((await state(page)).n === 33, 'cancella');
+    check((await state(page)).n === n0, 'cancella');
     // accordo dalla tavolozza: passa alla battuta seguente
     await page.click('#edChordBtn'); await sleep(250);
     const sel0 = (await state(page)).sel;
@@ -90,9 +95,11 @@ const state = page => page.evaluate(() => {
     const same = await page.evaluate(([a, b]) => { const P = SATB.parsers; const m = s => { const x = P.parseABC(s); return x.melody.map(n => n.start + ':' + n.dur + ':' + n.midi + ':' + (n.lyrics || []).map(l => l && l.text).join('/')).join(' ') + '|' + x.chords.map(c => c.start + c.ch.sym).join(' '); }; return m(a) === m(b); }, [abc0, abc1]);
     console.log('dopo Armonizza:', await page.textContent('#facts'));
     check(same, 'Armonizza senza modifiche lascia la stessa melodia');
-    // melodia nuova, testo, Armonizza
+    // melodia nuova dal foglio nuovo (3/4), testo, Armonizza
     await page.click('#openEd2'); await sleep(500);
-    await page.click('#edTitle'); await page.click('#edSetNew'); await page.fill('#edSetTitle', 'Prova'); await page.press('#edSetTitle', 'Enter'); await page.click('#edSetClose'); await sleep(200);
+    await page.click('#edTitle'); await page.click('#edSetNew'); await sleep(200);
+    check(await page.isVisible('#edNew'), 'foglio nuovo dalle impostazioni');
+    await page.fill('#edNewTitle', 'Prova'); await page.click('#edNewMeter [data-m="3/4"]'); await page.click('#edNewGo'); await sleep(300);
     for (const f of [0.6, 0.55, 0.5, 0.55, 0.6, 0.45, 0.5]) { await page.mouse.click(x, pb.y + pb.height * f); await sleep(60); await page.click('#edDurs [data-d="4"]'); await sleep(100); }
     await page.click('#edLyrBtn'); await sleep(200);
     await page.fill('#edLyrList textarea', 'Que-sta è u-na pro-va bre-ve');
@@ -103,6 +110,34 @@ const state = page => page.evaluate(() => {
     const facts = await page.textContent('#facts');
     console.log('nuova melodia nella pagina:', facts);
     check(/^Prova/.test(facts) && /3 battute/.test(facts), 'nuova melodia armonizzata');
+    // foglio vuoto dalla pagina: 7/8 (3+2+2), chiave di basso; accordi a crome, più di uno per battuta
+    await page.click('#openEdNew'); await sleep(600);
+    check(await page.isVisible('#edNew'), 'Melodia nuova apre il foglio nuovo');
+    await page.fill('#edNewTitle', 'Danza'); await page.click('#edNewClef [data-clef="bass"]');
+    await page.click('#edNewMeter [data-m="7/8:2+2+3"]'); await page.selectOption('#edNewMeterAll', '7/8:3+2+2');
+    await page.click('#edNewGo'); await sleep(400);
+    const pb2 = await (await page.$('#edPad')).boundingBox();
+    for (const [f, dd] of [[0.5, 4], [0.45, 2], [0.4, 4], [0.45, 4], [0.5, 8], [0.55, 4], [0.5, 2]]) { await page.mouse.click(pb2.x + pb2.width * 0.75, pb2.y + pb2.height * f); await sleep(60); await page.click('#edDurs [data-d="' + dd + '"]'); await sleep(80); }
+    const low = await page.evaluate(() => SATB.editor._state.doc.notes.every(n => n.p < 60));
+    check(low, 'note in chiave di basso');
+    await page.click('#edChordBtn'); await sleep(300);
+    check(await page.evaluate(() => SATB.editor._state.chT) === 0, 'accordi dalla prima battuta');
+    check(await page.locator('#edChStrip .chs').count() === 7, 'sette caselle in 7/8');
+    await page.click('#edChAdv [data-adv="beat"]');
+    await page.click('#edChGrid button[data-sym="C"]'); await sleep(150);
+    await page.click('#edChStrip .chs >> nth=1'); await sleep(150);
+    await page.click('#edChGrid button[data-sym="F"]'); await sleep(150);
+    await page.click('#edChGrid button[data-sym="G"]'); await sleep(150);
+    const chl = await page.evaluate(() => SATB.sketch.chordList(SATB.editor._state.doc).map(c => c.t + c.sym).join());
+    console.log('accordi in 7/8', chl);
+    check(chl === '0C,2F,6G', 'accordi a crome e al tempo dopo: ' + chl);
+    await page.screenshot({ path: path.join(__dirname, 'shot-phone-editor-78.png') });
+    await page.click('#edChClose'); await sleep(200);
+    await page.click('#edApply'); await sleep(1500);
+    const f2 = await page.textContent('#facts'), cl2 = await page.inputValue('#chords');
+    console.log('7/8 nella pagina:', f2, '|', cl2.trim());
+    check(/7\/8 \(3\+2\+2\)/.test(f2) && /^\| C F \. G \|/.test(cl2.trim()), '7/8 e accordi nella pagina');
+    check(/M:3\+2\+2\/8/.test(await page.inputValue('#abc')) && /clef=bass/.test(await page.inputValue('#abc')), 'ABC con tempo e chiave');
     check(errs.length === 0, 'errori nel telefono: ' + errs.join(' | '));
     await ctx.close();
   }
@@ -110,8 +145,8 @@ const state = page => page.evaluate(() => {
   {
     const errs = [];
     const { ctx, page } = await setup(browser, { viewport: { width: 1360, height: 860 } }, errs);
-    await page.click('#openEd'); await sleep(500);
-    await page.click('#edTitle'); await page.click('#edSetNew'); await page.click('#edSetClose'); await sleep(200);
+    await page.click('#openEdNew'); await sleep(500);
+    await page.click('#edNewGo'); await sleep(200);
     for (const k of ['g', '5', 'a', '5', 'b', '4', 'c', '4', 'd', '6', 'e', '.', '5', 'f', '#', '3', '0']) { await page.keyboard.press(k); await sleep(30); }
     await sleep(300);
     const seq = await page.evaluate(() => SATB.editor._state.doc.notes.map(n => (n.p == null ? 'z' : SATB.sketch.nameOf(n.sp)) + n.d).join(' '));

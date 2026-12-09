@@ -80,19 +80,42 @@
       else if (name === 'M') {
         if (val === 'C') song.meter = { num: 4, den: 4 };
         else if (val === 'C|') song.meter = { num: 2, den: 2 };
-        else { const m = /(\d+)\s*\/\s*(\d+)/.exec(val); if (m) song.meter = { num: +m[1], den: +m[2] }; }
+        else {
+          // anche i tempi irregolari scritti per gruppi: M:2+2+3/8 o M:(2+2+3)/8
+          const m = /^\(?\s*(\d+(?:\s*\+\s*\d+)*)\s*\)?\s*\/\s*(\d+)/.exec(val);
+          const mm = m && T.parseMeter(m[1].replace(/\s+/g, ''), +m[2]);
+          if (mm) song.meter = mm;
+        }
       } else if (name === 'L') { const m = /(\d+)\s*\/\s*(\d+)/.exec(val); if (m) unit = [+m[1], +m[2]]; }
       else if (name === 'Q') {
         let m = /(\d+)\s*\/\s*(\d+)\s*=\s*(\d+)/.exec(val);
         if (m) song.tempo = Math.round(+m[3] * (+m[1] / +m[2]) * 4);
         else if ((m = /^\s*(\d+)\s*$/.exec(val))) song.tempo = +m[1];
-      } else if (name === 'K') { song.key = parseKeyField(val); sig = T.keySig(song.key.fifths); inBody = true; }
+      } else if (name === 'K') {
+        song.key = parseKeyField(val); sig = T.keySig(song.key.fifths); inBody = true;
+        if (!skipVoice) setClef(clefOf(val.split(/\s+/).slice(1)));
+      }
       else if (name === 'V') {
-        const id = val.split(/\s+/)[0];
+        const toks = val.split(/\s+/), id = toks[0];
         if (voiceId == null) voiceId = id;
         skipVoice = id !== voiceId;
+        if (!skipVoice) setClef(clefOf(toks.slice(1)));
         if (skipVoice) song.warnings.push('Il file ABC ha più voci: uso solo la prima (' + voiceId + ').');
       } else if (name === 'w' && !skipVoice) lyrics(val);
+    }
+    // chiave: con quella di violino ottava sotto (tenori) le note si scrivono un'ottava sopra il suono, come le disegna abcjs
+    let clefOct = 0;
+    function clefOf(toks) {
+      for (const t of toks) {
+        const m = /^(?:clef=)?(treble-8|treble|bass|alto|tenor|perc|none)$/.exec(t);
+        if (m) return m[1];
+      }
+      return null;
+    }
+    function setClef(c) {
+      if (!c) return;
+      song.clef = c === 'treble-8' || c === 'bass' ? c : 'treble';
+      clefOct = c === 'treble-8' ? -1 : 0;
     }
     // più righe w: dopo la stessa riga di musica: strofa 1, strofa 2, ...
     let verseNo = 0;
@@ -151,7 +174,7 @@
     }
     function pitchOf(acc, letter, octs) {
       const step = letter.toUpperCase();
-      let oct = letter === step ? 4 : 5;
+      let oct = (letter === step ? 4 : 5) + clefOct;
       for (const c of octs) oct += c === "'" ? 1 : -1;
       const k = step + oct;
       let alter;
@@ -442,7 +465,7 @@
     song.title = tt ? tt.textContent.trim() : (parts[0].name || 'Brano');
     song.bars = [];
     const raw = [];
-    let div = 1, cur = 0, voice = null, keySet = false, timeSet = false, tempoSet = false;
+    let div = 1, cur = 0, voice = null, keySet = false, timeSet = false, tempoSet = false, clefSet = false;
     const q = x => x * 4 / div;
     let lastNote = null;
     const txt = (el, sel) => { const x = el.querySelector(sel); return x ? x.textContent.trim() : null; };
@@ -456,7 +479,13 @@
           const f = txt(el, 'key > fifths');
           if (f != null && !keySet) { song.key = { fifths: +f, mode: txt(el, 'key > mode') === 'minor' ? 'minor' : 'major' }; keySet = true; }
           const b = txt(el, 'time > beats'), bt = txt(el, 'time > beat-type');
-          if (b && bt && !timeSet) { song.meter = { num: parseInt(b, 10), den: +bt }; timeSet = true; }
+          if (b && bt && !timeSet) { const mm = T.parseMeter(b.replace(/\s+/g, ''), +bt); if (mm) { song.meter = mm; timeSet = true; } }
+          const cl = el.querySelector('clef');
+          if (cl && !clefSet && (!cl.getAttribute('number') || cl.getAttribute('number') === '1')) {
+            const sign = txt(cl, 'sign'), oc = +(txt(cl, 'clef-octave-change') || 0);
+            song.clef = sign === 'F' ? 'bass' : sign === 'G' && oc === -1 ? 'treble-8' : 'treble';
+            clefSet = true;
+          }
         } else if (tag === 'direction' || tag === 'sound') {
           const snd = tag === 'sound' ? el : el.querySelector('sound');
           if (snd && snd.getAttribute('tempo') && !tempoSet) { song.tempo = Math.round(+snd.getAttribute('tempo')); tempoSet = true; }
@@ -582,13 +611,15 @@
       const start = bars[b], len = (bars[b + 1] != null ? bars[b + 1] : Math.max(song.end, start + S.engine.barLen(song))) - start;
       const toks = seg.trim().split(/\s+/).filter(Boolean);
       if (!toks.length) return;
+      // con i punti: una casella per movimento; se le caselle sono più dei movimenti, una per croma (o per semicroma)
       const dotted = toks.includes('.');
+      const unit = !dotted ? 0 : toks.length <= Math.round(len / beat) ? beat : toks.length <= Math.ceil(len / 2) ? 2 : 1;
       toks.forEach((tk, i) => {
         if (tk === '.') return;
         const ch = T.parseChord(tk);
         if (!ch) { errors.push('«' + tk + '» non è una sigla valida'); return; }
         if (ch.unknown) errors.push('In «' + tk + '» non capisco «' + ch.unknown + '»');
-        const at = dotted ? start + i * beat : start + Math.round(i * len / toks.length);
+        const at = dotted ? start + i * unit : start + Math.round(i * len / toks.length);
         if (at < start + len) out.push({ start: at, ch });
       });
     });
@@ -603,10 +634,12 @@
       const inBar = song.chords.filter(c => c.start >= st && c.start < en);
       if (!inBar.length) return '';
       if (inBar.length === 1 && inBar[0].start === st) return inBar[0].ch.sym;
-      const n = Math.max(1, Math.ceil((en - st) / beat));
+      // accordi fuori dai movimenti: una casella per croma (tutte, così si capisce che sono crome)
+      const unit = inBar.every(c => (c.start - st) % beat === 0) ? beat : inBar.every(c => (c.start - st) % 2 === 0) ? 2 : 1;
+      const n = Math.max(1, Math.ceil((en - st) / unit));
       const slots = new Array(n).fill('.');
-      for (const c of inBar) slots[Math.min(n - 1, Math.round((c.start - st) / beat))] = c.ch.sym;
-      while (slots.length > 1 && slots[slots.length - 1] === '.') slots.pop();
+      for (const c of inBar) slots[Math.min(n - 1, Math.round((c.start - st) / unit))] = c.ch.sym;
+      if (unit === beat) while (slots.length > 1 && slots[slots.length - 1] === '.') slots.pop();
       return slots.join(' ');
     });
     let s = '';

@@ -484,7 +484,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const f = $('facts');
     f.innerHTML = '';
     const sf = st.opts.strofe, mvs = [...new Set(sf.map(x => x.mv))];
-    const parts = [['', s.title || 'Senza titolo'], ['', T.keyName(s.key)], ['', s.meter.num + '/' + s.meter.den], ['', bars + ' battute']];
+    const parts = [['', s.title || 'Senza titolo'], ['', T.keyName(s.key)], ['', T.meterLabel(s.meter)], ['', bars + ' battute']];
     if (sf.length > 1) parts.push(['', sf.length + ' strofe']);
     parts.push(mvs.length === 1 ? ['melodia ai ', VN[mvs[0]].toLowerCase()] : ['melodia: ', sf.map(x => VN[x.mv][0]).join(' · ')]);
     parts.forEach(([pre, val], i) => {
@@ -1028,7 +1028,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // parte dalla melodia della pagina (ABC o file) con gli accordi della riga degli accordi;
   // "Armonizza" la riscrive come ABC nella pagina
   function pageSig() { return st.tab === 'abc' ? 'abc:' + $('abc').value : 'file:' + st.fileName + ':' + (st.fileSong ? st.fileSong.melody.length : 0); }
-  function openEditor() {
+  // fresh: si apre sul foglio nuovo (chiave, tonalità, tempo)
+  function openEditor(fresh) {
     if (S.editor) S.editor.unlock();
     halt();
     let doc = null;
@@ -1039,7 +1040,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         doc = S.sketch.fromSong(base, (cl.chords.length ? cl.chords : base.chords).map(c => ({ start: c.start, sym: c.ch.sym })));
       }
     } catch (e) { doc = null; }
-    S.editor.open({ doc, from: pageSig(), onApply: applyFromEditor });
+    S.editor.open({ doc, from: pageSig(), onApply: applyFromEditor, fresh: fresh === true });
   }
   function applyFromEditor(abc) {
     $('abc').value = abc;
@@ -1053,8 +1054,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('score').scrollIntoView({ block: 'start' });
     return pageSig();
   }
-  $('openEd').addEventListener('click', openEditor);
-  $('openEd2').addEventListener('click', openEditor);
+  $('openEd').addEventListener('click', () => openEditor());
+  $('openEd2').addEventListener('click', () => openEditor());
+  $('openEdNew').addEventListener('click', () => openEditor(true));
 
   $('example').addEventListener('click', () => { $('abc').value = EXAMPLE; st.abcFor = null; st.abcChordSig = null; st.opts.transpose = 0; st.seed = 0; st.pendingNew = true; runSoon(0); });
   $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
