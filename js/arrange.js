@@ -37,6 +37,39 @@
     }
     return best;
   }
+  // ---------- la melodia nell'estensione della sezione che la canta ----------
+  // con la trasposizione t (semitoni) e, per ogni strofa, l'ottava che expandVerses sceglierebbe:
+  // quante note escono, troppo gravi o troppo acute, e di quanto
+  function melodyFit(melody, strofe, ranges, t) {
+    const mel = melody.map(n => ({ midi: n.midi + t, dur: n.dur }));
+    const verses = (strofe && strofe.length ? strofe : [{ mv: 0 }]).map((x, k) => {
+      const mv = x.mv || 0, r = ranges[mv], oct = octaveFor(mel, mv, ranges);
+      let low = 0, high = 0, over = 0;
+      for (const n of mel) {
+        const p = n.midi + oct;
+        if (p < r[0]) { low++; over += r[0] - p; } else if (p > r[1]) { high++; over += p - r[1]; }
+      }
+      return { k, mv, oct, low, high, over };
+    });
+    return { t, verses, out: verses.reduce((a, v) => a + v.low + v.high, 0), over: verses.reduce((a, v) => a + v.over, 0) };
+  }
+  // proposta: la trasposizione più piccola (in semitoni) che porta la melodia dentro l'estensione in tutte
+  // le strofe; a parità, la tonalità con meno alterazioni (sei diesis o bemolli pesano come un semitono e mezzo
+  // in più, cinque come mezzo). Una sola tonalità per tutto il brano; l'ottava di ogni strofa resta automatica.
+  // Restituisce la situazione attuale (now), la migliore (best) e se conviene proporla (better).
+  function proposeKey(song, strofe, ranges, cur) {
+    cur = cur || 0;
+    const keyOf = t => t ? E.transposeSong(Object.assign({}, song, { melody: [], chords: [] }), t).key : song.key;
+    const cand = [];
+    for (let t = -6; t <= 6; t++) {
+      const f = melodyFit(song.melody, strofe, ranges, t), key = keyOf(t), ac = Math.abs(key.fifths);
+      cand.push(Object.assign(f, { key, cost: Math.abs(t) + (ac >= 6 ? 1.5 : ac === 5 ? 0.5 : 0), ac }));
+    }
+    const cmp = (a, b) => (a.out - b.out) || (a.out ? a.over - b.over : 0) || (a.cost - b.cost) || (a.ac - b.ac) || (Math.abs(a.t) - Math.abs(b.t)) || (a.t - b.t);
+    cand.sort(cmp);
+    const best = cand[0], now = cand.find(c => c.t === cur) || melodyFit(song.melody, strofe, ranges, cur);
+    return { now, best, better: now.out > 0 && best.out < now.out && best.t !== cur };
+  }
   function verseLyric(n, k, nVerses) {
     if (!n.lyrics) return k === 0 || nVerses <= 1 ? n.lyric : null;
     if (k < nVerses) return n.lyrics[k] || null;
@@ -387,5 +420,5 @@
     });
   }
 
-  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, TITLES, octaveFor };
+  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, TITLES, octaveFor, melodyFit, proposeKey };
 })(globalThis.SATB = globalThis.SATB || {});

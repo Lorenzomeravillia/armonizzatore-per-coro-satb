@@ -541,8 +541,8 @@
       const r = ctx.ranges[sc.mv], nm = VOICE_NAMES[sc.mv].toLowerCase();
       const mel = song.melody.filter(n => n.start >= sc.start && n.start < sc.end);
       const low = mel.filter(n => n.midi < r[0]), high = mel.filter(n => n.midi > r[1]);
-      if (low.length) warnings.push({ kind: 'warn', t: low[0].start, msg: 'La melodia scende sotto l\'estensione dei ' + nm + ' (' + low.length + ' note)' });
-      if (high.length) warnings.push({ kind: 'warn', t: high[0].start, msg: 'La melodia sale sopra l\'estensione dei ' + nm + ' (' + high.length + ' note)' });
+      if (low.length) warnings.push({ kind: 'warn', t: low[0].start, msg: 'La melodia scende sotto l\'estensione dei ' + nm + ' (' + low.length + (low.length === 1 ? ' nota)' : ' note)') });
+      if (high.length) warnings.push({ kind: 'warn', t: high[0].start, msg: 'La melodia sale sopra l\'estensione dei ' + nm + ' (' + high.length + (high.length === 1 ? ' nota)' : ' note)') });
     }
     warnings.sort((a, b) => a.t - b.t);
     for (const w of warnings) w.pos = posLabel(song, w.t);

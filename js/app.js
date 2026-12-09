@@ -100,6 +100,62 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       ? 'Il testo ha ' + nv + ' strofe' + (sf.length < nv ? ': scegli ' + nv + ' per cantarle tutte.' : '.') + (sf.length > nv ? ' Le strofe in più ripetono il testo della prima.' : '')
       : (sf.length > 1 ? 'Il testo ha una strofa sola: le altre la ripetono. Per testi diversi aggiungi altre righe w: sotto la musica.' : 'La melodia si può ripetere per più strofe, ognuna con il suo colore e la melodia a una sezione diversa.');
   }
+  // ---------- la melodia nell'estensione della sezione che la canta ----------
+  // l'ottava di ogni strofa è automatica; se non basta si propone una tonalità sola per tutto il brano,
+  // la più vicina (meno semitoni, poi meno alterazioni), oppure le estensioni complete
+  function fitCheck(base) {
+    const preset = E.PRESETS[st.opts.preset] ? st.opts.preset : 'amatoriale';
+    const r = A.proposeKey(base, st.opts.strofe, E.PRESETS[preset].ranges, st.opts.transpose);
+    let prop = null;
+    if (r.better && r.best.out === 0) prop = { t: r.best.t, key: r.best.key };
+    else if (r.now.out > 0 && preset !== 'esteso') {
+      const re = A.proposeKey(base, st.opts.strofe, E.PRESETS.esteso.ranges, st.opts.transpose);
+      if (re.best.out === 0) prop = { t: re.now.out === 0 ? st.opts.transpose : re.best.t, key: re.now.out === 0 ? re.now.key : re.best.key, preset: 'esteso' };
+    }
+    return { now: r.now, prop, base };
+  }
+  const VSEZ = ['soprani', 'contralti', 'tenori', 'bassi'];
+  function semis(t) {
+    const a = Math.abs(t), d = t > 0 ? ' sopra' : ' sotto';
+    return (a === 1 ? 'mezzo tono' : a === 2 ? 'un tono' : a === 3 ? 'un tono e mezzo' : a + ' semitoni') + d;
+  }
+  const outNotes = (n, one, many) => n + (n === 1 ? ' nota troppo ' + one : ' note troppo ' + many);
+  function fitUi() {
+    const box = $('fit'), msg = $('fitMsg'), f = st.fit;
+    msg.innerHTML = '';
+    $('strDot').hidden = !(f && f.prop);
+    $('transHint').textContent = '';
+    if (!f) { box.hidden = true; return; }
+    const many = f.now.verses.length > 1, lines = [];
+    for (const v of f.now.verses) {
+      const who = (many ? 'Strofa ' + (v.k + 1) + ': melodia ai ' : 'Melodia ai ') + VSEZ[v.mv];
+      const bad = [v.high ? outNotes(v.high, 'acuta', 'acute') : '', v.low ? outNotes(v.low, 'grave', 'gravi') : ''].filter(Boolean).join(' e ');
+      if (bad) lines.push(who + (v.oct ? (v.oct < 0 ? ' un\'ottava sotto' : ' un\'ottava sopra') : '') + ': ' + bad + '.');
+      else if (v.oct) lines.push(who + (v.oct < 0 ? ' un\'ottava sotto' : ' un\'ottava sopra') + ', così sta nella loro estensione.');
+    }
+    const cur = st.opts.transpose, keyNow = cur ? E.transposeSong(Object.assign({}, f.base, { melody: [], chords: [] }), cur).key : f.base.key;
+    let act = '';
+    if (f.prop) {
+      const p = f.prop, k = T.keyName(p.key);
+      if (p.preset) {
+        lines.push('Con una tonalità sola non entra tutta. Con le estensioni complete sì' + (p.t !== cur ? ', ' + semis(p.t - cur) + ' (in ' + k + ').' : '.'));
+        act = p.t !== cur ? 'Estensioni complete e ' + k : 'Usa le estensioni complete';
+      } else {
+        lines.push('Proposta: ' + (p.t === 0 ? 'tornare alla tonalità originale (' + k + ')' : semis(p.t - cur) + ', in ' + k) + ': la melodia entra in tutte le strofe.');
+        act = 'Trasporta in ' + k;
+        $('transHint').textContent = 'Consigliata: ' + (p.t > 0 ? '+' : '') + p.t + ' (' + k + '), perché la melodia stia nell\'estensione in tutte le strofe. La proposta è anche nella scheda Strofe.';
+      }
+    } else if (f.now.out > 0) {
+      lines.push('Nessuna tonalità fa entrare tutta la melodia in tutte le strofe: prova a darla a un\'altra sezione, o lascia qualche nota fuori.');
+    } else if (cur) {
+      lines.push('Brano trasposto ' + semis(cur) + ' (' + T.keyName(keyNow) + '): la melodia sta nell\'estensione in tutte le strofe.');
+    }
+    for (const l of lines) { const q = document.createElement('p'); q.textContent = l; msg.appendChild(q); }
+    box.hidden = !lines.length;
+    box.classList.toggle('ok', !f.prop && f.now.out === 0);
+    $('fitDo').hidden = !act;
+    $('fitApply').textContent = act;
+  }
   function setStrofe(n) {
     const sf = st.opts.strofe;
     while (sf.length < n) sf.push(Object.assign({}, sf[sf.length - 1]));
@@ -170,6 +226,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('accDot').hidden = !notes.length;
     if (!cl.chords.length) { msg.className = 'msg info'; msg.textContent = (notes.length ? notes.join(' · ') + ' · ' : '') + 'Scrivi gli accordi qui sopra: senza accordi canta solo la melodia.'; }
     const tempo = Math.max(30, Math.min(240, +$('tempo').value || base.tempo || 90));
+    st.fit = fitCheck(base);
     let song = Object.assign({}, base, { chords: cl.chords, tempo });
     song = E.transposeSong(song, st.opts.transpose);
     const preset = E.PRESETS[st.opts.preset] || E.PRESETS.amatoriale;
@@ -194,8 +251,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const d = document.createElement('div'); d.className = 'empty'; d.textContent = t;
     $('score').appendChild(d);
     $('checks').innerHTML = ''; $('ladder').innerHTML = ''; $('facts').textContent = ''; $('abcOut').textContent = '';
-    st.res = null; st.arr = null; st.map = []; st.systems = []; sysBoxes = null;
-    ideasUi();
+    st.res = null; st.arr = null; st.map = []; st.systems = []; sysBoxes = null; st.fit = null;
+    ideasUi(); fitUi();
   }
   const ZOOMS = [0.45, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
   const ZMIN = 0.45, ZMAX = 1.5, ZFIT_MIN = 0.5;
@@ -272,7 +329,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (!st.song || !st.res) return;
     $('abcOut').textContent = X.toABC(st.song, st.res, { barsPerLine: 4 });
     drawScore();
-    facts(); checks(); ladder(); ideasUi(); strofeUi();
+    facts(); checks(); ladder(); ideasUi(); strofeUi(); fitUi();
   }
   // ridisegna solo la partitura (cambio di larghezza, zoom o vista): l'ascolto continua.
   // Con "Adatta" lo zoom si sceglie perché nello schermo stiano sistemi interi, almeno due.
@@ -1147,11 +1204,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     fitH = innerHeight; clearTimeout(rw); rw = setTimeout(() => { if (st.res) keepPlace(drawScore); }, 300);
   });
   ro.observe($('score'));
-  $('transpose').addEventListener('focus', () => {
-    const base = st.tab === 'abc' ? st.abcSong : st.fileSong;
-    if (!base) return;
-    const k = E.suggestTranspose(base, st.opts.preset, st.opts.strofe[0].mv);
-    $('transHint').textContent = k ? 'Consigliata per questa melodia: ' + (k > 0 ? '+' : '') + k + ' semitoni.' : 'La melodia sta già bene nell\'estensione scelta.';
+  $('fitApply').addEventListener('click', () => {
+    const p = st.fit && st.fit.prop;
+    if (!p) return;
+    if (p.preset) { st.opts.preset = p.preset; $('preset').value = p.preset; }
+    st.opts.transpose = p.t; $('transpose').value = String(p.t);
+    run();
   });
 
   // il primo tocco sulla pagina prepara il lettore audio (sul telefono si sblocca solo con un gesto)

@@ -123,6 +123,9 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .strofe .sh{font-size:12.5px;color:var(--mute);font-weight:500}
 .strofe .sn{font:600 14px Inter,sans-serif;text-align:center;color:var(--mute)}
 .strofe select{padding:8px 6px;font-size:15px}
+.fit{margin:10px 0 4px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:14px;line-height:1.45}
+.fit.ok{background:color-mix(in srgb,var(--v2) 10%,transparent)}
+.fit p{margin:0 0 6px}.fit p:last-child{margin-bottom:0}.fit .btn{margin-top:4px}
 /* idee armoniche */
 .ideas{display:grid;gap:8px;padding:20px max(3vw,16px) 0}
 .ihead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
@@ -324,7 +327,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <button type="button" role="tab" id="tbMel" aria-controls="pnMel" aria-selected="true">Melodia</button>
       <button type="button" role="tab" id="tbAcc" aria-controls="pnAcc" aria-selected="false" tabindex="-1">Accordi<span class="dot" id="accDot" hidden></span></button>
       <button type="button" role="tab" id="tbCoro" aria-controls="pnCoro" aria-selected="false" tabindex="-1">Coro</button>
-      <button type="button" role="tab" id="tbStr" aria-controls="pnStr" aria-selected="false" tabindex="-1">Strofe</button>
+      <button type="button" role="tab" id="tbStr" aria-controls="pnStr" aria-selected="false" tabindex="-1">Strofe<span class="dot" id="strDot" hidden></span></button>
     </div>
     <section class="sec" id="pnMel" role="tabpanel" aria-labelledby="tbMel">
       <h2 class="ph">Melodia</h2>
@@ -398,6 +401,10 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         </label>
       </div>
       <div class="strofe" id="strofe" role="group" aria-label="Colore, melodia e stile di ogni strofa"></div>
+      <div class="fit" id="fit" role="status" hidden>
+        <div id="fitMsg"></div>
+        <p id="fitDo" hidden><button type="button" class="btn small primary" id="fitApply"></button></p>
+      </div>
       <p class="hint" id="strofeHint"></p>
       <p><button type="button" class="btn small" id="plan">Proponi un piano per le strofe</button></p>
       <p class="hint"><b>Semplice</b>: gli accordi come li hai scritti. <b>Colorito</b>: seste, none e settime, quarta e sesta e ritardi alle cadenze, la voce vicina alla melodia a terze parallele, note di passaggio nel basso. <b>Ricco</b>: in più una idea armonica ogni quattro battute (dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno) e ritardi nelle voci. <b>Audace</b>: due idee ogni quattro battute, anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni.</p>

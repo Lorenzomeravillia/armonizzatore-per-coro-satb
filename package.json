@@ -4,6 +4,6 @@
   "description": "Armonizzatore a 4 voci miste (SATB) che funziona nel browser",
   "private": true,
   "scripts": {
-    "test": "node test/run.js > /dev/null && node test/run2.js > /dev/null && node test/run3.js > /dev/null && node test/run4.js > /dev/null && node test/run5.js > /dev/null && node test/run6.js > /dev/null && echo 'test ok'"
+    "test": "node test/run.js > /dev/null && node test/run2.js > /dev/null && node test/run3.js > /dev/null && node test/run4.js > /dev/null && node test/run5.js > /dev/null && node test/run6.js > /dev/null && node test/run7.js > /dev/null && echo 'test ok'"
   }
 }
