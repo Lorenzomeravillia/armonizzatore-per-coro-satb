@@ -69,7 +69,10 @@
   }
 
   function toABC(song, res, o) {
-    o = Object.assign({ barsPerLine: 4, chords: true, showLyrics: true, colorize: false }, o || {});
+    // staves: 4 (un rigo per voce) o 2 (partitura ridotta: S+C in chiave di violino, T+B in chiave di basso)
+    // lyricsFor: null = testo sotto ogni voce, numero = solo sotto quella voce
+    o = Object.assign({ barsPerLine: 4, chords: true, showLyrics: true, staves: 4, lyricsFor: null }, o || {});
+    const short = o.staves === 2;
     const sig = T.keySig(song.key.fifths);
     const chordCuts = song.chords.map(c => c.start);
     const M = res.voices.map((ev, i) => measures(song, ev, i === 0 ? chordCuts : null));
@@ -79,8 +82,14 @@
     let h = 'X:1\nT:' + (song.title || 'Armonizzazione') + '\n';
     h += 'C:Armonizzazione a 4 voci miste\n';
     h += 'M:' + song.meter.num + '/' + song.meter.den + '\nL:1/16\nQ:1/4=' + Math.round(song.tempo) + '\n';
-    h += '%%score [S A T B]\n';
-    PART.forEach(p => { h += 'V:' + p.id + ' clef=' + p.clef + ' name="' + p.name + '" snm="' + p.abbr + '"\n'; });
+    if (short) {
+      h += '%%score [(S A) (T B)]\n';
+      h += 'V:S clef=treble name="S. C." snm="S. C." stem=up\nV:A clef=treble stem=down\n';
+      h += 'V:T clef=bass name="T. B." snm="T. B." stem=up\nV:B clef=bass stem=down\n';
+    } else {
+      h += '%%score [S A T B]\n';
+      PART.forEach(p => { h += 'V:' + p.id + ' clef=' + p.clef + ' name="' + p.name + '" snm="' + p.abbr + '"\n'; });
+    }
     h += 'K:' + abcKey(song.key) + '\n';
     const nb = M[0].bars.length;
     for (let b0 = 0; b0 < nb; b0 += o.barsPerLine) {
@@ -95,7 +104,16 @@
             if (k > 0 && pos % beat === 0) line += ' ';
             if (v === 0 && o.chords && chordAtStart[p.start] != null) line += '"' + esc(chordAtStart[p.start]) + '"';
             const d = p.dur === 1 ? '' : String(p.dur);
-            if (p.midi == null) line += 'z' + d;
+            if (p.midi == null) {
+              // partitura ridotta: due voci sullo stesso rigo. Se l'altra voce canta, la pausa non si disegna;
+              // se tacciono entrambe, la pausa si disegna una volta sola (nella voce di sopra)
+              let r = 'z';
+              if (short) {
+                const busy = res.voices[v ^ 1].some(e => e.midi != null && e.start <= p.start && p.start < e.start + e.dur);
+                if (busy || v % 2 === 1) r = 'x';
+              }
+              line += r + d;
+            }
             else {
               line += abcPitch(p.spell, state, sig) + d + (p.tieNext ? '-' : '');
               ly.push(p.cont ? '*' : lyricToken(p.lyric));
@@ -105,7 +123,7 @@
           if (b === nb - 1 || b === Math.min(nb, b0 + o.barsPerLine) - 1) line += '\n'; else line += ' ';
         }
         h += line;
-        if (o.showLyrics && ly.some(x => x !== '*')) h += 'w: ' + ly.map((x, i) => x + (i < ly.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';
+        if (o.showLyrics && (o.lyricsFor == null || o.lyricsFor === v) && ly.some(x => x !== '*')) h += 'w: ' + ly.map((x, i) => x + (i < ly.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';
       }
     }
     return h;

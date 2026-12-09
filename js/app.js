@@ -17,7 +17,8 @@ w: once was_ lost but now am found was blind but_ now I see`;
   const LS = 'satb-armonizzatore-v1';
   const st = {
     tab: 'abc', abcFor: null, abcSong: null, abcChordSig: null, fileSong: null, fileName: '', mid: null, xml: null,
-    baseTempoFor: null, song: null, res: null, seed: 0, map: [], visual: null,
+    baseTempoFor: null, song: null, res: null, seed: 0, map: [], systems: [], visual: null, at: 0,
+    view: { layout: 'full', zoom: 1, follow: true },
     opts: { mode: 'homo', melVoice: 0, preset: 'amatoriale', inv: true, ext: false, transpose: 0, padSyl: 'Uh' },
   };
   const synth = new S.Synth();
@@ -36,7 +37,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
 
   // ---------- stato salvato ----------
   function snapshot() {
-    return { tab: st.tab, abc: $('abc').value, chords: $('chords').value, opts: st.opts, tempo: +$('tempo').value, fileSong: st.tab === 'file' ? st.fileSong : null, fileName: st.fileName, seed: st.seed };
+    return { tab: st.tab, abc: $('abc').value, chords: $('chords').value, opts: st.opts, view: st.view, tempo: +$('tempo').value, fileSong: st.tab === 'file' ? st.fileSong : null, fileName: st.fileName, seed: st.seed };
   }
   let saveT = 0;
   function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(snapshot())); } catch (e) { /* niente spazio */ } }, 400); }
@@ -82,6 +83,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
 
   let lastKeyFor = null;
   function run() {
+    const resume = synth.playing ? synth.position() : null;
     const msg = $('chordMsg');
     msg.textContent = ''; msg.className = 'msg';
     let base;
@@ -99,7 +101,9 @@ w: once was_ lost but now am found was blind but_ now I see`;
     song = E.transposeSong(song, st.opts.transpose);
     st.song = song;
     st.res = E.harmonize(song, Object.assign({}, st.opts, { seed: st.seed }));
+    if (st.at >= song.end) st.at = 0;
     render();
+    if (resume != null && resume < song.end) play(onsetAt(resume));
     save();
   }
   let runT = 0;
@@ -107,48 +111,78 @@ w: once was_ lost but now am found was blind but_ now I see`;
 
   // ---------- partitura ----------
   function showEmpty(t) {
+    halt();
     $('score').innerHTML = '';
     const d = document.createElement('div'); d.className = 'empty'; d.textContent = t;
     $('score').appendChild(d);
     $('checks').innerHTML = ''; $('ladder').innerHTML = ''; $('facts').textContent = ''; $('abcOut').textContent = '';
-    st.res = null; st.map = [];
+    st.res = null; st.map = []; st.systems = []; sysBoxes = null;
   }
-  function barsPerLine() { const w = $('score').clientWidth; return w < 520 ? 2 : w < 860 ? 3 : 4; }
+  const ZOOMS = [0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
+  // larghezza "di disegno": più piccolo lo zoom, più largo il disegno, che poi viene rimpicciolito per stare nello schermo
+  function staffWidth() {
+    const el = $('score'), cs = getComputedStyle(el);
+    const inner = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 10;
+    return Math.round(Math.max(200, Math.min(1100, inner) / st.view.zoom));
+  }
+  const barsPerLine = w => w < 280 ? 1 : w < 520 ? 2 : w < 860 ? 3 : w < 1250 ? 4 : w < 1600 ? 5 : 6;
+  function viewOpts() {
+    const L = st.view.layout;
+    return { staves: L === 'short' ? 2 : 4, lyricsFor: L === 'full' ? null : st.opts.melVoice };
+  }
   function render() {
-    stop();
-    const song = st.song, res = st.res;
-    const abc = X.toABC(song, res, { barsPerLine: barsPerLine() });
-    $('abcOut').textContent = abc;
+    if (!st.song || !st.res) return;
+    $('abcOut').textContent = X.toABC(st.song, st.res, { barsPerLine: 4 });
+    drawScore();
+    facts(); checks(); ladder();
+  }
+  // ridisegna solo la partitura (cambio di larghezza, zoom o vista): l'ascolto continua
+  function drawScore() {
+    if (!st.song || !st.res) return;
+    const w = staffWidth();
+    const abc = X.toABC(st.song, st.res, Object.assign({ barsPerLine: barsPerLine(w) }, viewOpts()));
     const el = $('score');
+    paint([], 'on');
     el.innerHTML = '';
-    const w = Math.max(300, Math.min(1100, el.clientWidth - 24));
     let vis;
     try {
-      vis = ABCJS.renderAbc(el, abc, { add_classes: true, responsive: 'resize', staffwidth: w, paddingleft: 4, paddingright: 4, paddingtop: 4, clickListener: onNoteClick, format: { gchordfont: 'Inter 13 bold', vocalfont: 'Inter 12', annotationfont: 'Inter 12', partsfont: 'Inter 12', voicefont: 'Inter 12' } })[0];
+      vis = ABCJS.renderAbc(el, abc, { add_classes: true, responsive: 'resize', staffwidth: w, paddingleft: 4, paddingright: 4, paddingtop: 4, selectTypes: false, format: { gchordfont: 'Inter 13 bold', vocalfont: 'Inter 12', annotationfont: 'Inter 12', partsfont: 'Inter 12', voicefont: 'Inter 12' } })[0];
     } catch (e) { showEmpty('Errore nel disegno della partitura: ' + e.message); return; }
     st.visual = vis;
     mapScore(vis);
-    facts(); checks(); ladder();
+    sysBoxes = null; fol.sys = -1;
+    if (!synth.playing) showCue();
   }
+  // collega ogni nota disegnata al suo tempo, alla voce e al sistema (riga di righi) in cui si trova
+  let elItem = new WeakMap();
   function mapScore(vis) {
-    st.map = [];
+    st.map = []; st.systems = []; elItem = new WeakMap();
+    const short = viewOpts().staves === 2;
     const tpos = [0, 0, 0, 0];
-    for (const line of vis.lines || []) {
-      if (!line.staff) continue;
+    (vis.lines || []).forEach((line, li) => {
+      if (!line.staff) return;
+      const sys = { line: li, t0: Infinity, t1: 0, items: [] };
       line.staff.forEach((staff, s) => {
-        if (s > 3 || !staff.voices || !staff.voices[0]) return;
-        for (const el of staff.voices[0]) {
-          if (el.el_type !== 'note') continue;
-          const d = Math.round((el.duration || 0) * 16);
-          const els = el.abselem && el.abselem.elemset ? el.abselem.elemset : [];
-          if (!el.rest || el.rest.type !== 'spacer') {
-            st.map.push({ t: tpos[s], dur: d, v: s, el, els });
-            if (!el.rest) for (const e of els) colorize(e, s);
+        (staff.voices || []).forEach((voice, vi) => {
+          const v = short ? s * 2 + vi : (vi === 0 ? s : -1);
+          if (v < 0 || v > 3) return;
+          for (const el of voice) {
+            if (el.el_type !== 'note') continue;
+            const d = Math.round((el.duration || 0) * 16);
+            const els = el.abselem && el.abselem.elemset ? el.abselem.elemset : [];
+            if (!el.rest || el.rest.type !== 'spacer') {
+              const it = { t: tpos[v], dur: d, v, els, sys: st.systems.length, rest: !!el.rest };
+              st.map.push(it); sys.items.push(it);
+              for (const e of els) elItem.set(e, it);
+              if (!el.rest) for (const e of els) colorize(e, v);
+              sys.t0 = Math.min(sys.t0, it.t); sys.t1 = Math.max(sys.t1, it.t + d);
+            }
+            tpos[v] += d;
           }
-          tpos[s] += d;
-        }
+        });
       });
-    }
+      if (sys.items.length) st.systems.push(sys);
+    });
   }
   function colorize(node, v) {
     if (!node || !node.querySelectorAll) return;
@@ -156,10 +190,51 @@ w: once was_ lost but now am found was blind but_ now I see`;
     if (node.tagName === 'path') paint(node);
     node.querySelectorAll('path').forEach(paint);
   }
-  function onNoteClick(abcElem) {
-    const it = st.map.find(m => m.el === abcElem);
-    if (it) play(it.t);
+  // l'ultimo attacco di nota (in qualsiasi voce) non oltre t: da lì si riprende
+  function onsetAt(t) {
+    let best = 0;
+    for (const m of st.map) if (!m.rest && m.t <= t + 0.01 && m.t > best) best = m.t;
+    return best;
   }
+  function sysAt(t) {
+    let k = 0;
+    for (let i = 0; i < st.systems.length; i++) if (st.systems[i].t0 <= t) k = i;
+    return k;
+  }
+
+  // ---------- tocco su una nota: parte da lì, ma solo se è un tocco e non uno scorrimento ----------
+  let tap = null;
+  function itemAt(x, y, target) {
+    for (let n = target; n && n !== $('score'); n = n.parentNode) if (elItem.has(n)) return elItem.get(n);
+    // tocco vicino a una nota: prende la più vicina entro 24 px
+    let best = null, bd = 24;
+    for (const m of st.map) {
+      const e = m.els[0]; if (!e) continue;
+      const r = e.getBoundingClientRect();
+      const dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom);
+      const d = Math.hypot(dx * 1.3, dy);
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best;
+  }
+  const scoreEl = $('score');
+  scoreEl.addEventListener('pointerdown', e => {
+    tap = null;
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const now = performance.now();
+    // un tocco che ferma uno scorrimento in corso non è una scelta di posizione
+    if (e.pointerType !== 'mouse' && now - fol.lastUserScroll < 160) return;
+    tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: now, sy: window.scrollY };
+  });
+  scoreEl.addEventListener('pointermove', e => { if (tap && e.pointerId === tap.id && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) tap = null; });
+  scoreEl.addEventListener('pointercancel', () => { tap = null; });
+  scoreEl.addEventListener('pointerup', e => {
+    const tp = tap; tap = null;
+    if (!tp || e.pointerId !== tp.id || !st.res) return;
+    if (performance.now() - tp.t > 700 || Math.abs(window.scrollY - tp.sy) > 3 || Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) return;
+    const it = itemAt(e.clientX, e.clientY, e.target);
+    if (it) play(it.t);
+  });
 
   // ---------- riepilogo, controlli, tessiture ----------
   function facts() {
@@ -229,46 +304,248 @@ w: once was_ lost but now am found was blind but_ now I see`;
 
   // ---------- ascolto ----------
   const PLAY_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>';
-  const STOP_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="12" height="12" rx="1.5"/></svg>';
+  const PAUSE_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4" y="3.5" width="4.2" height="13" rx="1"/><rect x="11.8" y="3.5" width="4.2" height="13" rx="1"/></svg>';
   $('play').innerHTML = PLAY_ICON;
-  let raf = 0, lit = [];
+  $('rew').innerHTML = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3.5" y="4" width="2.4" height="12" rx=".8"/><path d="M16.5 4v12L7 10z"/></svg>';
+  const audible = v => synth.solo >= 0 ? synth.solo === v : !synth.mute[v];
+  const coarse = matchMedia('(pointer: coarse)');
+  const idleHint = () => (coarse.matches ? 'Tocca' : 'Clicca') + ' una nota per ascoltare da lì';
+  // note accese: solo quelle delle voci che si sentono davvero
+  let litItems = [], litCls = 'on';
+  function paint(items, cls) {
+    if (cls === litCls && items.length === litItems.length && items.every((m, i) => m === litItems[i])) return;
+    for (const m of litItems) for (const e of m.els) e.classList.remove(litCls);
+    litItems = items; litCls = cls;
+    for (const m of items) for (const e of m.els) e.classList.add(cls);
+  }
+  function soundingAt(t, onlyAudible) {
+    const s = st.systems[sysAt(t)], out = [];
+    if (s) for (const m of s.items) if (!m.rest && m.t <= t && t < m.t + m.dur && (!onlyAudible || audible(m.v))) out.push(m);
+    return out;
+  }
+  // a riproduzione ferma: segna da dove ripartirà
+  function showCue() {
+    if (st.at > 0 && st.song) {
+      paint(soundingAt(st.at, true), 'cue');
+      $('pos').textContent = 'Riparte da ' + E.posLabel(st.song, st.at);
+    } else { paint([], 'on'); $('pos').textContent = idleHint(); }
+  }
+  function setPlaying(on) {
+    $('play').innerHTML = on ? PAUSE_ICON : PLAY_ICON;
+    $('play').setAttribute('aria-label', on ? 'Pausa' : 'Ascolta');
+  }
+  let raf = 0;
   function play(from) {
     if (!st.res) return;
+    if (from == null) from = st.at || 0;
+    if (from >= st.song.end) from = 0;
     try {
-      synth.play(st.res.voices, st.song.tempo, from || 0, stop);
+      synth.play(st.res.voices, st.song.tempo, from, ended);
     } catch (e) { toast('L\'audio non è disponibile in questa finestra'); return; }
-    $('play').innerHTML = STOP_ICON; $('play').setAttribute('aria-label', 'Ferma');
+    st.at = from;
+    setPlaying(true);
+    fol.sys = -1; fol.paused = false;
     cancelAnimationFrame(raf);
-    let lastTop = null;
-    const tick = () => {
-      const pos = synth.position();
-      if (pos == null) return;
-      for (const e of lit) e.classList.remove('on');
-      lit = [];
-      let first = null;
-      for (const m of st.map) {
-        if (m.t <= pos && pos < m.t + m.dur && !m.el.rest) { for (const e of m.els) { e.classList.add('on'); lit.push(e); } if (!first) first = m; }
-      }
-      if (first && first.els[0]) {
-        const r = first.els[0].getBoundingClientRect();
-        const top = Math.round(r.top + window.scrollY);
-        if (lastTop == null || Math.abs(top - lastTop) > 60) {
-          lastTop = top;
-          if (r.top < 90 || r.bottom > window.innerHeight - 40) window.scrollTo({ top: top - 140, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-        }
-      }
-      $('pos').textContent = E.posLabel(st.song, Math.floor(pos));
-      raf = requestAnimationFrame(tick);
-    };
     raf = requestAnimationFrame(tick);
   }
-  function stop() {
-    synth.stop(); cancelAnimationFrame(raf);
-    for (const e of lit) e.classList.remove('on');
-    lit = [];
-    $('play').innerHTML = PLAY_ICON; $('play').setAttribute('aria-label', 'Ascolta');
-    $('pos').textContent = 'Clic su una nota per partire da lì';
+  function tick() {
+    const pos = synth.position();
+    if (pos == null) return;
+    const k = sysAt(pos);
+    paint(soundingAt(pos, true), 'on');
+    // si gira la pagina un attimo prima, così lo scorrimento finisce sull'attacco del nuovo sistema
+    const lead = reducedMotion.matches ? 0 : Math.min(2, 0.12 / synth.spu);
+    const kf = sysAt(pos + lead);
+    if (kf !== fol.sys) {
+      const first = fol.sys < 0;
+      fol.sys = kf;
+      if (st.view.follow && !fol.paused) followTo(kf, first ? 'show' : 'turn');
+    }
+    followState(k);
+    const label = E.posLabel(st.song, Math.floor(pos));
+    if ($('pos').textContent !== label) $('pos').textContent = label;
+    raf = requestAnimationFrame(tick);
   }
+  function pause() {
+    const pos = synth.position();
+    halt();
+    if (pos != null) st.at = onsetAt(pos);
+    showCue();
+  }
+  function ended() { halt(); st.at = 0; showCue(); }
+  function halt() {
+    synth.stop(); cancelAnimationFrame(raf);
+    paint([], 'on');
+    setPlaying(false);
+    $('pill').hidden = true; fol.paused = false;
+  }
+
+  // ---------- seguire la musica durante l'ascolto ----------
+  // Si scorre per sistemi interi, non nota per nota: il sistema che suona resta sotto la barra
+  // e sotto si vedono i successivi. Se chi legge scorre la pagina, si smette di seguire;
+  // si riprende da soli quando il sistema che suona torna tutto in vista, oppure col pulsante.
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const fol = { sys: -1, paused: false, lastUser: 0, lastScroll: 0, lastUserScroll: 0, lastProg: 0, pill: '' };
+  let sysBoxes = null; // posizione verticale di ogni sistema, rispetto alla partitura
+  function sysBox(k) {
+    if (!sysBoxes) {
+      const base = scoreEl.getBoundingClientRect().top;
+      sysBoxes = st.systems.map(s => {
+        let top = Infinity, bot = -Infinity;
+        for (const e of scoreEl.querySelectorAll('.abcjs-l' + s.line)) {
+          const r = e.getBoundingClientRect();
+          if (!r.width && !r.height) continue;
+          if (r.top < top) top = r.top;
+          if (r.bottom > bot) bot = r.bottom;
+        }
+        return top < bot ? { top: top - base, bottom: bot - base } : null;
+      });
+    }
+    const b = sysBoxes[k];
+    if (!b) return null;
+    const base = scoreEl.getBoundingClientRect().top;
+    return { top: base + b.top, bottom: base + b.bottom, height: b.bottom - b.top };
+  }
+  function rectOf(items) {
+    let top = Infinity, bot = -Infinity;
+    for (const m of items) for (const e of m.els) { const r = e.getBoundingClientRect(); if (r.top < top) top = r.top; if (r.bottom > bot) bot = r.bottom; }
+    return top < bot ? { top, bottom: bot, height: bot - top } : null;
+  }
+  // la parte di finestra in cui si vede la partitura: sotto la barra dell'ascolto
+  function frame() {
+    const bar = $('player').getBoundingClientRect();
+    return { top: Math.max(bar.bottom, 0) + 6, bottom: window.innerHeight - 6, stuck: bar.height + 6 };
+  }
+  // il riquadro da tenere in vista: il sistema; se è più alto dello schermo, le voci che si sentono
+  function targetBox(k, f) {
+    const r = sysBox(k);
+    if (!r || r.height <= f.bottom - f.top) return r;
+    return rectOf(st.systems[k].items.filter(m => audible(m.v) && !m.rest)) || r;
+  }
+  // "in vista": almeno l'85% del sistema (o delle voci che si sentono) è visibile sotto la barra
+  function inView(k) {
+    const f = frame(), r = targetBox(k, f);
+    if (!r) return true;
+    const vis = Math.min(r.bottom, f.bottom) - Math.max(r.top, f.top);
+    return vis >= Math.min(r.height, f.bottom - f.top) * 0.85;
+  }
+  // scorrimento animato breve (si interrompe appena il dito tocca lo schermo)
+  let anim = 0;
+  function stopAnim() { cancelAnimationFrame(anim); anim = 0; }
+  function scrollToY(y) {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    y = Math.max(0, Math.min(max, Math.round(y)));
+    const y0 = window.scrollY, dy = y - y0;
+    stopAnim();
+    if (Math.abs(dy) < 4) return;
+    fol.lastProg = performance.now();
+    if (reducedMotion.matches) { window.scrollTo(0, y); return; }
+    const dur = Math.min(450, 220 + Math.abs(dy) * 0.12), t0 = performance.now();
+    const step = now => {
+      const p = Math.min(1, Math.max(0, (now - t0) / dur)), e = 1 - Math.pow(1 - p, 3);
+      window.scrollTo(0, y0 + dy * e);
+      fol.lastProg = performance.now();
+      anim = p < 1 ? requestAnimationFrame(step) : 0;
+    };
+    anim = requestAnimationFrame(step);
+  }
+  // how: 'show' = solo se non si vede; 'turn' = anche quando è l'ultimo sistema intero in vista; 'top' = sempre in alto
+  function followTo(k, how) {
+    const f = frame(), r = targetBox(k, f);
+    if (!r) return;
+    const fits = r.height <= f.bottom - f.top;
+    let go = how === 'top' || r.top < f.top - 2 || (fits && r.bottom > f.bottom + 2) || (!fits && r.top > f.top + 40);
+    if (!go && how === 'turn' && fits) {
+      const n = sysBox(k + 1);
+      if (n && n.bottom > f.bottom + 2) go = true;
+    }
+    if (go) scrollToY(window.scrollY + r.top - f.stuck);
+  }
+  function userScroll() {
+    stopAnim();
+    fol.lastUser = performance.now();
+    if (synth.playing && st.view.follow) fol.paused = true;
+  }
+  // pulsante per tornare alla musica, e ripresa automatica
+  function followState(k) {
+    const now = performance.now();
+    if (fol.paused && now - fol.lastUser > 1200 && now - fol.lastScroll > 300 && inView(k)) fol.paused = false;
+    let txt = '';
+    if (fol.paused || !st.view.follow) {
+      const f = frame(), r = sysBox(k);
+      const away = st.view.follow ? !inView(k) : !!r && (r.bottom < f.top + 30 || r.top > f.bottom - 30);
+      if (away && r) txt = (r.top < f.top ? '↑ ' : '↓ ') + (st.view.follow ? 'Segui l\'ascolto' : 'Vai alla musica in ascolto');
+    }
+    if (txt !== fol.pill) { fol.pill = txt; $('pill').hidden = !txt; $('pill').textContent = txt; }
+  }
+  // il pulsante si tocca spesso mentre la pagina sta ancora scorrendo per inerzia: lì il browser
+  // non manda il click, quindi si risponde già al sollevamento del dito
+  let pillAt = 0;
+  function backToMusic() {
+    if (performance.now() - pillAt < 600) return;
+    pillAt = performance.now();
+    const pos = synth.position();
+    if (pos == null) return;
+    fol.paused = false;
+    const k = sysAt(pos); fol.sys = k;
+    followTo(k, 'top');
+    followState(k);
+  }
+  $('pill').addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') backToMusic(); });
+  $('pill').addEventListener('click', backToMusic);
+  addEventListener('wheel', userScroll, { passive: true });
+  addEventListener('touchmove', userScroll, { passive: true });
+  addEventListener('touchstart', stopAnim, { passive: true });
+  // un tocco (non uno scorrimento) ha interrotto il giro di pagina: lo si completa
+  addEventListener('touchend', () => { if (synth.playing && st.view.follow && !fol.paused && fol.sys >= 0) followTo(fol.sys, 'show'); }, { passive: true });
+  addEventListener('scroll', () => {
+    const now = performance.now();
+    fol.lastScroll = now;
+    if (!anim && now - fol.lastProg > 120) fol.lastUserScroll = now;
+  }, { passive: true });
+  addEventListener('pointerdown', e => { if (e.target === document.documentElement) userScroll(); }); // barra di scorrimento
+  const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown']);
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const field = e.target.closest && e.target.closest('input,textarea,select,[contenteditable]');
+    if (field) return;
+    if (e.key === ' ' && (e.target === document.body || e.target === document.documentElement || scoreEl.contains(e.target))) {
+      e.preventDefault(); // spazio: ascolta / pausa, come nei programmi di notazione
+      if (synth.playing) pause(); else play();
+      return;
+    }
+    if (SCROLL_KEYS.has(e.key)) userScroll();
+  });
+
+  // ---------- vista della partitura ----------
+  function viewUi() {
+    $('view').value = st.view.layout;
+    $('zoomVal').textContent = Math.round(st.view.zoom * 100) + '%';
+    $('zoomOut').disabled = st.view.zoom <= ZOOMS[0];
+    $('zoomIn').disabled = st.view.zoom >= ZOOMS[ZOOMS.length - 1];
+    $('follow').checked = st.view.follow;
+  }
+  function setZoom(dir) {
+    let i = ZOOMS.findIndex(z => Math.abs(z - st.view.zoom) < 0.01);
+    if (i < 0) i = ZOOMS.indexOf(1);
+    i = Math.max(0, Math.min(ZOOMS.length - 1, i + dir));
+    if (ZOOMS[i] === st.view.zoom) return;
+    st.view.zoom = ZOOMS[i]; viewUi(); save();
+    keepPlace(drawScore);
+  }
+  // ridisegna tenendo in vista lo stesso punto della musica
+  function keepPlace(fn) {
+    const f = frame();
+    let k = -1;
+    if (synth.playing) k = sysAt(synth.position());
+    else for (let i = 0; i < st.systems.length; i++) { const r = sysBox(i); if (r && r.bottom > f.top) { k = i; break; } }
+    const r0 = k >= 0 ? sysBox(k) : null;
+    const off = r0 ? r0.top - f.top : 0;
+    fn();
+    const r1 = k >= 0 ? sysBox(Math.min(k, st.systems.length - 1)) : null;
+    if (r0 && r1 && r0.top < f.bottom && r0.bottom > f.top) window.scrollTo({ top: window.scrollY + (r1.top - f.top) - off, behavior: 'auto' });
+  }
+
   function buildMixer() {
     const box = $('mix'); box.innerHTML = '';
     VN.forEach((n, i) => {
@@ -276,7 +553,10 @@ w: once was_ lost but now am found was blind but_ now I see`;
       const a = document.createElement('button'); a.type = 'button'; a.className = 'nm'; a.setAttribute('aria-pressed', 'true');
       a.title = 'Accendi o spegni i ' + n.toLowerCase();
       const dot = document.createElement('i'); dot.style.background = 'var(--p' + i + ')';
-      a.append(dot, document.createTextNode(n));
+      const long = document.createElement('span'); long.className = 'long'; long.textContent = n;
+      const short = document.createElement('span'); short.className = 'short'; short.textContent = n[0];
+      a.setAttribute('aria-label', n);
+      a.append(dot, long, short);
       const b = document.createElement('button'); b.type = 'button'; b.className = 'so'; b.textContent = 'Solo'; b.setAttribute('aria-pressed', 'false');
       b.title = 'Ascolta solo i ' + n.toLowerCase();
       a.addEventListener('click', () => { synth.mute[i] = !synth.mute[i]; if (synth.solo === i) synth.solo = -1; mixState(); });
@@ -292,6 +572,8 @@ w: once was_ lost but now am found was blind but_ now I see`;
       $('vc' + i).querySelector('.so').setAttribute('aria-pressed', String(synth.solo === i));
     }
     synth.applyGains();
+    if (synth.playing) { const p = synth.position(); if (p != null) paint(soundingAt(p, true), 'on'); }
+    else showCue();
   }
 
   // ---------- file ----------
@@ -415,7 +697,15 @@ w: once was_ lost but now am found was blind but_ now I see`;
   $('go').addEventListener('click', () => { st.abcFor = st.tab === 'abc' ? st.abcFor : null; run(); });
   $('variant').addEventListener('click', () => { st.seed++; run(); });
   $('first').addEventListener('click', () => { st.seed = 0; run(); });
-  $('play').addEventListener('click', () => { if (synth.playing) stop(); else play(0); });
+  $('play').addEventListener('click', () => { if (synth.playing) pause(); else play(); });
+  $('rew').addEventListener('click', () => { st.at = 0; if (synth.playing) play(0); else { showCue(); followTo(0, 'show'); } });
+  $('view').addEventListener('change', e => { st.view.layout = e.target.value; save(); keepPlace(drawScore); });
+  $('zoomOut').addEventListener('click', () => setZoom(-1));
+  $('zoomIn').addEventListener('click', () => setZoom(1));
+  $('follow').addEventListener('change', e => {
+    st.view.follow = e.target.checked; fol.paused = false; save();
+    if (st.view.follow && synth.playing) { const k = sysAt(synth.position()); fol.sys = k; followTo(k, 'show'); }
+  });
   $('dlZip').addEventListener('click', () => {
     if (!st.res) return;
     const f = files();
@@ -426,7 +716,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
   $('copyXml').addEventListener('click', () => { if (st.res) copy(files().xml, 'MusicXML'); });
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } });
   let rw = 0, lastW = 0;
-  const ro = new ResizeObserver(() => { const w = $('score').clientWidth; if (Math.abs(w - lastW) < 40) return; lastW = w; clearTimeout(rw); rw = setTimeout(() => { if (st.res) render(); }, 250); });
+  const ro = new ResizeObserver(() => { sysBoxes = null; const w = $('score').clientWidth; if (Math.abs(w - lastW) < 40) return; lastW = w; clearTimeout(rw); rw = setTimeout(() => { if (st.res) keepPlace(drawScore); }, 250); });
   ro.observe($('score'));
   $('transpose').addEventListener('focus', () => {
     const base = st.tab === 'abc' ? st.abcSong : st.fileSong;
@@ -442,6 +732,9 @@ w: once was_ lost but now am found was blind but_ now I see`;
     buildMixer(); mixState(); dlButtons();
     $('abc').value = saved && saved.abc ? saved.abc : EXAMPLE;
     if (saved && saved.opts) Object.assign(st.opts, saved.opts);
+    if (saved && saved.view) Object.assign(st.view, saved.view);
+    if (!ZOOMS.includes(st.view.zoom)) st.view.zoom = 1;
+    viewUi();
     st.seed = saved && saved.seed ? saved.seed : 0;
     $('melVoice').value = String(st.opts.melVoice); $('preset').value = st.opts.preset; $('padSyl').value = st.opts.padSyl;
     $('inv').checked = st.opts.inv; $('ext').checked = st.opts.ext;

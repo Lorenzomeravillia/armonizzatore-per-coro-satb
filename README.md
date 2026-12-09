@@ -15,7 +15,14 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - "Un'altra soluzione" propone una disposizione diversa con gli stessi accordi
 - **Output**
   - Partitura a quattro righi (abcjs), voci colorate, testo sotto le note
-  - Ascolto con volume e "solo" per ogni sezione; clic su una nota per partire da lì
+  - Viste per vedere più musica sullo schermo: 4 righi con il testo a ogni voce, 4 righi con il testo solo alla melodia, 2 righi (partitura ridotta); dimensione delle note dal 60 al 150%
+  - Ascolto con volume e "solo" per ogni sezione: si illuminano solo le note che si sentono davvero
+  - Pausa e ripresa dallo stesso punto (anche con la barra spaziatrice), ritorno all'inizio; un tocco su una nota fa partire da lì
+- **Seguire la musica durante l'ascolto**
+  - Si scorre per sistemi interi: quello che suona resta sotto la barra dell'ascolto e sotto si vedono i successivi; la pagina "gira" quando si arriva all'ultimo sistema intero in vista
+  - Se si scorre la pagina col dito, con la rotella o con la tastiera, la pagina smette di seguire e l'audio continua dov'era; compare il pulsante "Segui l'ascolto" per tornare alla musica, e il seguire riprende da solo quando il sistema che suona torna in vista
+  - Uno scorrimento col dito non è mai preso per un tocco su una nota, nemmeno il tocco che ferma lo scorrimento per inerzia
+  - "Segui l'ascolto" si può spegnere; vista, dimensione e questa scelta restano salvate
   - Elenco delle quinte e ottave parallele rimaste e delle note fuori estensione, battuta per battuta
   - Esportazione MIDI, MusicXML e ABC (in uno ZIP)
 
@@ -64,3 +71,10 @@ npm test
 ```
 
 I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano.
+
+Le prove nel browser usano Playwright con Chromium:
+
+```bash
+node test/phone.js     # telefono 390×750 con tocco: viste, voci udibili, seguire, scorrimento col dito, tocco su una nota
+node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa, barra spaziatrice, vista salvata
+```

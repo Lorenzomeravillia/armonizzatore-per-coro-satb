@@ -68,17 +68,29 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .player{position:sticky;top:0;z-index:5;background:var(--bar);color:var(--barink);display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px max(3vw,16px)}
 .play{width:46px;height:46px;border-radius:50%;border:0;background:var(--hl);color:#15171c;cursor:pointer;display:grid;place-items:center;flex:none}
 .play svg{width:20px;height:20px}
+.rew{width:38px;height:38px;border-radius:50%;border:1px solid #3a3f4b;background:#23262e;color:#fff;cursor:pointer;display:grid;place-items:center;flex:none;margin-left:-6px}
+.rew svg{width:15px;height:15px}
 .tempo{display:flex;align-items:center;gap:6px;font-size:13px}
 .tempo input{width:70px;padding:6px 8px;font-size:15px;background:#23262e;color:#fff;border-color:#3a3f4b}
 .mix{display:flex;flex-wrap:wrap;gap:6px}
 .vc{display:flex;align-items:stretch;border-radius:8px;overflow:hidden;border:1px solid #3a3f4b}
 .vc button{border:0;font:600 13px Inter,sans-serif;cursor:pointer;min-height:38px;padding:0 10px;color:#fff;background:#23262e}
 .vc .nm{min-width:96px;text-align:left;display:flex;align-items:center;gap:7px}
-.vc .nm i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.vc .nm i{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.vc .nm .short{display:none}
 .vc.off .nm{opacity:.45;text-decoration:line-through}
 .vc .so{border-left:1px solid #3a3f4b;font-weight:500}
 .vc .so[aria-pressed=true]{background:var(--hl);color:#15171c}
-.pos{margin-left:auto;font-size:13px;color:#b9bdc8;white-space:nowrap}
+.pos{margin-left:auto;font-size:13px;color:#b9bdc8;text-align:right;flex:1 1 0;min-width:0;line-height:1.25;max-height:2.5em;overflow:hidden}
+@media(max-width:1399px){.player{row-gap:6px;padding-top:8px;padding-bottom:8px}.pos{order:2}.mix{order:3;width:100%}.vc button{min-height:34px}}
+/* vista della partitura */
+.viewbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:0 max(3vw,16px) 12px}
+.vsel{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
+.vsel select{width:auto;padding:7px 9px;font-size:14px}
+.zoom{display:flex;align-items:center;gap:4px;font-size:14px}
+.zoom .btn{min-width:38px;font-size:18px;line-height:1;padding:0 10px}
+.zoom span{min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.pill{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:15;border:0;border-radius:999px;background:var(--hl);color:#15171c;font:600 15px Inter,sans-serif;padding:0 20px;min-height:46px;box-shadow:0 8px 24px -8px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}
 /* intestazione del risultato */
 .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:16px max(3vw,16px) 10px}
 .facts{font-size:14px;color:var(--mute)}
@@ -89,6 +101,8 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .sheet svg{display:block;max-width:100%;height:auto}
 .sheet{overflow:hidden}
 .sheet .on{fill:var(--hl)!important}
+.sheet .cue{fill:var(--hl)!important;opacity:.55}
+.sheet svg{touch-action:manipulation}
 .sheet .abcjs-lyric,.sheet .abcjs-chord{fill:#15171c}
 .empty{display:grid;place-items:center;min-height:300px;color:#5b6170;text-align:center;padding:20px;font-size:15px}
 /* controlli e tessiture */
@@ -116,7 +130,23 @@ details .txt{display:grid;gap:10px;font-size:15px;max-width:75ch;padding:6px 0 4
 pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:12.5px;line-height:1.45;max-height:340px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:9px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw}
 .toast.show{opacity:1}
-@media(max-width:600px){.player{gap:8px 10px}.vc .nm{min-width:0}.pos{display:none}.top{padding-top:16px}}
+@media(max-width:600px){
+.top{padding-top:16px}
+.player{gap:8px;padding:8px 10px}
+.play{width:42px;height:42px}
+.rew{margin-left:-2px}
+.pos{font-size:12.5px}
+.mix{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.vc button{min-height:34px;padding:0 7px}
+.vc .nm{min-width:0;flex:1;justify-content:center;gap:6px}
+.vc .nm .long{display:none}.vc .nm .short{display:inline}
+.vc .so{font-size:12px;padding:0 7px}
+.head{padding-top:12px}
+.viewbar{gap:8px 12px;padding-bottom:10px}
+.vsel{flex:1 1 100%}.vsel select{flex:1}
+.sheetwrap{padding:0 6px}
+.sheet{padding:8px 3px 4px}
+}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 </style>
 </head>
@@ -198,11 +228,12 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
   </aside>
 
   <main class="main">
-    <div class="player" role="region" aria-label="Ascolto">
+    <div class="player" id="player" role="region" aria-label="Ascolto">
       <button type="button" class="play" id="play" aria-label="Ascolta"></button>
+      <button type="button" class="rew" id="rew" aria-label="Torna all'inizio" title="Torna all'inizio"></button>
       <label class="tempo" for="tempo">♩ = <input type="number" id="tempo" min="30" max="240" step="1" value="90"></label>
       <div class="mix" id="mix"></div>
-      <span class="pos" id="pos">Clic su una nota per partire da lì</span>
+      <span class="pos" id="pos" aria-live="off"></span>
     </div>
     <div class="head">
       <p class="facts" id="facts"></p>
@@ -212,6 +243,21 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
         <button type="button" class="btn small primary" id="dlZip">Scarica MIDI + MusicXML + ABC</button>
         <span id="dlMore" class="acts"></span>
       </div>
+    </div>
+    <div class="viewbar" role="group" aria-label="Vista della partitura">
+      <label class="vsel" for="view"><span>Vista</span>
+        <select id="view">
+          <option value="full">4 righi, testo a ogni voce</option>
+          <option value="melody">4 righi, testo solo alla melodia</option>
+          <option value="short">2 righi (partitura ridotta)</option>
+        </select>
+      </label>
+      <div class="zoom" role="group" aria-label="Dimensione delle note">
+        <button type="button" class="btn small" id="zoomOut" aria-label="Note più piccole">−</button>
+        <span id="zoomVal" aria-live="polite">100%</span>
+        <button type="button" class="btn small" id="zoomIn" aria-label="Note più grandi">+</button>
+      </div>
+      <label class="chk" for="follow"><input type="checkbox" id="follow" checked> Segui l'ascolto</label>
     </div>
     <div class="sheetwrap"><div class="sheet" id="score"><div class="empty">Sto preparando la partitura…</div></div></div>
     <p class="hint" id="sample" style="padding:8px max(3vw,16px) 0"></p>
@@ -244,6 +290,7 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
     </details>
   </main>
 </div>
+<button type="button" class="pill" id="pill" hidden></button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/abcjs-basic-min.js"></script>
