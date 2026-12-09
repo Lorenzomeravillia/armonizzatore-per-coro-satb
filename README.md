@@ -47,6 +47,10 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
 - **Armonizzazione**
   - Estensioni da coro amatoriale o complete; trasposizione con quella consigliata
   - "Un'altra soluzione" propone una disposizione diversa con gli stessi accordi
+- **Menu a schede**
+  - Le impostazioni stanno in quattro schede: *Melodia* (editor, ABC o file), *Accordi* (riga degli accordi), *Coro* (estensioni, trasposizione, difficoltà, rivolti), *Strofe* (numero di strofe, colore, melodia e stile di ciascuna); "Armonizza" resta sempre in vista sotto le schede
+  - Al computer il menu resta fermo accanto alla partitura mentre si scorre; sul telefono sta sotto la partitura, "☰ Menu" in alto lo raggiunge e "Armonizza" riporta alla partitura
+  - Un pallino su "Accordi" segnala un avviso nella riga degli accordi; l'ultima scheda aperta resta salvata
 - **Output**
   - Partitura a quattro righi (abcjs), voci colorate, testo sotto le note
   - Numeri di battuta piccoli, in grigio, all'inizio di ogni sistema, per ritrovarsi durante le prove; la battuta in levare è la 0, come nelle indicazioni "batt. N"

@@ -34,10 +34,18 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     console.log(name, 'alternative', before.shown, 'scelta a mano: usate', before.items, '->', after.items, 'reset visibile', await page.isVisible('#ideasReset'));
     await page.click('#ideasReset'); await sleep(900);
     console.log(name, 'reset: usate', (await info()).items);
-    // tre strofe con il piano tipico, difficoltà facile
+    // menu a schede: una scheda alla volta, Armonizza sempre in vista
+    const tabs = async () => page.evaluate(() => ['pnMel', 'pnAcc', 'pnCoro', 'pnStr'].map(id => document.getElementById(id).hidden ? 0 : 1).join(''));
+    console.log(name, 'schede', await tabs());
+    if (await tabs() !== '1000' || !(await page.isVisible('#go'))) console.log(name, 'ERRORE schede all\'avvio');
+    // tre strofe con il piano tipico (scheda Strofe), difficoltà facile (scheda Coro)
+    await page.click('#tbStr'); await sleep(200);
+    if (await tabs() !== '0001' || !(await page.isVisible('#go'))) console.log(name, 'ERRORE scheda Strofe');
     await page.selectOption('#nStrofe', '3'); await sleep(900);
     await page.click('#plan'); await sleep(1200);
+    await page.click('#tbCoro'); await sleep(200);
     await page.click('#diff0'); await sleep(1000);
+    await page.click('#tbStr'); await sleep(200);
     console.log(name, '3 strofe', JSON.stringify(await info()));
     await page.selectOption('#view', 'melody'); await sleep(900);
     const lyr = await page.evaluate(() => [...document.querySelectorAll('#score .abcjs-lyric')].length);

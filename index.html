@@ -46,6 +46,23 @@ a{color:var(--v3)}
 .main{padding:0 0 40px;width:100%}
 @media(max-width:999px){.wrap{display:flex;flex-direction:column-reverse}.side{border-right:0;border-top:1px solid var(--line)}}
 .sec{display:grid;gap:10px;align-content:start}
+.sec[hidden]{display:none}
+/* menu a schede: melodia, accordi, coro, strofe */
+.side{gap:14px}
+.stabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:3px}
+.stabs button{position:relative;border:0;background:transparent;color:var(--ink);font:600 14px Inter,sans-serif;padding:9px 2px;border-radius:7px;cursor:pointer;min-height:42px;touch-action:manipulation}
+.stabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.stabs .dot{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:#e8590c}
+.ph{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sgo{display:grid;padding-top:4px}
+/* sul telefono il menu sta sotto la partitura: un pulsante in alto lo raggiunge */
+#toMenu{display:none}
+@media(max-width:999px){#toMenu{display:inline-block}.side{scroll-margin-top:0}}
+@media(min-width:1000px){
+  .wrap{background:linear-gradient(90deg,var(--panel) 379px,var(--line) 379px,var(--line) 380px,transparent 380px)}
+  .side{position:sticky;top:0;max-height:100vh;max-height:100dvh;overflow-y:auto;align-self:start;border-right:0;background:transparent;padding-bottom:0}
+  .sgo{position:sticky;bottom:0;padding:12px 0 16px;background:linear-gradient(rgba(0,0,0,0),var(--panel) 30%)}
+}
 .sec h2{margin:0}
 label.f{display:grid;gap:5px;font-size:14px;font-weight:500}
 .hint{font-size:13px;color:var(--mute);line-height:1.45}
@@ -288,7 +305,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
 .edtoast.show{opacity:1}
 .ed.kbd .edview{flex:0 0 30%}
 .ed.kbd .edlow{flex:1 1 auto;min-height:0}
-@media(max-width:600px){.topacts{width:100%;justify-content:space-between}}
+@media(max-width:600px){.topacts{width:100%;justify-content:space-between;gap:8px}.topacts .parts{display:none}.topacts .btn{flex:1 1 auto}}
 @media(prefers-reduced-motion:reduce){.edcaret{animation:none}.edtoast{transition:none}}
 </style>
 </head>
@@ -298,13 +315,19 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
     <h1>Armonizzatore SATB</h1>
     <p>Melodia e accordi dentro, quattro voci miste fuori: raddoppi corretti, niente quinte e ottave parallele, ogni sezione nella sua estensione.</p>
   </div>
-  <div class="topacts"><button type="button" class="btn" id="openEd2">✎ Editor della melodia</button><div class="parts" aria-hidden="true"><span style="background:var(--p0)">S</span><span style="background:var(--p1)">C</span><span style="background:var(--p2)">T</span><span style="background:var(--p3)">B</span></div></div>
+  <div class="topacts"><button type="button" class="btn" id="openEd2">✎ Editor della melodia</button><button type="button" class="btn" id="toMenu">☰ Menu</button><div class="parts" aria-hidden="true"><span style="background:var(--p0)">S</span><span style="background:var(--p1)">C</span><span style="background:var(--p2)">T</span><span style="background:var(--p3)">B</span></div></div>
 </header>
 
 <div class="wrap">
   <aside class="side" aria-label="Melodia, accordi e impostazioni">
-    <section class="sec">
-      <h2>Melodia</h2>
+    <div class="stabs" id="stabs" role="tablist" aria-label="Impostazioni">
+      <button type="button" role="tab" id="tbMel" aria-controls="pnMel" aria-selected="true">Melodia</button>
+      <button type="button" role="tab" id="tbAcc" aria-controls="pnAcc" aria-selected="false" tabindex="-1">Accordi<span class="dot" id="accDot" hidden></span></button>
+      <button type="button" role="tab" id="tbCoro" aria-controls="pnCoro" aria-selected="false" tabindex="-1">Coro</button>
+      <button type="button" role="tab" id="tbStr" aria-controls="pnStr" aria-selected="false" tabindex="-1">Strofe</button>
+    </div>
+    <section class="sec" id="pnMel" role="tabpanel" aria-labelledby="tbMel">
+      <h2 class="ph">Melodia</h2>
       <div class="edstart"><button type="button" class="btn primary" id="openEdNew">✎ Melodia nuova</button><button type="button" class="btn" id="openEd">✎ Correggi questa</button></div>
       <p class="hint">Nell'editor tocchi il rigo all'altezza della nota e la senti, poi scegli la durata. Le battute si sistemano da sole; accordi e testo si aggiungono dopo. «Melodia nuova» parte da un foglio vuoto: scegli chiave, tonalità e tempo.</p>
       <div class="seg" role="group" aria-label="Origine della melodia">
@@ -332,8 +355,8 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       </div>
     </section>
 
-    <section class="sec">
-      <h2>Accordi</h2>
+    <section class="sec" id="pnAcc" role="tabpanel" aria-labelledby="tbAcc" hidden>
+      <h2 class="ph">Accordi</h2>
       <label class="f" for="chords">Una battuta tra due barre
         <textarea id="chords" rows="5" spellcheck="false" placeholder="| C | Am | F G | C |"></textarea>
       </label>
@@ -341,8 +364,8 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p class="msg" id="chordMsg"></p>
     </section>
 
-    <section class="sec">
-      <h2>Coro</h2>
+    <section class="sec" id="pnCoro" role="tabpanel" aria-labelledby="tbCoro" hidden>
+      <h2 class="ph">Coro</h2>
       <div class="row">
         <label class="f" for="preset">Estensioni
           <select id="preset"><option value="amatoriale">Coro amatoriale</option><option value="esteso">Complete</option></select>
@@ -364,8 +387,8 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <label class="chk" for="inv"><input type="checkbox" id="inv" checked> Rivolti automatici (basso più cantabile)</label>
     </section>
 
-    <section class="sec">
-      <h2>Strofe e colore</h2>
+    <section class="sec" id="pnStr" role="tabpanel" aria-labelledby="tbStr" hidden>
+      <h2 class="ph">Strofe e colore</h2>
       <div class="row">
         <label class="f" for="nStrofe">Strofe
           <select id="nStrofe"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
@@ -378,8 +401,8 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p class="hint" id="strofeHint"></p>
       <p><button type="button" class="btn small" id="plan">Proponi un piano per le strofe</button></p>
       <p class="hint"><b>Semplice</b>: gli accordi come li hai scritti. <b>Colorito</b>: seste, none e settime, quarta e sesta e ritardi alle cadenze, la voce vicina alla melodia a terze parallele, note di passaggio nel basso. <b>Ricco</b>: in più una idea armonica ogni quattro battute (dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno) e ritardi nelle voci. <b>Audace</b>: due idee ogni quattro battute, anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni.</p>
-      <button type="button" class="btn primary" id="go">Armonizza</button>
     </section>
+    <div class="sgo"><button type="button" class="btn primary" id="go">Armonizza</button></div>
   </aside>
 
   <main class="main">

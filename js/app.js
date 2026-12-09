@@ -51,6 +51,18 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     st.tab = t; pressed('tabAbc', 'tabFile', t === 'abc');
     $('paneAbc').hidden = t !== 'abc'; $('paneFile').hidden = t !== 'file';
   }
+  // menu a schede (melodia, accordi, coro, strofe): una scheda alla volta, l'ultima resta salvata
+  const PANELS = ['Mel', 'Acc', 'Coro', 'Str'];
+  function setPanel(k, focus) {
+    if (!PANELS.includes(k)) k = 'Mel';
+    st.view.panel = k;
+    for (const p of PANELS) {
+      const on = p === k, t = $('tb' + p);
+      t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
+      $('pn' + p).hidden = !on;
+    }
+    if (focus) $('tb' + k).focus();
+  }
   const DIFF_HINT = [
     'Salti piccoli, niente note cromatiche raggiunte per salto, tensioni sempre preparate, pochi abbellimenti.',
     'Salti fino alla quinta, note cromatiche per grado congiunto, tensioni preparate o raggiunte per grado.',
@@ -154,6 +166,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const cl = P.parseChordLine($('chords').value, base);
     const notes = base.warnings.concat(cl.errors);
     if (notes.length) msg.textContent = notes.join(' · ');
+    // un avviso sugli accordi si vede anche con un'altra scheda aperta: un pallino su "Accordi"
+    $('accDot').hidden = !notes.length;
     if (!cl.chords.length) { msg.className = 'msg info'; msg.textContent = (notes.length ? notes.join(' · ') + ' · ' : '') + 'Scrivi gli accordi qui sopra: senza accordi canta solo la melodia.'; }
     const tempo = Math.max(30, Math.min(240, +$('tempo').value || base.tempo || 90));
     let song = Object.assign({}, base, { chords: cl.chords, tempo });
@@ -1077,7 +1091,17 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('padSyl').addEventListener('change', e => { st.opts.padSyl = e.target.value; run(); });
   $('inv').addEventListener('change', e => { st.opts.inv = e.target.checked; run(); });
   $('tempo').addEventListener('change', () => run());
-  $('go').addEventListener('click', () => { st.abcFor = st.tab === 'abc' ? st.abcFor : null; run(); });
+  for (const p of PANELS) $('tb' + p).addEventListener('click', () => { setPanel(p); save(); });
+  $('stabs').addEventListener('keydown', e => {
+    const i = PANELS.indexOf(st.view.panel), n = PANELS.length;
+    const j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
+    if (j == null) return;
+    e.preventDefault(); setPanel(PANELS[j], true); save();
+  });
+  // sul telefono (menu sotto la partitura) Armonizza riporta alla partitura; ☰ Menu porta al menu
+  const narrow = () => window.matchMedia('(max-width: 999px)').matches;
+  $('go').addEventListener('click', () => { st.abcFor = st.tab === 'abc' ? st.abcFor : null; run(); if (narrow()) document.querySelector('.main').scrollIntoView({ block: 'start' }); });
+  $('toMenu').addEventListener('click', () => { document.querySelector('.side').scrollIntoView({ block: 'start' }); $('tb' + st.view.panel).focus({ preventScroll: true }); });
   $('variant').addEventListener('click', () => { st.seed++; run(); });
   $('first').addEventListener('click', () => { st.seed = 0; run(); });
   $('play').addEventListener('click', () => { if (synth.playing) pause(); else play(); });
@@ -1141,6 +1165,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     }
     if (st.view.zoom !== 'auto' && !(st.view.zoom >= ZMIN && st.view.zoom <= ZMAX)) st.view.zoom = 'auto';
     viewUi();
+    setPanel(st.view.panel);
     st.seed = saved && saved.seed ? saved.seed : 0;
     $('preset').value = st.opts.preset; $('padSyl').value = st.opts.padSyl;
     $('inv').checked = st.opts.inv;
