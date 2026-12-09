@@ -1,6 +1,6 @@
 /* Interfaccia: collega input, motore, partitura, ascolto ed esportazione. */
 {
-  const S = globalThis.SATB, T = S.theory, E = S.engine, P = S.parsers, X = S.exporters;
+  const S = globalThis.SATB, T = S.theory, E = S.engine, P = S.parsers, X = S.exporters, A = S.arrange;
   const $ = id => document.getElementById(id);
   const VN = ['Soprani', 'Contralti', 'Tenori', 'Bassi'];
   const scoreEl = $('score');
@@ -13,14 +13,16 @@ Q:1/4=80
 K:G
 D | "G"G2 B/G/ | "G7"B2 A | "C"G2 E | "G"D2 D | "G"G2 B/G/ | "Em"B2 A | "D"d3- | "D7"d2 B |
 w: A-ma-zing_ grace how sweet the sound that saved a_ wretch like me I
+w: 'Twas grace_ that taught my heart to fear and grace my_ fears re-lieved how
 "G"d2 B/G/ | "G7"B2 A | "C"G2 E | "G"D2 D | "G"G2 "Em"B/G/ | "D7"B2 A | "G"G3 |]
-w: once was_ lost but now am found was blind but_ now I see`;
+w: once was_ lost but now am found was blind but_ now I see
+w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   const LS = 'satb-armonizzatore-v1';
   const st = {
     tab: 'abc', abcFor: null, abcSong: null, abcChordSig: null, fileSong: null, fileName: '', mid: null, xml: null,
     baseTempoFor: null, song: null, res: null, seed: 0, map: [], systems: [], visual: null, at: 0,
-    view: { v: 2, layout: 'full', zoom: 'auto', follow: true }, fitZoom: 0, zoomNow: 1,
-    opts: { mode: 'homo', melVoice: 0, preset: 'amatoriale', inv: true, ext: false, transpose: 0, padSyl: 'Uh' },
+    view: { v: 2, layout: 'full', zoom: 'auto', follow: true, ideasAll: false }, fitZoom: 0, zoomNow: 1, arr: null,
+    opts: { preset: 'amatoriale', inv: true, transpose: 0, padSyl: 'Uh', diff: 1, strofe: [{ colore: 1, mv: 0, mode: 'homo' }], choices: {} },
   };
   const synth = new S.Synth();
   let downloads; // undefined: non ancora chiesto
@@ -49,10 +51,65 @@ w: once was_ lost but now am found was blind but_ now I see`;
     st.tab = t; pressed('tabAbc', 'tabFile', t === 'abc');
     $('paneAbc').hidden = t !== 'abc'; $('paneFile').hidden = t !== 'file';
   }
-  function setMode(m) {
-    st.opts.mode = m; pressed('modeHomo', 'modePad', m === 'homo');
-    $('padSylWrap').hidden = m !== 'pad';
-    $('modeHint').textContent = m === 'homo' ? 'Tutte le voci cantano il testo insieme alla melodia, come in un corale.' : 'Contralti, tenori e bassi tengono l\'accordo su una vocale finché cambia.';
+  const DIFF_HINT = [
+    'Salti piccoli, niente note cromatiche raggiunte per salto, tensioni sempre preparate, pochi abbellimenti.',
+    'Salti fino alla quinta, note cromatiche per grado congiunto, tensioni preparate o raggiunte per grado.',
+    'Più libertà: salti più ampi, tensioni anche non preparate, passaggi cromatici nelle voci.',
+  ];
+  function setDiff(d) {
+    st.opts.diff = d;
+    for (let i = 0; i < 3; i++) $('diff' + i).setAttribute('aria-pressed', String(i === d));
+    $('diffHint').textContent = DIFF_HINT[d];
+  }
+  const COLORI = A.LEVELS, MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']];
+  function mkSelect(label, opts, val, on) {
+    const sel = document.createElement('select');
+    sel.setAttribute('aria-label', label);
+    for (const [v, t] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+    sel.value = String(val);
+    sel.addEventListener('change', () => on(sel.value));
+    return sel;
+  }
+  function strofeUi() {
+    const sf = st.opts.strofe, box = $('strofe');
+    $('nStrofe').value = String(sf.length);
+    box.innerHTML = '';
+    for (const t of ['', 'Colore', 'Melodia ai', 'Stile']) { const h = document.createElement('span'); h.className = 'sh'; h.textContent = t; box.appendChild(h); }
+    sf.forEach((x, k) => {
+      const n = document.createElement('span'); n.className = 'sn'; n.textContent = String(k + 1);
+      const w = ' della strofa ' + (k + 1);
+      box.append(n,
+        mkSelect('Colore' + w, COLORI.map((c, i) => [i, c]), x.colore, v => { x.colore = +v; run(); }),
+        mkSelect('Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; run(); }),
+        mkSelect('Stile' + w, STILI, x.mode, v => { x.mode = v; run(); }));
+    });
+    const base = st.tab === 'abc' ? st.abcSong : st.fileSong, nv = (base && base.verses) || 1;
+    $('strofeHint').textContent = nv > 1
+      ? 'Il testo ha ' + nv + ' strofe' + (sf.length < nv ? ': scegli ' + nv + ' per cantarle tutte.' : '.') + (sf.length > nv ? ' Le strofe in più ripetono il testo della prima.' : '')
+      : (sf.length > 1 ? 'Il testo ha una strofa sola: le altre la ripetono. Per testi diversi aggiungi altre righe w: sotto la musica.' : 'La melodia si può ripetere per più strofe, ognuna con il suo colore e la melodia a una sezione diversa.');
+  }
+  function setStrofe(n) {
+    const sf = st.opts.strofe;
+    while (sf.length < n) sf.push(Object.assign({}, sf[sf.length - 1]));
+    sf.length = n;
+    st.opts.choices = {};
+    strofeUi();
+  }
+  // un piano tipico per le strofe: si parte semplici, la melodia passa ai tenori, il finale è il più ricco
+  function plan() { planSet(); strofeUi(); run(); }
+  function planSet() {
+    const n = st.opts.strofe.length;
+    const P = n === 1 ? [[2, 0, 'homo']] : n === 2 ? [[1, 0, 'homo'], [2, 0, 'homo']]
+      : [[1, 0, 'homo']].concat(Array.from({ length: n - 2 }, (_, i) => i % 2 === 0 ? [2, 2, 'homo'] : [1, 0, 'pad']), [[2, 0, 'homo']]);
+    st.opts.strofe = P.map(([colore, mv, mode]) => ({ colore, mv, mode }));
+    if (P.some(p => p[2] === 'pad') && !st.opts.padSyl) st.opts.padSyl = 'Mm';
+    st.opts.choices = {};
+  }
+  // brano nuovo: tante strofe quante ne ha il testo, con un piano tipico; scelte a mano azzerate
+  function newSongStrofe(base) {
+    const n = Math.max(1, Math.min(6, (base && base.verses) || 1));
+    st.opts.choices = {};
+    if (n !== st.opts.strofe.length) { setStrofe(n); if (n > 1) planSet(); }
   }
   function fillTranspose(song) {
     const sel = $('transpose'), cur = st.opts.transpose;
@@ -90,6 +147,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
     let base;
     try { base = baseSong(); } catch (e) { showEmpty('Non riesco a leggere la melodia: ' + e.message); return; }
     if (!base || !base.melody.length) { showEmpty(st.tab === 'file' ? 'Carica un file con la melodia.' : 'Scrivi la melodia in ABC.'); return; }
+    if (st.pendingNew) { st.pendingNew = false; newSongStrofe(base); }
     const sig = base.title + '|' + base.key.fifths + base.key.mode;
     if (sig !== lastKeyFor) { lastKeyFor = sig; fillTranspose(base); }
     if (st.baseTempoFor !== base) { st.baseTempoFor = base; if (base.tempo) $('tempo').value = base.tempo; }
@@ -100,8 +158,11 @@ w: once was_ lost but now am found was blind but_ now I see`;
     const tempo = Math.max(30, Math.min(240, +$('tempo').value || base.tempo || 90));
     let song = Object.assign({}, base, { chords: cl.chords, tempo });
     song = E.transposeSong(song, st.opts.transpose);
-    st.song = song;
-    st.res = E.harmonize(song, Object.assign({}, st.opts, { seed: st.seed }));
+    const preset = E.PRESETS[st.opts.preset] || E.PRESETS.amatoriale;
+    const arr = A.arrange(song, { strofe: st.opts.strofe, ranges: preset.ranges, choices: st.opts.choices, seed: st.seed });
+    song = arr.song;
+    st.song = song; st.arr = arr;
+    st.res = E.harmonize(song, { sections: arr.sections, preset: st.opts.preset, inv: st.opts.inv, seed: st.seed, padSyl: st.opts.padSyl, diff: st.opts.diff });
     if (st.at >= song.end) st.at = 0;
     render();
     if (resume != null && resume < song.end) play(onsetAt(resume));
@@ -117,7 +178,8 @@ w: once was_ lost but now am found was blind but_ now I see`;
     const d = document.createElement('div'); d.className = 'empty'; d.textContent = t;
     $('score').appendChild(d);
     $('checks').innerHTML = ''; $('ladder').innerHTML = ''; $('facts').textContent = ''; $('abcOut').textContent = '';
-    st.res = null; st.map = []; st.systems = []; sysBoxes = null;
+    st.res = null; st.arr = null; st.map = []; st.systems = []; sysBoxes = null;
+    ideasUi();
   }
   const ZOOMS = [0.45, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
   const ZMIN = 0.45, ZMAX = 1.5, ZFIT_MIN = 0.5;
@@ -130,7 +192,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
   }
   function viewOpts() {
     const L = st.view.layout;
-    return { staves: L === 'short' ? 2 : 4, lyricsFor: L === 'full' ? null : st.opts.melVoice };
+    return { staves: L === 'short' ? 2 : 4, lyricsFor: L === 'full' ? null : 'mel' };
   }
   // larghezza stimata di ogni battuta (in unità di disegno), da quante note vi attaccano e dal testo sotto
   let widthsKey = null, widths = [];
@@ -145,7 +207,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
       const on = new Map();
       M.forEach((m, v) => {
         for (const p of m.out[b]) {
-          const showLy = p.lyric && !p.cont && p.midi != null && (vo.lyricsFor == null || vo.lyricsFor === v);
+          const showLy = p.lyric && !p.cont && p.midi != null && (vo.lyricsFor == null || (vo.lyricsFor === 'mel' ? p.mel : vo.lyricsFor === v));
           const lyW = showLy ? String(p.lyric.text).length * 6.6 + 10 : 0;
           const chW = v === 0 && chordAt.has(p.start) ? chordAt.get(p.start).length * 8 + 10 : 0;
           on.set(p.start, Math.max(on.get(p.start) || 0, 22, lyW, chW));
@@ -194,7 +256,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
     if (!st.song || !st.res) return;
     $('abcOut').textContent = X.toABC(st.song, st.res, { barsPerLine: 4 });
     drawScore();
-    facts(); checks(); ladder();
+    facts(); checks(); ladder(); ideasUi(); strofeUi();
   }
   // ridisegna solo la partitura (cambio di larghezza, zoom o vista): l'ascolto continua.
   // Con "Adatta" lo zoom si sceglie perché nello schermo stiano sistemi interi, almeno due.
@@ -415,7 +477,10 @@ w: once was_ lost but now am found was blind but_ now I see`;
     const s = st.song, bars = E.allBars(s).filter(b => b < s.end).length;
     const f = $('facts');
     f.innerHTML = '';
-    const parts = [['', s.title || 'Senza titolo'], ['', T.keyName(s.key)], ['', s.meter.num + '/' + s.meter.den], ['', bars + ' battute'], ['melodia ai ', VN[st.opts.melVoice].toLowerCase()]];
+    const sf = st.opts.strofe, mvs = [...new Set(sf.map(x => x.mv))];
+    const parts = [['', s.title || 'Senza titolo'], ['', T.keyName(s.key)], ['', s.meter.num + '/' + s.meter.den], ['', bars + ' battute']];
+    if (sf.length > 1) parts.push(['', sf.length + ' strofe']);
+    parts.push(mvs.length === 1 ? ['melodia ai ', VN[mvs[0]].toLowerCase()] : ['melodia: ', sf.map(x => VN[x.mv][0]).join(' · ')]);
     parts.forEach(([pre, val], i) => {
       if (i) f.appendChild(document.createTextNode(' · '));
       if (pre) f.appendChild(document.createTextNode(pre));
@@ -474,6 +539,66 @@ w: once was_ lost but now am found was blind but_ now I see`;
     const pad = document.createElement('div'); const line = document.createElement('div');
     for (const m of [36, 48, 60, 72, 84]) { const s = document.createElement('span'); s.style.left = pct(m); s.textContent = 'Do' + (m / 12 - 1); line.appendChild(s); }
     sc.append(pad, line); box.appendChild(sc);
+    const est = A.difficulty(st.song, st.res).filter(d => d.level >= 0);
+    const LV = ['facile', 'media', 'impegnativa'];
+    const de = $('diffEst'); de.textContent = '';
+    if (est.length) {
+      const b = document.createElement('b'); b.textContent = 'Difficoltà stimata delle parti: ';
+      de.appendChild(b);
+      de.appendChild(document.createTextNode(est.map(d => VN[d.v] + ' ' + LV[d.level]).join(' · ') + (est.length < 4 ? ' (la melodia resta com\'è)' : '') + '.'));
+    }
+  }
+
+  // ---------- idee armoniche: quelle usate e le alternative, da accendere o spegnere ----------
+  const fmtSym = x => String(x).replace(/(^|\/)([A-G])b/g, '$1$2♭').replace(/(^|\/)([A-G])#/g, '$1$2♯').replace(/b5/g, '♭5').replace(/b9/g, '♭9');
+  function ideasUi() {
+    const ul = $('ideas'), arr = st.arr;
+    ul.innerHTML = '';
+    $('ideasFacts').textContent = '';
+    if (!arr || !st.song) { $('ideasBox').hidden = !arr; return; }
+    $('ideasBox').hidden = false;
+    const list = arr.ideas, used = arr.chosen.length, all = st.view.ideasAll;
+    const custom = list.some(x => x.forced || x.refused);
+    $('ideasReset').hidden = !custom;
+    $('ideasAll').setAttribute('aria-pressed', String(all));
+    $('ideasAll').textContent = all ? 'Solo quelle usate' : 'Mostra le alternative (' + (list.length - used) + ')';
+    $('ideasAll').hidden = !list.length;
+    $('ideasFacts').textContent = list.length ? used + (used === 1 ? ' usata' : ' usate') + ' su ' + list.length : '';
+    const note = t => { const li = document.createElement('li'); li.className = 'none'; li.textContent = t; ul.appendChild(li); };
+    if (!st.song.chords.length) { note('Scrivi gli accordi: le idee partono da quelli.'); return; }
+    if (!list.length) { note('Con questa melodia non ho trovato accordi alternativi che non stridano con le note lunghe.'); return; }
+    const show = all ? list : list.filter(x => x.on || x.refused);
+    if (!show.length) note(st.opts.strofe.every(x => !x.colore) ? 'Con il colore «Semplice» restano gli accordi scritti: alza il colore di una strofa, o mostra le alternative e scegline qualcuna.' : 'Nessuna idea usata.');
+    const multi = arr.sections.length > 1;
+    let lastSec = -1;
+    for (const x of show) {
+      if (multi && x.sec !== lastSec) {
+        lastSec = x.sec;
+        const g = document.createElement('li'); g.className = 'grp';
+        const sc = arr.sections[x.sec];
+        g.textContent = 'Strofa ' + (x.sec + 1) + ' · ' + COLORI[sc.colore] + ' · melodia ai ' + VN[sc.mv].toLowerCase();
+        ul.appendChild(g);
+      }
+      const li = document.createElement('li'); li.className = x.on ? 'on' : 'off';
+      const lab = document.createElement('label');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!x.on;
+      const pos = E.posLabel(st.song, x.s);
+      cb.addEventListener('change', () => {
+        st.opts.choices[x.key] = cb.checked;
+        save(); run();
+      });
+      const txt = document.createElement('span');
+      const p1 = document.createElement('span'); p1.className = 'p'; p1.textContent = pos + (x.forced ? ' · scelta da te' : x.refused ? ' · tolta da te' : '');
+      const t1 = document.createElement('span'); t1.textContent = x.title + (x.detail ? ' (' + x.detail + ')' : '');
+      const c1 = document.createElement('span'); c1.className = 'c'; c1.textContent = x.from.map(fmtSym).join(' ') + ' → ' + x.to.map(t => fmtSym(t.sym)).join(' ');
+      txt.append(p1, document.createElement('br'), t1, document.createElement('br'), c1);
+      lab.append(cb, txt);
+      const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'btn small play1'; pb.textContent = '▶';
+      pb.setAttribute('aria-label', 'Ascolta da ' + pos);
+      pb.addEventListener('click', () => play(x.s));
+      li.append(lab, pb);
+      ul.appendChild(li);
+    }
   }
 
   // ---------- ascolto ----------
@@ -831,6 +956,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
     st.seed = 0;
     st.opts.transpose = 0;
     lastKeyFor = null;
+    st.pendingNew = true;
     run();
   }
   function fromMidi() {
@@ -891,7 +1017,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
   $('tabFile').addEventListener('click', () => { setTab('file'); if (st.fileSong) { afterFileSong(); } else showEmpty('Carica un file MIDI, MusicXML o ABC con la melodia.'); });
   $('abc').addEventListener('input', () => runSoon());
   $('chords').addEventListener('input', () => runSoon());
-  $('example').addEventListener('click', () => { $('abc').value = EXAMPLE; st.abcFor = null; st.abcChordSig = null; st.opts.transpose = 0; st.seed = 0; runSoon(0); });
+  $('example').addEventListener('click', () => { $('abc').value = EXAMPLE; st.abcFor = null; st.abcChordSig = null; st.opts.transpose = 0; st.seed = 0; st.pendingNew = true; runSoon(0); });
   $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
@@ -900,14 +1026,15 @@ w: once was_ lost but now am found was blind but_ now I see`;
   $('melTrack').addEventListener('change', fromMidi);
   $('chordTrack').addEventListener('change', fromMidi);
   $('part').addEventListener('change', () => fromXml(false));
-  $('modeHomo').addEventListener('click', () => { setMode('homo'); run(); });
-  $('modePad').addEventListener('click', () => { setMode('pad'); run(); });
-  $('melVoice').addEventListener('change', e => { st.opts.melVoice = +e.target.value; run(); });
+  for (let i = 0; i < 3; i++) $('diff' + i).addEventListener('click', () => { setDiff(i); run(); });
+  $('nStrofe').addEventListener('change', e => { setStrofe(+e.target.value); run(); });
+  $('plan').addEventListener('click', plan);
+  $('ideasAll').addEventListener('click', () => { st.view.ideasAll = !st.view.ideasAll; save(); ideasUi(); });
+  $('ideasReset').addEventListener('click', () => { st.opts.choices = {}; save(); run(); });
   $('preset').addEventListener('change', e => { st.opts.preset = e.target.value; run(); });
   $('transpose').addEventListener('change', e => { st.opts.transpose = +e.target.value; run(); });
   $('padSyl').addEventListener('change', e => { st.opts.padSyl = e.target.value; run(); });
   $('inv').addEventListener('change', e => { st.opts.inv = e.target.checked; run(); });
-  $('ext').addEventListener('change', e => { st.opts.ext = e.target.checked; run(); });
   $('tempo').addEventListener('change', () => run());
   $('go').addEventListener('click', () => { st.abcFor = st.tab === 'abc' ? st.abcFor : null; run(); });
   $('variant').addEventListener('click', () => { st.seed++; run(); });
@@ -947,7 +1074,7 @@ w: once was_ lost but now am found was blind but_ now I see`;
   $('transpose').addEventListener('focus', () => {
     const base = st.tab === 'abc' ? st.abcSong : st.fileSong;
     if (!base) return;
-    const k = E.suggestTranspose(base, st.opts.preset, st.opts.melVoice);
+    const k = E.suggestTranspose(base, st.opts.preset, st.opts.strofe[0].mv);
     $('transHint').textContent = k ? 'Consigliata per questa melodia: ' + (k > 0 ? '+' : '') + k + ' semitoni.' : 'La melodia sta già bene nell\'estensione scelta.';
   });
 
@@ -957,7 +1084,16 @@ w: once was_ lost but now am found was blind but_ now I see`;
     if (!saved) { try { saved = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { saved = null; } }
     buildMixer(); mixState(); dlButtons();
     $('abc').value = saved && saved.abc ? saved.abc : EXAMPLE;
-    if (saved && saved.opts) Object.assign(st.opts, saved.opts);
+    if (!saved) st.pendingNew = true;
+    if (saved && saved.opts) {
+      const o = saved.opts;
+      Object.assign(st.opts, o);
+      // versione precedente: una sola strofa con melodia e stile
+      if (!Array.isArray(o.strofe) || !o.strofe.length) st.opts.strofe = [{ colore: 1, mv: o.melVoice || 0, mode: o.mode === 'pad' ? 'pad' : 'homo' }];
+      if (!(o.diff >= 0 && o.diff <= 2)) st.opts.diff = 1;
+      if (!o.choices || typeof o.choices !== 'object') st.opts.choices = {};
+      delete st.opts.melVoice; delete st.opts.mode; delete st.opts.ext;
+    }
     if (saved && saved.view) {
       Object.assign(st.view, saved.view);
       if (saved.view.v !== 2) { st.view.zoom = 'auto'; st.view.v = 2; } // prima versione: zoom fisso al 100%
@@ -965,9 +1101,9 @@ w: once was_ lost but now am found was blind but_ now I see`;
     if (st.view.zoom !== 'auto' && !(st.view.zoom >= ZMIN && st.view.zoom <= ZMAX)) st.view.zoom = 'auto';
     viewUi();
     st.seed = saved && saved.seed ? saved.seed : 0;
-    $('melVoice').value = String(st.opts.melVoice); $('preset').value = st.opts.preset; $('padSyl').value = st.opts.padSyl;
-    $('inv').checked = st.opts.inv; $('ext').checked = st.opts.ext;
-    setMode(st.opts.mode);
+    $('preset').value = st.opts.preset; $('padSyl').value = st.opts.padSyl;
+    $('inv').checked = st.opts.inv;
+    setDiff(st.opts.diff);
     fillTranspose(null);
     if (saved && saved.tab === 'file' && saved.fileSong) {
       st.fileSong = saved.fileSong; st.fileName = saved.fileName || '';

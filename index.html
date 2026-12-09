@@ -101,6 +101,28 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .viewbar .pinch{display:none;flex-basis:100%;margin-top:-2px}
 @media(pointer:coarse){.viewbar .pinch{display:block}}
 .pill{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:15;border:0;border-radius:999px;background:var(--hl);color:#15171c;font:600 15px Inter,sans-serif;padding:0 20px;min-height:46px;box-shadow:0 8px 24px -8px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}
+/* strofe */
+.strofe{display:grid;grid-template-columns:22px repeat(3,minmax(0,1fr));gap:6px;align-items:center}
+.strofe .sh{font-size:12.5px;color:var(--mute);font-weight:500}
+.strofe .sn{font:600 14px Inter,sans-serif;text-align:center;color:var(--mute)}
+.strofe select{padding:8px 6px;font-size:15px}
+/* idee armoniche */
+.ideas{display:grid;gap:8px;padding:20px max(3vw,16px) 0}
+.ihead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.ihead h2{margin:0}
+.ihead .acts{margin-left:auto}
+.ilist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:6px}
+.ilist li{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;background:var(--panel);padding:2px 4px 2px 10px}
+.ilist li.on{border-color:color-mix(in srgb,var(--v2) 60%,var(--line));background:color-mix(in srgb,var(--v2) 10%,var(--panel))}
+.ilist li.grp,.ilist li.none{grid-column:1/-1;border:0;background:none;padding:6px 0 0;font-size:14px}
+.ilist li.grp{font-weight:600}
+.ilist li.none{color:var(--mute)}
+.ilist label{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:9px;align-items:start;flex:1;cursor:pointer;font-size:14px;line-height:1.35;padding:6px 0;min-height:44px}
+.ilist input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--v2)}
+.ilist .p{color:var(--mute);font-size:12.5px}
+.ilist .c{font-weight:600}
+.ilist .play1{min-width:42px;padding:0 8px;font-size:13px}
+.diffest{font-size:14px;margin-top:8px}
 /* intestazione del risultato */
 .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:16px max(3vw,16px) 10px}
 .facts{font-size:14px;color:var(--mute)}
@@ -212,30 +234,41 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 
     <section class="sec">
       <h2>Coro</h2>
-      <div class="seg" role="group" aria-label="Stile della scrittura">
-        <button type="button" id="modeHomo" aria-pressed="true">Omoritmico</button>
-        <button type="button" id="modePad" aria-pressed="false">Accordi tenuti</button>
-      </div>
-      <p class="hint" id="modeHint"></p>
       <div class="row">
-        <label class="f" for="melVoice">Melodia ai
-          <select id="melVoice"><option value="0">Soprani</option><option value="1">Contralti</option><option value="2">Tenori</option></select>
-        </label>
         <label class="f" for="preset">Estensioni
           <select id="preset"><option value="amatoriale">Coro amatoriale</option><option value="esteso">Complete</option></select>
         </label>
-      </div>
-      <div class="row">
         <label class="f" for="transpose">Trasposizione
           <select id="transpose"></select>
         </label>
-        <label class="f" for="padSyl" id="padSylWrap" hidden>Vocale delle altre voci
+      </div>
+      <p class="hint" id="transHint"></p>
+      <div class="f">
+        <span id="diffLbl">Difficoltà delle parti</span>
+        <div class="seg" role="group" aria-labelledby="diffLbl">
+          <button type="button" id="diff0" aria-pressed="false">Facile</button>
+          <button type="button" id="diff1" aria-pressed="true">Media</button>
+          <button type="button" id="diff2" aria-pressed="false">Impegnativa</button>
+        </div>
+      </div>
+      <p class="hint" id="diffHint"></p>
+      <label class="chk" for="inv"><input type="checkbox" id="inv" checked> Rivolti automatici (basso più cantabile)</label>
+    </section>
+
+    <section class="sec">
+      <h2>Strofe e colore</h2>
+      <div class="row">
+        <label class="f" for="nStrofe">Strofe
+          <select id="nStrofe"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+        </label>
+        <label class="f" for="padSyl">Vocale degli accordi tenuti
           <select id="padSyl"><option>Uh</option><option>Oh</option><option>Ah</option><option>Mm</option><option value="">nessuna</option></select>
         </label>
       </div>
-      <p class="hint" id="transHint"></p>
-      <label class="chk" for="inv"><input type="checkbox" id="inv" checked> Rivolti automatici (basso più cantabile)</label>
-      <label class="chk" for="ext"><input type="checkbox" id="ext"> Usa le note aggiunte (9ª, 11ª, 13ª)</label>
+      <div class="strofe" id="strofe" role="group" aria-label="Colore, melodia e stile di ogni strofa"></div>
+      <p class="hint" id="strofeHint"></p>
+      <p><button type="button" class="btn small" id="plan">Proponi un piano per le strofe</button></p>
+      <p class="hint"><b>Semplice</b>: gli accordi come li hai scritti. <b>Colorito</b>: seste, none e settime, quarta e sesta e ritardi alle cadenze, la voce vicina alla melodia a terze parallele, note di passaggio nel basso. <b>Ricco</b>: in più una idea armonica ogni quattro battute (dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno) e ritardi nelle voci. <b>Audace</b>: due idee ogni quattro battute, anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni.</p>
       <button type="button" class="btn primary" id="go">Armonizza</button>
     </section>
   </aside>
@@ -277,6 +310,19 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
     <div class="sheetwrap"><div class="sheet" id="score"><div class="empty">Sto preparando la partitura…</div></div></div>
     <p class="hint" id="sample" style="padding:8px max(3vw,16px) 0"></p>
 
+    <section class="ideas" id="ideasBox" aria-labelledby="ideasTitle">
+      <div class="ihead">
+        <h2 id="ideasTitle">Idee armoniche</h2>
+        <span class="facts" id="ideasFacts"></span>
+        <span class="acts">
+          <button type="button" class="btn small" id="ideasAll" aria-pressed="false">Mostra le alternative</button>
+          <button type="button" class="btn small" id="ideasReset" hidden>Torna alle scelte automatiche</button>
+        </span>
+      </div>
+      <p class="hint" id="ideasHint">Spunta un'idea per usarla, togli la spunta per tornare all'accordo scritto; ▶ fa sentire quel punto.</p>
+      <ul class="ilist" id="ideas"></ul>
+    </section>
+
     <div class="below">
       <section>
         <h2>Controllo della scrittura</h2>
@@ -286,6 +332,7 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
         <h2>Dove canta ogni sezione</h2>
         <div class="ladder" id="ladder"></div>
         <p class="hint" style="margin-top:10px">Fascia chiara: estensione scelta. Fascia piena: note usate in questo arrangiamento.</p>
+        <p class="diffest" id="diffEst"></p>
       </section>
     </div>
 
@@ -297,7 +344,9 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
       <summary>Come lavora l'armonizzatore</summary>
       <div class="txt">
         <p>Per ogni momento in cui le voci cambiano, il programma prova tutte le disposizioni dell'accordo che stanno nelle estensioni di contralti, tenori e bassi, sotto (o intorno) alla melodia. Poi sceglie la sequenza che costa meno secondo le regole della scrittura a quattro parti: fondamentale, terza e settima presenti; niente raddoppio della sensibile né della settima; settima che scende, sensibile che sale alla tonica; niente quinte e ottave parallele o per moto contrario, niente quinte e ottave nascoste tra soprano e basso; voci vicine, moto per grado, note comuni tenute; nessun incrocio o sovrapposizione.</p>
-        <p><b>Omoritmico</b>: tutte le voci cantano ogni sillaba del testo con la melodia (senza testo, si muovono sulle note dell'accordo). <b>Accordi tenuti</b>: contralti, tenori e bassi tengono l'accordo finché cambia, su una vocale, sotto la melodia.</p>
+        <p><b>Insieme</b> (omoritmico): tutte le voci cantano ogni sillaba del testo con la melodia (senza testo, si muovono sulle note dell'accordo). <b>Tenuti</b>: le altre voci tengono l'accordo finché cambia, su una vocale, sotto (o intorno) alla melodia.</p>
+        <p><b>Strofe</b>: la melodia si ripete una volta per strofa, con il testo della strofa (le righe <code>w:</code> successive nell'ABC, o i versi numerati del MusicXML). Ogni strofa ha il suo colore, la sua voce con la melodia (ai tenori un'ottava sotto) e il suo stile.</p>
+        <p><b>Idee armoniche</b>: partendo dai tuoi accordi, il programma cerca dove la melodia permette un accordo più ricco o una sostituzione, scarta le idee che stridono con le note lunghe della melodia e ne sceglie poche per frase, secondo il colore. Ogni idea si può togliere o aggiungere a mano. Le stesse regole di condotta delle voci valgono anche per gli accordi nuovi: la terza delle dominanti secondarie sale, le note cromatiche si raggiungono per grado, le tensioni si preparano (più o meno, secondo la difficoltà).</p>
         <p>Il risultato è una base corretta da rifinire: con melodie molto sincopate conviene aprire il MusicXML in MuseScore e sistemare ritmi e sillabe delle voci interne. Le terzine vengono arrotondate alla semicroma e i ritornelli non sono letti: il brano è trattato dall'inizio alla fine.</p>
         <p>Dal MIDI si prende una traccia per la melodia; gli accordi si leggono dagli eventi di testo con le sigle, da una traccia di accompagnamento oppure si scrivono nella casella. Dal MusicXML si leggono anche sigle e testo. Il download è uno ZIP perché qui i file .mid e .musicxml non si possono salvare singolarmente.</p>
         <p>Partitura disegnata con abcjs (licenza MIT). Il motore di armonizzazione è scritto per questa pagina, sulla stessa impostazione dei progetti open source di armonizzazione a quattro parti (regole e programmazione dinamica).</p>
@@ -313,6 +362,7 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 <script src="js/harmonize.js"></script>
 <script src="js/parsers.js"></script>
 <script src="js/exporters.js"></script>
+<script src="js/arrange.js"></script>
 <script src="js/synth.js"></script>
 <script src="js/app.js"></script>
 </body>

@@ -1,17 +1,34 @@
 # Armonizzatore SATB
 
-Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenore, basso) partendo dalla sequenza di accordi data. Pensata per arrangiare brani popolari per coro misto. Funziona tutta nel browser: nessun server, nessuna installazione.
+Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenore, basso) partendo dalla sequenza di accordi data. Pensata per arrangiare brani popolari per coro misto, con soluzioni di media difficoltà tecnica e qualche idea armonica interessante. Funziona tutta nel browser: nessun server, nessuna installazione.
 
 ## Cosa fa
 
 - **Input**
-  - ABC con le sigle tra virgolette (`"Am"A2 c2`) e il testo nella riga `w:`
+  - ABC con le sigle tra virgolette (`"Am"A2 c2`) e il testo nella riga `w:`; più righe `w:` sotto la stessa riga di musica sono le strofe
   - MIDI: si sceglie la traccia della melodia; gli accordi si leggono dagli eventi di testo con le sigle, da una traccia di accompagnamento oppure si scrivono a mano
-  - MusicXML e `.mxl` (per esempio esportati da MuseScore), con sigle e testo
+  - MusicXML e `.mxl` (per esempio esportati da MuseScore), con sigle e testo (anche più strofe)
   - Riga degli accordi modificabile, una battuta tra due barre: `| C | Am | F G | C . G7 . |`
+- **Strofe**
+  - Da 1 a 6 strofe: la melodia si ripete una volta per strofa, ciascuna con il suo testo (se il testo ha meno strofe, si ripete la prima)
+  - Per ogni strofa si scelgono il **colore** armonico, la voce che ha la **melodia** (soprani, contralti o tenori, che la cantano un'ottava sotto) e lo **stile**: *insieme* (omoritmico: tutte le voci cantano il testo con la melodia) o *accordi tenuti* (le altre voci tengono l'accordo su una vocale)
+  - "Proponi un piano per le strofe": prima strofa semplice ai soprani, strofe centrali alternate tra melodia ai tenori e accordi tenuti, ultima strofa ricca
+- **Colore armonico**, per strofa
+  - *Semplice*: gli accordi come sono scritti
+  - *Colorito*: seste, none e settime aggiunte, quarta e sesta e ritardi 4–3 alle cadenze, II al posto del IV, pedale di tonica, terza piccarda nei brani in minore, la voce vicina alla melodia a terze parallele, note di passaggio nel basso
+  - *Ricco*: in più un'idea armonica ogni quattro battute (dominanti secondarie, II–V alla cadenza, sottodominante minore, diminuite di passaggio, linee cromatiche sull'accordo, cadenza d'inganno, pedale di dominante) e ritardi e note di passaggio nelle voci interne
+  - *Audace*: due idee ogni quattro battute, anche ♭VI–♭VII, sostituzione di tritono e tonicizzazioni (II–V verso un altro grado)
+  - Le idee si propongono solo dove la melodia le permette (la nota della melodia deve stare nell'accordo nuovo o esserne una tensione possibile)
+- **Idee armoniche**
+  - Elenco di tutte le idee possibili, strofa per strofa, con battuta, nome e accordi prima → dopo; ▶ fa sentire quel punto
+  - Si spunta un'idea per usarla e si toglie la spunta per tornare all'accordo scritto; le scelte restano anche con "Un'altra soluzione", che cambia disposizione e idee proposte
+- **Difficoltà delle parti**
+  - *Facile*: salti piccoli, niente note cromatiche raggiunte per salto, tensioni sempre preparate, pochi abbellimenti
+  - *Media*: salti di quarta e quinta normali, cromatismi per grado o per terza
+  - *Impegnativa*: salti più ampi, più abbellimenti e cromatismi nelle voci interne
+  - Sotto la partitura, la stima della difficoltà di ogni voce (salti, cromatismi, estensione)
 - **Armonizzazione**
-  - Due stili: *omoritmico* (tutte le voci cantano il testo con la melodia) e *accordi tenuti* (le altre voci tengono l'accordo su una vocale)
-  - Melodia ai soprani, ai contralti o ai tenori; estensioni da coro amatoriale o complete; trasposizione con quella consigliata
+  - Estensioni da coro amatoriale o complete; trasposizione con quella consigliata
   - "Un'altra soluzione" propone una disposizione diversa con gli stessi accordi
 - **Output**
   - Partitura a quattro righi (abcjs), voci colorate, testo sotto le note
@@ -38,6 +55,10 @@ Per ogni momento in cui le voci cambiano, `js/harmonize.js` genera tutte le disp
 - niente quinte e ottave parallele o per moto contrario, niente quinte e ottave nascoste tra soprano e basso
 - moto per grado, note comuni tenute, nessun incrocio o sovrapposizione tra voci
 - voci nella loro tessitura comoda; rivolti solo se rendono il basso più cantabile (disattivabile)
+- la terza di una dominante secondaria sale di semitono; con il colore, la voce vicina alla melodia va volentieri a terze parallele
+- la difficoltà scelta pesa salti, cromatismi raggiunti per salto e tensioni non preparate
+
+Prima, `js/arrange.js` ripete la melodia per ogni strofa, cerca le idee armoniche possibili battuta per battuta, controlla che stiano con la melodia e ne sceglie alcune secondo il colore della strofa (al massimo una per cadenza, poche ogni quattro battute, senza ripetere sempre la stessa). Dopo, si aggiungono gli abbellimenti: ritardi 4–3 e 9–8, note di passaggio diatoniche e cromatiche, uno per volta e solo se non creano quinte o ottave parallele.
 
 Il risultato è una base corretta da rifinire: con melodie molto sincopate conviene aprire il MusicXML in MuseScore e sistemare ritmi e sillabe delle voci interne. Le terzine vengono arrotondate alla semicroma e i ritornelli non sono letti.
 
@@ -49,6 +70,7 @@ Il risultato è una base corretta da rifinire: con melodie molto sincopate convi
 | `js/theory.js` | altezze, grafia delle note, tonalità, sigle degli accordi |
 | `js/harmonize.js` | motore di armonizzazione |
 | `js/parsers.js` | lettura di ABC, MIDI, MusicXML/MXL e della riga degli accordi |
+| `js/arrange.js` | strofe, idee armoniche, stima della difficoltà |
 | `js/exporters.js` | esportazione ABC, MusicXML, MIDI e ZIP |
 | `js/synth.js` | sintetizzatore corale con Web Audio |
 | `js/app.js` | interfaccia |
@@ -78,7 +100,7 @@ Servono solo Node.js 18 o più recente:
 npm test
 ```
 
-I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano.
+I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e colore: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, idee scelte o tolte a mano rispettate.
 
 Le prove nel browser usano Playwright con Chromium:
 
@@ -86,4 +108,5 @@ Le prove nel browser usano Playwright con Chromium:
 node test/phone.js     # telefono 390×674 con tocco: sistemi interi, pizzico, evidenziazione, voci udibili, seguire, scorrimento col dito, tocco su una nota
 node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa, barra spaziatrice, vista salvata
 node test/layout.js    # impaginazione a varie larghezze e dimensioni: niente sillabe attaccate, niente fuori dal bordo
+node test/arrange-ui.js # strofe, difficoltà e idee armoniche, su computer e telefono
 ```

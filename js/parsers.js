@@ -94,14 +94,23 @@
         if (skipVoice) song.warnings.push('Il file ABC ha più voci: uso solo la prima (' + voiceId + ').');
       } else if (name === 'w' && !skipVoice) lyrics(val);
     }
+    // più righe w: dopo la stessa riga di musica: strofa 1, strofa 2, ...
+    let verseNo = 0;
     function lyrics(val) {
-      if (lastWasLyric || lyricsDone) return;
+      if (lyricsDone) return;
+      if (!lastWasLyric) verseNo = 0;
       lastWasLyric = true;
+      const vn = verseNo++;
+      song.verses = Math.max(song.verses || 1, vn + 1);
       let ptr = blockStart, cur = '', prevHyph = false;
       const emit = (hyphAfter) => {
         if (cur === '') return;
         const n = notes[ptr++];
-        if (n) n.lyric = { text: cur.replace(/~/g, ' '), syl: prevHyph ? (hyphAfter ? 'middle' : 'end') : (hyphAfter ? 'begin' : 'single') };
+        if (n) {
+          const ly = { text: cur.replace(/~/g, ' '), syl: prevHyph ? (hyphAfter ? 'middle' : 'end') : (hyphAfter ? 'begin' : 'single') };
+          if (vn === 0) n.lyric = ly;
+          (n.lyrics = n.lyrics || [])[vn] = ly;
+        }
         prevHyph = hyphAfter; cur = '';
       };
       for (let i = 0; i < val.length; i++) {
@@ -491,8 +500,13 @@
               lastNote.dur += q(dur);
             } else {
               const n = { start: q(cur), dur: q(dur), midi, spell: { step: st, alter: al, oct: oc }, lyric: null };
-              const ly = el.querySelector('lyric');
-              if (ly && ly.querySelector('text')) n.lyric = { text: txt(ly, 'text'), syl: txt(ly, 'syllabic') || 'single' };
+              for (const ly of el.querySelectorAll('lyric')) {
+                if (!ly.querySelector('text')) continue;
+                const num = Math.max(1, Math.min(12, parseInt(ly.getAttribute('number'), 10) || 1));
+                (n.lyrics = n.lyrics || [])[num - 1] = { text: txt(ly, 'text'), syl: txt(ly, 'syllabic') || 'single' };
+                song.verses = Math.max(song.verses || 1, num);
+              }
+              if (n.lyrics) n.lyric = n.lyrics[0] || null;
               song.melody.push(n); lastNote = n;
             }
           }

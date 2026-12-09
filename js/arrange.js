@@ -1,0 +1,391 @@
+/* Arrangiamento: strofe, idee armoniche (riarmonizzazione a partire dalle sigle dell'utente),
+   scelta delle idee secondo il colore di ogni strofa, stima della difficoltà delle parti. */
+(function (S) {
+  'use strict';
+  const T = S.theory, E = S.engine, mod = T.mod;
+  const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10];
+  const LEVELS = ['Semplice', 'Colorito', 'Ricco', 'Audace'];
+  // idee che colorano senza cambiare la funzione dell'accordo / idee che cambiano l'armonia
+  const COLOR = new Set(['tens', 'sus', 'cad64', 'picardy', 'ped', 'sub2']);
+  const groupOf = type => type === 'tens' ? 't' : COLOR.has(type) ? 'c' : 'h';
+  const TITLES = {
+    tens: 'Nota aggiunta', sus: 'Ritardo 4–3 sulla dominante', cad64: 'Quarta e sesta di cadenza', picardy: 'Terza piccarda',
+    ped: 'Pedale di tonica', sub2: 'II al posto del IV', sec: 'Dominante secondaria', iiV: 'II–V alla cadenza',
+    iv: 'Sottodominante minore (prestito)', bVI: '♭VI–♭VII–I (prestito modale)', bVII: '♭VII–I (cadenza modale)',
+    dim: 'Diminuita di passaggio', cliche: 'Linea cromatica sull\'accordo', trit: 'Sostituzione di tritono',
+    iiVof: 'Tonicizzazione', dec: 'Cadenza d\'inganno',
+  };
+
+  function hash(a) { let h = 2166136261; for (const ch of String(a)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
+
+  // ---------- strofe ----------
+  // ottava in cui una voce canta la melodia (ai tenori di solito un'ottava sotto)
+  function octaveFor(melody, mv, ranges) {
+    if (!ranges || !melody.length) return 0;
+    const r = ranges[mv], center = (r[0] + r[1]) / 2;
+    let best = 0, bc = Infinity;
+    for (const k of [0, -12, 12]) {
+      let c = Math.abs(k) * 0.02, tot = 0, mean = 0;
+      for (const n of melody) { tot += n.dur; mean += (n.midi + k) * n.dur; }
+      for (const n of melody) {
+        const p = n.midi + k;
+        if (p < r[0]) c += (r[0] - p) * n.dur / tot * 10;
+        if (p > r[1]) c += (p - r[1]) * n.dur / tot * 10;
+      }
+      c += Math.abs(mean / tot - center) * 0.05;
+      if (c < bc) { bc = c; best = k; }
+    }
+    return best;
+  }
+  function verseLyric(n, k, nVerses) {
+    if (!n.lyrics) return k === 0 || nVerses <= 1 ? n.lyric : null;
+    if (k < nVerses) return n.lyrics[k] || null;
+    return n.lyrics[0] || null; // strofa senza testo: si ripete quello della prima
+  }
+  // ripete la melodia per ogni strofa, con il testo della strofa; ogni strofa è una sezione con le sue scelte
+  function expandVerses(song, strofe, ranges) {
+    strofe = strofe && strofe.length ? strofe : [{ colore: 0, mv: 0, mode: 'homo' }];
+    const n = strofe.length, L = song.end, bl = E.barLen(song);
+    const nVerses = song.verses || 1;
+    const bars0 = (song.bars && song.bars.length ? song.bars : [0]).filter(b => b < L);
+    const all = E.allBars(song).filter(b => b < L);
+    const pickup = E.hasPickup(song) ? bars0[1] : 0;
+    const merge = pickup > 0 && (L - all[all.length - 1]) + pickup === bl; // ultima battuta + anacrusi = una battuta intera
+    const out = Object.assign({}, song, { melody: [], chords: [], bars: [], end: L * n });
+    const secs = [];
+    for (let k = 0; k < n; k++) {
+      const off = k * L, cfg = Object.assign({ colore: 0, mv: 0, mode: 'homo' }, strofe[k]);
+      const shift = octaveFor(song.melody, cfg.mv, ranges);
+      for (const b of all) { if (k > 0 && b === 0 && merge) continue; out.bars.push(b + off); }
+      for (const nn of song.melody) {
+        const sp = nn.spell ? Object.assign({}, nn.spell, { oct: nn.spell.oct + shift / 12 }) : null;
+        const m = Object.assign({}, nn, { start: nn.start + off, midi: nn.midi + shift, spell: sp, lyric: n > 1 || nn.lyrics ? verseLyric(nn, k, nVerses) : nn.lyric });
+        delete m.lyrics;
+        out.melody.push(m);
+      }
+      for (const c of song.chords) out.chords.push({ start: c.start + off, ch: c.ch });
+      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, colore: cfg.colore, shift, idx: k });
+    }
+    return { song: out, sections: secs };
+  }
+
+  // ---------- teoria per le idee ----------
+  function keyInfo(song) {
+    const tonic = T.keyTonic(song.key), minor = song.key.mode === 'minor';
+    const tl = T.spellInKey(60 + tonic, song.key.fifths).step;
+    return { tonic, minor, tl, fifths: song.key.fifths };
+  }
+  const accTxt = a => a > 0 ? '#'.repeat(a) : 'b'.repeat(-a);
+  // nome di un grado della scala con alterazione: (5, -1) in Do maggiore = Ab
+  function degName(K, deg, alter) {
+    const L = T.LETTERS[(T.LETTERS.indexOf(K.tl) + deg) % 7];
+    const pc = mod(K.tonic + (K.minor ? MIN : MAJ)[deg] + (alter || 0), 12);
+    const sp = T.spellWithLetter(60 + pc, L) || T.spellInKey(60 + pc, K.fifths);
+    return sp.step + accTxt(sp.alter);
+  }
+  // nota a una certa distanza dalla fondamentale di un accordo, con la lettera giusta (Re + quinta = La)
+  function above(ch, steps, semis) {
+    const L = T.LETTERS[(T.LETTERS.indexOf(ch.rootStep) + steps + 7) % 7];
+    const sp = T.spellWithLetter(60 + mod(ch.root + semis, 12), L);
+    return sp ? sp.step + accTxt(sp.alter) : null;
+  }
+  const rootName = ch => ch.rootStep + accTxt(ch.rootAlter);
+  function quality(ch) {
+    if (!ch || ch.nc) return null;
+    const th = ch.tones.find(t => t.role === 'third'), su = ch.tones.find(t => t.role === 'sus');
+    const fi = ch.tones.find(t => t.role === 'fifth'), sv = ch.tones.find(t => t.role === 'sev');
+    if (th && th.iv === 3 && fi && fi.iv === 6) return sv && sv.iv === 10 ? 'hdim' : 'dim';
+    if (th && th.iv === 4 && fi && fi.iv === 8) return 'aug';
+    if (su) return 'sus';
+    if (th && th.iv === 4) return sv && sv.iv === 10 ? 'dom' : 'maj';
+    if (th && th.iv === 3) return 'min';
+    return 'pow';
+  }
+  const plain = ch => ch.bass == null && !ch.tones.some(t => ['sev', 'sixth', 'ext', 'sus'].includes(t.role));
+
+  // tensioni ammesse in melodia sopra ogni tipo di accordo: [comuni, solo con il colore più forte]
+  const TENS = { maj: [[2, 9], [6]], min: [[2, 5, 10, 9], [11]], dom: [[2, 9], [1, 3, 6, 8]], sus: [[2, 9, 10], []], dim: [[2, 5, 8, 11], []], hdim: [[2, 5, 8], []], aug: [[2, 10, 6], []], pow: [[2, 5, 9, 10], []] };
+  // quanto la melodia sta bene su un accordo nel tratto [s, e): Infinity se una nota lunga stride
+  function fit(song, ch, s, e, lvl, onBeat) {
+    if (!ch || ch.nc) return Infinity;
+    const q = quality(ch), pcs = new Set(ch.tones.map(t => mod(ch.root + t.iv, 12)));
+    if (ch.bass != null) pcs.add(ch.bass);
+    const [ok, alt] = TENS[q] || [[], []];
+    const mel = song.melody;
+    let cost = 0;
+    for (let k = 0; k < mel.length; k++) {
+      const n = mel[k];
+      if (n.start >= e || n.start + n.dur <= s) continue;
+      const pc = mod(n.midi, 12);
+      if (pcs.has(pc)) continue;
+      const ov = Math.min(e, n.start + n.dur) - Math.max(s, n.start);
+      const iv = mod(pc - ch.root, 12);
+      const held = n.start < s;
+      const long = ov >= 4 || (onBeat(n.start) && ov >= 3) || (held && ov >= 2);
+      if (ok.includes(iv)) { cost += 0.15 * ov; continue; }
+      const pv = mel[k - 1], nx = mel[k + 1];
+      const stepIn = pv && Math.abs(pv.midi - n.midi) <= 2 && pv.start + pv.dur === n.start;
+      const stepOut = nx && Math.abs(nx.midi - n.midi) <= 2 && n.start + n.dur === nx.start;
+      if (!long && !held && (stepIn || stepOut)) { cost += 0.1 * ov; continue; } // nota di passaggio o di volta
+      if (alt.includes(iv) && lvl >= 3 && !long) { cost += 0.5 * ov; continue; }
+      if (long) return Infinity;
+      // nota breve e staccata che sta un semitono sopra una nota dell'accordo: stride
+      if (pcs.has(mod(pc - 1, 12))) return Infinity;
+      cost += 0.6 * ov;
+    }
+    return cost;
+  }
+  function spansOf(song, secs) {
+    const out = [];
+    const secAt = t => { let k = 0; for (let i = 0; i < secs.length; i++) if (secs[i].start <= t) k = i; return k; };
+    song.chords.forEach((c, i) => {
+      const end = Math.min(i + 1 < song.chords.length ? song.chords[i + 1].start : song.end, secs[secAt(c.start)].end);
+      if (end > c.start) out.push({ start: c.start, end, ch: c.ch, sec: secAt(c.start) });
+    });
+    return out;
+  }
+
+  // ---------- le idee ----------
+  function ideas(song, secs) {
+    const K = keyInfo(song), beat = E.beatLen(song), bl = E.barLen(song);
+    const bars = E.allBars(song);
+    const barStart = t => { let b = bars[0]; for (const x of bars) if (x <= t) b = x; else break; return b; };
+    const isBar = t => bars.includes(t);
+    const onBeat = t => (t - barStart(t)) % beat === 0;
+    const sp = spansOf(song, secs);
+    const rel = ch => mod(ch.root - K.tonic, 12);
+    const isTon = ch => ch && !ch.nc && rel(ch) === 0 && ['maj', 'min'].includes(quality(ch));
+    const isDom = ch => ch && !ch.nc && rel(ch) === 7 && ['maj', 'dom', 'sus'].includes(quality(ch));
+    const tonicName = degName(K, 0, 0), tonicSym = tonicName + (K.minor ? 'm' : '');
+    const melHas = (pc, s, e) => song.melody.some(n => n.start < e && n.start + n.dur > s && mod(n.midi, 12) === pc && n.dur >= 2);
+    // accordi dell'utente nel tratto [s, e): quello che suona in s e quelli che cominciano dopo
+    const symsAt = (s, e) => {
+      let first = null;
+      const out = [];
+      for (const c of song.chords) { if (c.start <= s) first = c.ch.sym; else if (c.start < e) out.push(c.ch.sym); }
+      return first ? [first].concat(out) : out;
+    };
+    const out = [];
+    const add = (type, lvl, s, e, to, variant, detail, value, dep, grp) => {
+      if (e <= s || to.some(x => !x.sym)) return;
+      const sec = secs.findIndex(x => x.start <= s && s < x.end);
+      if (sec < 0 || secs[sec].end < e) return;
+      const chs = to.map(x => ({ start: x.start, sym: x.sym, ch: T.parseChord(x.sym) }));
+      if (chs.some(x => !x.ch || x.ch.unknown)) return;
+      let f = 0;
+      for (let k = 0; k < chs.length; k++) {
+        const a = chs[k].start, b = k + 1 < chs.length ? chs[k + 1].start : e;
+        const ff = fit(song, chs[k].ch, a, b, lvl, onBeat);
+        if (!isFinite(ff)) return;
+        f += ff;
+      }
+      out.push({ key: type + ':' + s + ':' + e + ':' + variant, type, lvl, s, e, to: chs, from: symsAt(s, e), title: TITLES[type], detail: detail || '', value: value - f * 0.3, sec, dep: dep || null, grp: grp || null, variant });
+    };
+    for (let j = 0; j < sp.length; j++) {
+      const a = sp[j];
+      if (!a.ch || a.ch.nc) continue;
+      const b = sp[j + 1] && sp[j + 1].sec === a.sec && sp[j + 1].start === a.end ? sp[j + 1] : null;
+      const c2 = b && sp[j + 2] && sp[j + 2].sec === a.sec ? sp[j + 2] : null;
+      const q = quality(a.ch), r = rel(a.ch), L = a.end - a.start, nb = L / beat;
+      const m = nb >= 2 ? a.start + Math.ceil(nb / 2) * beat : null;
+      const R = rootName(a.ch);
+      const bLast = b && !(sp[j + 2] && sp[j + 2].sec === b.sec);
+      const isSecStart = a.start === secs[a.sec].start;
+      const finalSec = a.sec === secs.length - 1;
+      const bq = b && !b.ch.nc ? quality(b.ch) : null;
+      const cad = b && isDom(a.ch) && isTon(b.ch);
+
+      // 1. note aggiunte: sesta, nona, settime
+      if (plain(a.ch) && nb >= 2) {
+        if (q === 'maj' && r !== 7) {
+          for (const [suf, iv, lv, nm] of [['6', 9, 1, 'sesta'], ['add9', 2, 1, 'nona'], ['maj7', 11, 2, 'settima maggiore']]) {
+            if (iv === 11 && melHas(a.ch.root, a.start, a.end)) continue;
+            add('tens', lv, a.start, a.end, [{ start: a.start, sym: R + suf }], suf, nm, 2.5 + (melHas(mod(a.ch.root + iv, 12), a.start, a.end) ? 2.5 : 0) + (!b ? 1 : 0));
+          }
+        } else if (q === 'min') {
+          const tonicMinor = K.minor && r === 0, ivMinor = K.minor && r === 5;
+          if (!tonicMinor) add('tens', 1, a.start, a.end, [{ start: a.start, sym: R + 'm7' }], 'm7', 'settima', 3 + (melHas(mod(a.ch.root + 10, 12), a.start, a.end) ? 2 : 0));
+          if (tonicMinor) add('tens', 2, a.start, a.end, [{ start: a.start, sym: R + 'm(add9)' }], 'madd9', 'nona', 2.5 + (melHas(mod(a.ch.root + 2, 12), a.start, a.end) ? 2.5 : 0));
+          if (ivMinor || tonicMinor) add('tens', ivMinor ? 2 : 3, a.start, a.end, [{ start: a.start, sym: R + 'm6' }], 'm6', 'sesta', 2.5 + (melHas(mod(a.ch.root + 9, 12), a.start, a.end) ? 2.5 : 0));
+        } else if (q === 'maj' && r === 7) {
+          add('tens', 1, a.start, a.end, [{ start: a.start, sym: R + '7' }], '7', 'settima di dominante', 3 + (melHas(mod(a.ch.root + 10, 12), a.start, a.end) ? 2 : 0));
+        }
+      }
+      if (q === 'dom' && a.ch.bass == null && nb >= 2 && !a.ch.tones.some(t => t.role === 'ext' || t.role === 'sus')) {
+        add('tens', 2, a.start, a.end, [{ start: a.start, sym: R + '9' }], '9', 'nona di dominante', 2 + (melHas(mod(a.ch.root + 2, 12), a.start, a.end) ? 2.5 : 0));
+        if (melHas(mod(a.ch.root + 9, 12), a.start, a.end)) add('tens', 3, a.start, a.end, [{ start: a.start, sym: R + '13' }], '13', 'tredicesima', 3);
+      }
+      // 2. ritardo 4-3 e quarta e sesta sulla dominante che va alla tonica
+      if (cad && m && (q === 'maj' || q === 'dom') && a.ch.bass == null) {
+        add('sus', 1, a.start, a.end, [{ start: a.start, sym: R + (q === 'dom' ? '7sus4' : 'sus4') }, { start: m, sym: a.ch.sym }], 'sus', '', 4 + (bLast ? 1 : 0), null, 'k' + b.start);
+        if (isBar(b.start)) add('cad64', 1, a.start, a.end, [{ start: a.start, sym: tonicSym + '/' + degName(K, 4, 0) }, { start: m, sym: a.ch.sym }], '64', '', 4.5 + (bLast ? 1 : 0), null, 'k' + b.start);
+      }
+      if (b && c2 && isDom(a.ch) && isDom(b.ch) && b.ch.root === a.ch.root && isTon(c2.ch) && isBar(a.start) && a.ch.bass == null && L >= 2 * beat) {
+        add('cad64', 1, a.start, a.end, [{ start: a.start, sym: tonicSym + '/' + degName(K, 4, 0) }], '64w', '', 5, { t: b.start, bass: b.ch.root }, 'k' + c2.start);
+        if (q === 'maj' || q === 'dom') add('sus', 1, a.start, a.end, [{ start: a.start, sym: R + (q === 'dom' ? '7sus4' : 'sus4') }], 'susw', '', 4.5, { t: b.start, bass: b.ch.root }, 'k' + c2.start);
+      }
+      // 3. finale in maggiore di una strofa in minore
+      if (K.minor && !b && isTon(a.ch) && q === 'min') add('picardy', 1, a.start, a.end, [{ start: a.start, sym: R }], 'pic', 'finale in maggiore', finalSec ? 5 : 2.5);
+      // 4. pedale di tonica: I – IV (o V) – I con il basso fermo
+      if (isTon(a.ch) && b && c2 && isTon(c2.ch) && b.ch.bass == null && !b.ch.nc && b.end - b.start <= 2 * bl) {
+        const br = rel(b.ch);
+        if (br === 5 || br === 7) add('ped', br === 5 ? 1 : 2, b.start, b.end, [{ start: b.start, sym: b.ch.sym + '/' + tonicName }], 'ped', '', 3.5 + (isSecStart ? 1 : 0) + (secs[a.sec].mode === 'pad' ? 1 : 0));
+      }
+      // 5. II al posto del IV prima della dominante
+      if (!K.minor && r === 5 && q === 'maj' && plain(a.ch) && b && isDom(b.ch)) add('sub2', 1, a.start, a.end, [{ start: a.start, sym: degName(K, 1, 0) + 'm7' }], 'ii7', '', 3);
+      // 6. dominante secondaria verso un accordo che non è la tonica
+      if (b && bq && b.ch.bass == null) {
+        const tr = rel(b.ch);
+        const target = K.minor ? ([3, 8, 10].includes(tr) && bq === 'maj') || (tr === 5 && bq === 'min') || (tr === 7 && (bq === 'maj' || bq === 'dom'))
+          : ([2, 4, 9].includes(tr) && bq === 'min') || ([5, 7].includes(tr) && (bq === 'maj' || bq === 'dom'));
+        const already = (mod(b.ch.root - a.ch.root, 12) === 5 && (q === 'maj' || q === 'dom')) || b.ch.root === a.ch.root;
+        if (target && !already) {
+          const dn = above(b.ch, 4, 7), lt = mod(b.ch.root - 1, 12), sev = mod(b.ch.root + 5, 12);
+          const tname = b.ch.sym.replace(/\/.*$/, '');
+          const dep = { t: b.start, bass: b.ch.root };
+          if (m) add('sec', 2, m, a.end, [{ start: m, sym: dn + '7' }], 'half', 'verso ' + tname, 4.5 + (melHas(lt, m, a.end) ? 2.5 : 0) + (melHas(sev, m, a.end) ? 1 : 0), dep);
+          if (L <= bl && !isSecStart) add('sec', 2, a.start, a.end, [{ start: a.start, sym: dn + '7' }], 'whole', 'verso ' + tname, 3.5 + (melHas(lt, a.start, a.end) ? 2.5 : 0), dep);
+          // 7. tonicizzazione: II–V verso l'accordo
+          if (m && !isSecStart && L >= 2 * beat) {
+            const ii = above(b.ch, 1, 2) + (bq === 'min' ? 'm7b5' : 'm7');
+            add('iiVof', 3, a.start, a.end, [{ start: a.start, sym: ii }, { start: m, sym: dn + '7' }], 'iiV', 'II–V verso ' + tname, 3.5, dep);
+          }
+        }
+      }
+      // 8. II–V alla cadenza
+      if (cad && m && a.ch.bass == null) add('iiV', 2, a.start, a.end, [{ start: a.start, sym: degName(K, 1, 0) + (K.minor ? 'm7b5' : 'm7') }, { start: m, sym: a.ch.sym }], 'iiV', '', 4 + (bLast ? 1 : 0), null, 'k' + b.start);
+      // 9. sottodominante minore presa in prestito: IV – iv – I
+      if (!K.minor && r === 5 && q === 'maj' && b && isTon(b.ch)) {
+        const ivn = degName(K, 3, 0);
+        const dep = { t: b.start, bass: b.ch.root }, g = 'k' + b.start;
+        if (m) add('iv', 2, m, a.end, [{ start: m, sym: ivn + 'm' }], 'half', '', 5.5 + (bLast ? 1.5 : 0), dep, g);
+        if (L <= bl) add('iv', 2, a.start, a.end, [{ start: a.start, sym: ivn + 'm' }], 'whole', '', 4 + (bLast ? 1 : 0), dep, g);
+        add('iv', 3, m || a.start, a.end, [{ start: m || a.start, sym: ivn + 'm6' }], 'm6', 'con la sesta', 3.5 + (bLast ? 1 : 0), dep, g);
+      }
+      // 10. ♭VI–♭VII–I e ♭VII–I prima della tonica finale
+      if (!K.minor && b && isTon(b.ch) && bLast && (isDom(a.ch) || r === 5)) {
+        if (m) add('bVI', 3, a.start, a.end, [{ start: a.start, sym: degName(K, 5, -1) }, { start: m, sym: degName(K, 6, -1) }], 'bVI', '', b.sec === secs.length - 1 ? 5.5 : 4, { t: b.start, bass: b.ch.root }, 'k' + b.start);
+        add('bVII', 3, a.start, a.end, [{ start: a.start, sym: degName(K, 6, -1) }], 'bVII', '', 3, { t: b.start, bass: b.ch.root }, 'k' + b.start);
+      }
+      // 11. diminuita di passaggio tra due accordi a distanza di tono (I – #I° – II)
+      if (b && m && bq && bq !== 'dim' && mod(b.ch.root - a.ch.root, 12) === 2 && q !== 'dom' && q !== 'dim') {
+        const dn = above(a.ch, 0, 1);
+        add('dim', 2, m, a.end, [{ start: m, sym: dn + 'dim7' }], 'dim', 'verso ' + b.ch.sym.replace(/\/.*$/, ''), 4, { t: b.start, bass: b.ch.root });
+      }
+      // 12. linea cromatica su un accordo lungo: Lam – Lam(maj7) – Lam7 – Lam6, oppure Do – Do+ – Do6 – Do7 verso il IV
+      if (plain(a.ch) && nb >= 3) {
+        const parts = nb % 4 === 0 ? 4 : (nb === 3 || nb === 6) ? 3 : 0;
+        if (parts && (L / parts) % 1 === 0) {
+          const pl = L / parts, at = i => a.start + i * pl;
+          if (q === 'min') {
+            const syms = [R + 'm', R + 'm(maj7)', R + 'm7', R + 'm6'].slice(0, parts);
+            add('cliche', 2, a.start, a.end, syms.map((sym, i) => ({ start: at(i), sym })), 'min', '', 4.5);
+          } else if (q === 'maj' && parts === 4 && b && mod(b.ch.root - a.ch.root, 12) === 5) {
+            add('cliche', 2, a.start, a.end, [R, R + 'aug', R + '6', R + '7'].map((sym, i) => ({ start: at(i), sym })), 'maj', '', 4, { t: b.start, bass: b.ch.root });
+          }
+        }
+      }
+      // 13. sostituzione di tritono della dominante
+      if ((q === 'dom' || (q === 'maj' && r === 7)) && b && mod(b.ch.root - a.ch.root, 12) === 5 && a.ch.bass == null) {
+        const tn = above(b.ch, 1, 1);
+        const shared = melHas(mod(a.ch.root + 4, 12), a.start, a.end) || melHas(mod(a.ch.root + 10, 12), a.start, a.end);
+        const dep = { t: b.start, bass: b.ch.root };
+        if (m) add('trit', 3, m, a.end, [{ start: m, sym: tn + '7' }], 'half', 'verso ' + b.ch.sym.replace(/\/.*$/, ''), 3 + (shared ? 1 : 0), dep);
+        if (L <= bl) add('trit', 3, a.start, a.end, [{ start: a.start, sym: tn + '7' }], 'whole', 'verso ' + b.ch.sym.replace(/\/.*$/, ''), 2.5 + (shared ? 1 : 0), dep);
+      }
+      // 14. cadenza d'inganno: la dominante va al VI invece che alla tonica (non alla fine della strofa)
+      if (cad && !bLast && isBar(b.start)) add('dec', 2, b.start, b.end, [{ start: b.start, sym: K.minor ? degName(K, 5, 0) : degName(K, 5, 0) + 'm' }], 'dec', '', 3);
+    }
+    return out;
+  }
+
+  // ---------- scelta delle idee ----------
+  // quante idee ogni 4 battute, per colore della strofa: note aggiunte, cadenze e pedali, armonia
+  // (con il colore 1 solo idee che colorano; dal 2 anche quelle che cambiano l'armonia, poche per frase)
+  const LIM = { t: [0, 1, 2, 2], c: [0, 1, 1, 2], h: [0, 0, 1, 2] };
+  const bassAt = (x, t) => { let c = x.to[0]; for (const y of x.to) if (y.start <= t) c = y; return c.ch.bass != null ? c.ch.bass : c.ch.root; };
+  function conflict(x, y) {
+    if (x.s < y.e && y.s < x.e) return true;
+    if (x.grp && x.grp === y.grp) return true;
+    if (x.dep && y.s <= x.dep.t && x.dep.t < y.e && bassAt(y, x.dep.t) !== x.dep.bass) return true;
+    if (y.dep && x.s <= y.dep.t && y.dep.t < x.e && bassAt(x, y.dep.t) !== y.dep.bass) return true;
+    return false;
+  }
+  function select(list, secs, song, choices, seed) {
+    const bars = E.allBars(song);
+    const barIdx = t => { let b = 0; while (b + 1 < bars.length && bars[b + 1] <= t) b++; return b; };
+    const first = secs.map(sc => { let i = 0; while (i < bars.length && bars[i] < sc.start) i++; return i; });
+    const win = x => x.sec + ':' + Math.max(0, Math.floor((barIdx(x.s) - first[x.sec]) / 4)) + groupOf(x.type);
+    const chosen = [], counts = {}, same = {};
+    const sameKey = x => x.sec + ':' + x.type + ':' + x.variant;
+    const take = x => { x.on = true; chosen.push(x); counts[win(x)] = (counts[win(x)] || 0) + 1; same[sameKey(x)] = (same[sameKey(x)] || 0) + 1; };
+    for (const x of list) { x.on = false; x.forced = choices[x.key] === true; x.refused = choices[x.key] === false; }
+    for (const x of list) if (x.forced && !chosen.some(y => conflict(x, y))) take(x);
+    let pool = list.filter(x => !x.forced && !x.refused && x.lvl <= secs[x.sec].colore);
+    for (const x of pool) x.score = x.value + (seed ? hash(seed + '|' + x.key) * 3 : 0);
+    // la migliore rimasta, ogni volta: chi ripete la stessa nota aggiunta nella strofa perde un po'
+    while (pool.length) {
+      let bi = -1, bs = -Infinity;
+      pool.forEach((x, i) => { const sc = x.score - 1.2 * (same[sameKey(x)] || 0); if (sc > bs || (sc === bs && x.s < pool[bi].s)) { bs = sc; bi = i; } });
+      const x = pool[bi];
+      pool.splice(bi, 1);
+      const lim = LIM[groupOf(x.type)][secs[x.sec].colore];
+      if ((counts[win(x)] || 0) >= lim) continue;
+      if (chosen.some(y => conflict(x, y))) continue;
+      take(x);
+      pool = pool.filter(y => !conflict(x, y));
+    }
+    return chosen.sort((a, b) => a.s - b.s);
+  }
+  function applyIdeas(chords, chosen, end) {
+    let out = chords.slice();
+    const active = (list, t) => { let c = null; for (const x of list) if (x.start <= t) c = x.ch; return c; };
+    for (const x of chosen) {
+      const atEnd = active(out, x.e);
+      out = out.filter(c => c.start < x.s || c.start >= x.e);
+      for (const t of x.to) out.push({ start: t.start, ch: t.ch, idea: x.key });
+      if (x.e < end && atEnd && !out.some(c => c.start === x.e)) out.push({ start: x.e, ch: atEnd });
+      out.sort((a, b) => a.start - b.start);
+    }
+    return out;
+  }
+
+  // strofe ripetute, idee armoniche scelte e accordi che ne risultano
+  function arrange(song, cfg) {
+    cfg = cfg || {};
+    const ex = expandVerses(song, cfg.strofe, cfg.ranges);
+    const s2 = ex.song, secs = ex.sections;
+    const list = s2.chords.length ? ideas(s2, secs) : [];
+    const chosen = select(list, secs, s2, cfg.choices || {}, cfg.seed || 0);
+    const chords = applyIdeas(s2.chords, chosen, s2.end);
+    return { song: Object.assign({}, s2, { chords }), sections: secs, ideas: list, chosen };
+  }
+
+  // ---------- difficoltà stimata di ogni parte (solo le note di armonia: la melodia è quella che è) ----------
+  function difficulty(song, res) {
+    const sc = E.keyScale(song);
+    return res.voices.map((evs, v) => {
+      let leaps = 0, big = 0, chrom = 0, chromLeap = 0, n = 0, lo = Infinity, hi = -Infinity, prev = null;
+      evs.forEach((e, k) => {
+        if (e.midi == null || e.mel) { prev = null; return; }
+        n++; lo = Math.min(lo, e.midi); hi = Math.max(hi, e.midi);
+        const nx = evs[k + 1] && evs[k + 1].midi != null && !evs[k + 1].mel ? evs[k + 1] : null;
+        if (prev) {
+          const d = Math.abs(e.midi - prev.midi);
+          if (d > (v === 3 ? 7 : 5)) leaps++;
+          if (d > (v === 3 ? 12 : 7)) big++;
+        }
+        if (!sc.has(mod(e.midi, 12))) {
+          chrom++;
+          if ((prev && Math.abs(e.midi - prev.midi) > 4) || (nx && Math.abs(nx.midi - e.midi) > 4)) chromLeap++;
+        }
+        prev = e;
+      });
+      if (!n) return { v, n: 0, level: -1, mel: true };
+      const score = leaps / n * 14 + big * 0.8 + chrom / n * 6 + chromLeap * 1.4 + Math.max(0, hi - lo - 12) * 0.4;
+      return { v, n, leaps, big, chrom, chromLeap, span: hi - lo, score, level: score < 1.5 ? 0 : score < 4 ? 1 : 2, mel: evs.some(e => e.mel) };
+    });
+  }
+
+  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, TITLES, octaveFor };
+})(globalThis.SATB = globalThis.SATB || {});

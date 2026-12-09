@@ -31,6 +31,8 @@
       if (!sp) continue;
       let score = Math.abs(sp.alter - sig[L]) * 10 + Math.abs(sp.alter);
       if (sp.alter !== sig[L]) score += (fifths >= 0 ? (sp.alter < sig[L] ? 3 : 0) : (sp.alter > sig[L] ? 3 : 0));
+      // Mi#, Si#, Fab, Dob solo se l'armatura li vuole
+      if (sp.alter !== sig[L] && ((sp.alter === 1 && (L === 'E' || L === 'B')) || (sp.alter === -1 && (L === 'F' || L === 'C')))) score += 15;
       if (score < bestScore) { bestScore = score; best = sp; }
     }
     return best;

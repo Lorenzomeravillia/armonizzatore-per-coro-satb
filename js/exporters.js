@@ -28,7 +28,7 @@
         while (s < e) {
           const posInBar = pickup ? s - bars[b] + (barLen - lenAll) : s - bars[b];
           const L = pickLen(posInBar, e - s, barLen);
-          out[b].push({ start: s, dur: L, midi: ev.midi, spell: ev.spell, lyric: (s === ev.start ? ev.lyric : null), cont: s !== ev.start, tieNext: ev.midi != null && s + L < ev.start + ev.dur });
+          out[b].push({ start: s, dur: L, midi: ev.midi, spell: ev.spell, lyric: (s === ev.start ? ev.lyric : null), cont: s !== ev.start, tieNext: ev.midi != null && s + L < ev.start + ev.dur, mel: !!ev.mel, melisma: !!ev.melisma && s === ev.start });
           s += L;
         }
       }
@@ -70,7 +70,7 @@
 
   function toABC(song, res, o) {
     // staves: 4 (un rigo per voce) o 2 (partitura ridotta: S+C in chiave di violino, T+B in chiave di basso)
-    // lyricsFor: null = testo sotto ogni voce, numero = solo sotto quella voce
+    // lyricsFor: null = testo sotto ogni voce, numero = solo sotto quella voce, 'mel' = solo sotto la voce che ha la melodia
     // lineBars: quante battute per ogni sistema (se manca, barsPerLine per tutti)
     o = Object.assign({ barsPerLine: 4, chords: true, showLyrics: true, staves: 4, lyricsFor: null }, o || {});
     const short = o.staves === 2;
@@ -118,14 +118,17 @@
             }
             else {
               line += abcPitch(p.spell, state, sig) + d + (p.tieNext ? '-' : '');
-              ly.push(p.cont ? '*' : lyricToken(p.lyric));
+              // nota in più sulla stessa sillaba: linea di prolungamento (o niente dopo un trattino)
+              let tok = p.cont ? '*' : p.melisma ? (ly.length && /[^\\]-$/.test(ly[ly.length - 1]) ? '*' : '_') : lyricToken(p.lyric);
+              if (o.lyricsFor === 'mel' && !p.mel) tok = '*';
+              ly.push(tok);
             }
           });
           line += b === nb - 1 ? ' |]' : ' |';
           if (b === b1 - 1) line += '\n'; else line += ' ';
         }
         h += line;
-        if (o.showLyrics && (o.lyricsFor == null || o.lyricsFor === v) && ly.some(x => x !== '*')) h += 'w: ' + ly.map((x, i) => x + (i < ly.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';
+        if (o.showLyrics && (o.lyricsFor == null || o.lyricsFor === 'mel' || o.lyricsFor === v) && ly.some(x => x !== '*' && x !== '_')) h += 'w: ' + ly.map((x, i) => x + (i < ly.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';
       }
     }
     return h;
