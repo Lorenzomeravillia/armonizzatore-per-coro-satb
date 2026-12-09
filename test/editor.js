@@ -1,0 +1,130 @@
+// Prova dell'editor a tocco nella pagina (telefono con tocco vero e computer con tastiera).
+const { chromium, devices } = require('playwright');
+const path = require('path');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const PAGE = 'file://' + path.resolve(__dirname, '../index.html');
+let bad = 0;
+const check = (ok, what) => { if (!ok) { bad++; console.log('ERRORE', what); } };
+async function setup(browser, ctxOpts, errs) {
+  const ctx = await browser.newContext(ctxOpts);
+  const page = await ctx.newPage();
+  page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await page.goto(PAGE);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload(); await sleep(1300);
+  return { ctx, page };
+}
+const state = page => page.evaluate(() => {
+  const e = SATB.editor._state, K = SATB.sketch;
+  return { n: e.doc.notes.length, sel: e.sel, pending: e.pending && K.nameOf(K.spOfDia(e.pending.d, e.pending.alter)), status: document.getElementById('edStatus').textContent, caret: !document.getElementById('edCaret').hidden };
+});
+(async () => {
+  const browser = await chromium.launch();
+  // ---------- telefono ----------
+  {
+    const errs = [];
+    const { ctx, page } = await setup(browser, devices['iPhone 13'], errs);
+    const abc0 = await page.inputValue('#abc');
+    await page.click('#openEd2'); await sleep(600);
+    let s = await state(page);
+    console.log('telefono aperto', JSON.stringify(s));
+    check(s.n === 33 && s.sel === 32 && s.caret, 'apertura con la melodia della pagina');
+    await page.evaluate(() => { document.getElementById('edView').scrollTop = 0; });
+    await page.screenshot({ path: path.join(__dirname, 'shot-phone-editor.png') });
+    // tocco su una nota disegnata: diventa la nota scelta
+    const at = await page.evaluate(() => { const x = SATB.editor._state.els.find(e => e.idx === 2); const r = x.els[0].getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await page.touchscreen.tap(at.x, at.y); await sleep(250);
+    s = await state(page);
+    check(s.sel === 2, 'tocco su una nota: ' + s.sel);
+    // trascinamento col dito sul rigo: l'altezza cambia e si sente, alzando il dito resta in attesa
+    const cdp = await ctx.newCDPSession(page);
+    const pb = await (await page.$('#edPad')).boundingBox();
+    const x = pb.x + pb.width * 0.75;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: pb.y + pb.height * 0.3 }] });
+    const seen = [];
+    for (const f of [0.35, 0.4, 0.45, 0.5, 0.55]) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: pb.y + pb.height * f }] }); await sleep(50); seen.push((await state(page)).pending); }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(150);
+    s = await state(page);
+    console.log('trascinamento', seen.join(' → '), '| in attesa:', s.pending);
+    check(new Set(seen).size >= 3 && s.pending && s.n === 33, 'trascinamento sul rigo');
+    await page.click('#edRepl'); await sleep(250);
+    s = await state(page);
+    check(s.n === 33 && s.status.includes(seen[seen.length - 1]), 'sostituisci la nota scelta: ' + s.status);
+    await page.click('#edUndo'); await sleep(250);
+    check((await state(page)).status.includes('Si'), 'annulla');
+    // una nota nuova: tocco, durata (che la inserisce), punto dopo
+    await page.click('#edNext'); await sleep(150);
+    await page.mouse.click(x, pb.y + pb.height * 0.5); await sleep(150);
+    await page.click('#edDurs [data-d="2"]'); await sleep(250);
+    s = await state(page);
+    check(s.n === 34 && s.sel === 4 && /croma$/.test(s.status), 'inserisci con la durata: ' + s.status);
+    await page.click('#edDot'); await sleep(250);
+    check(/croma puntata/.test((await state(page)).status), 'punto dopo l\'inserimento');
+    await page.click('#edDel'); await sleep(250);
+    check((await state(page)).n === 33, 'cancella');
+    // accordo dalla tavolozza: passa alla battuta seguente
+    await page.click('#edChordBtn'); await sleep(250);
+    const sel0 = (await state(page)).sel;
+    await page.click('#edChGrid button[data-sym="Em"]'); await sleep(250);
+    const sel1 = (await state(page)).sel;
+    const ch = await page.evaluate(i => SATB.editor._state.doc.notes[i].ch, sel0);
+    console.log('accordo', ch, 'nota', sel0, '→', sel1);
+    check(ch === 'Em' && sel1 > sel0, 'accordo e passaggio alla battuta seguente');
+    await page.screenshot({ path: path.join(__dirname, 'shot-phone-editor-chords.png') });
+    await page.click('#edChClose'); await sleep(200);
+    await page.click('#edUndo'); await sleep(200);
+    // ascolto
+    await page.click('#edPlay'); await sleep(1200);
+    check(await page.textContent('#edPlayTxt') === 'Ferma', 'ascolto');
+    await page.click('#edPlay'); await sleep(150);
+    // chiudi e riapri: la stessa bozza; Armonizza senza cambiare: la stessa melodia nella pagina
+    const before = await state(page);
+    await page.click('#edClose'); await sleep(300);
+    await page.click('#openEd2'); await sleep(500);
+    const after = await state(page);
+    check(after.sel === before.sel && after.n === before.n, 'riapertura con la stessa bozza');
+    await page.click('#edApply'); await sleep(1500);
+    const abc1 = await page.inputValue('#abc');
+    const same = await page.evaluate(([a, b]) => { const P = SATB.parsers; const m = s => { const x = P.parseABC(s); return x.melody.map(n => n.start + ':' + n.dur + ':' + n.midi + ':' + (n.lyrics || []).map(l => l && l.text).join('/')).join(' ') + '|' + x.chords.map(c => c.start + c.ch.sym).join(' '); }; return m(a) === m(b); }, [abc0, abc1]);
+    console.log('dopo Armonizza:', await page.textContent('#facts'));
+    check(same, 'Armonizza senza modifiche lascia la stessa melodia');
+    // melodia nuova, testo, Armonizza
+    await page.click('#openEd2'); await sleep(500);
+    await page.click('#edTitle'); await page.click('#edSetNew'); await page.fill('#edSetTitle', 'Prova'); await page.press('#edSetTitle', 'Enter'); await page.click('#edSetClose'); await sleep(200);
+    for (const f of [0.6, 0.55, 0.5, 0.55, 0.6, 0.45, 0.5]) { await page.mouse.click(x, pb.y + pb.height * f); await sleep(60); await page.click('#edDurs [data-d="4"]'); await sleep(100); }
+    await page.click('#edLyrBtn'); await sleep(200);
+    await page.fill('#edLyrList textarea', 'Que-sta è u-na pro-va bre-ve');
+    await sleep(500);
+    await page.click('#edLyrClose'); await sleep(250);
+    await page.screenshot({ path: path.join(__dirname, 'shot-phone-editor-new.png') });
+    await page.click('#edApply'); await sleep(1500);
+    const facts = await page.textContent('#facts');
+    console.log('nuova melodia nella pagina:', facts);
+    check(/^Prova/.test(facts) && /3 battute/.test(facts), 'nuova melodia armonizzata');
+    check(errs.length === 0, 'errori nel telefono: ' + errs.join(' | '));
+    await ctx.close();
+  }
+  // ---------- computer: tastiera ----------
+  {
+    const errs = [];
+    const { ctx, page } = await setup(browser, { viewport: { width: 1360, height: 860 } }, errs);
+    await page.click('#openEd'); await sleep(500);
+    await page.click('#edTitle'); await page.click('#edSetNew'); await page.click('#edSetClose'); await sleep(200);
+    for (const k of ['g', '5', 'a', '5', 'b', '4', 'c', '4', 'd', '6', 'e', '.', '5', 'f', '#', '3', '0']) { await page.keyboard.press(k); await sleep(30); }
+    await sleep(300);
+    const seq = await page.evaluate(() => SATB.editor._state.doc.notes.map(n => (n.p == null ? 'z' : SATB.sketch.nameOf(n.sp)) + n.d).join(' '));
+    console.log('tastiera', seq);
+    check(seq === 'Sol4 La4 Si2 Do2 Re8 Mi6 Fa♯1 z1', 'note dalla tastiera');
+    await page.keyboard.press('Control+z'); await sleep(150);
+    check((await state(page)).n === 7, 'Ctrl+Z');
+    await page.screenshot({ path: path.join(__dirname, 'shot-desktop-editor.png') });
+    await page.keyboard.press('Escape');
+    check(errs.length === 0, 'errori nel computer: ' + errs.join(' | '));
+    await ctx.close();
+  }
+  await browser.close();
+  console.log(bad ? bad + ' errori' : 'editor nella pagina ok');
+  process.exit(bad ? 1 : 0);
+})();

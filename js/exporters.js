@@ -72,6 +72,7 @@
     // staves: 4 (un rigo per voce) o 2 (partitura ridotta: S+C in chiave di violino, T+B in chiave di basso)
     // lyricsFor: null = testo sotto ogni voce, numero = solo sotto quella voce, 'mel' = solo sotto la voce che ha la melodia
     // lineBars: quante battute per ogni sistema (se manca, barsPerLine per tutti)
+    // barNumbers: numero su ogni battuta (abcjs conta la battuta in levare come 1: la pagina corregge)
     o = Object.assign({ barsPerLine: 4, chords: true, showLyrics: true, staves: 4, lyricsFor: null }, o || {});
     const short = o.staves === 2;
     const sig = T.keySig(song.key.fifths);
@@ -83,6 +84,7 @@
     let h = 'X:1\nT:' + (song.title || 'Armonizzazione') + '\n';
     h += 'C:Armonizzazione a 4 voci miste\n';
     h += 'M:' + song.meter.num + '/' + song.meter.den + '\nL:1/16\nQ:1/4=' + Math.round(song.tempo) + '\n';
+    if (o.barNumbers) h += '%%barnumbers 1\n';
     if (short) {
       h += '%%score [(S A) (T B)]\n';
       h += 'V:S clef=treble name="S. C." snm="S. C." stem=up\nV:A clef=treble stem=down\n';

@@ -9,6 +9,20 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - MIDI: si sceglie la traccia della melodia; gli accordi si leggono dagli eventi di testo con le sigle, da una traccia di accompagnamento oppure si scrivono a mano
   - MusicXML e `.mxl` (per esempio esportati da MuseScore), con sigle e testo (anche più strofe)
   - Riga degli accordi modificabile, una battuta tra due barre: `| C | Am | F G | C . G7 . |`
+  - Oppure si scrive la melodia con l'**editor** (sotto)
+- **Editor della melodia** ("✎ Editor della melodia" in alto, o "Scrivi o correggi con l'editor" nella sezione Melodia)
+  - Pensato per il telefono, come uno schizzo: le note si scrivono una dopo l'altra e le battute si mettono da sole secondo il tempo; non bisogna far tornare i conti di ogni battuta, la nota che supera la stanghetta si divide con una legatura
+  - Si tocca il rigo all'altezza voluta e la si sente; trascinando il dito la nota sale o scende e suona a ogni gradino. Poi si tocca la durata (𝅝 𝅗𝅥 ♩ ♪ 𝅘𝅥𝅯) e la nota entra; ✓ la mette con l'ultima durata usata
+  - Appena inserita, un tocco su un'altra durata o sul punto la cambia; ▲▼ la spostano di un grado, ♭ ♮ ♯ cambiano l'alterazione, ⌫ la cancella, la pausa entra subito
+  - Un tocco su una nota della partitura la seleziona: le note nuove vanno dopo di lei, e "Sostituisci con…" ne cambia l'altezza
+  - Se l'ultima battuta non è piena, l'editor lo dice e propone di allungare l'ultima nota o di aggiungere una pausa
+  - **Accordi**: le sigle del grado della tonalità (I, ii, iii, IV, V, V7, vi, dominanti secondarie, prestiti) da toccare, oppure una sigla scritta a mano; si sente l'accordo e si passa da soli alla battuta seguente
+  - **Testo**: una casella per strofa, con il conto di sillabe e note (trattino tra le sillabe, `_` per tenere la sillaba, `*` per saltare una nota)
+  - **Impostazioni**: titolo, tonalità, tempo, levare, "la battuta 1 comincia da questa nota", trasposizione di mezzo tono, inserimento rapido (la nota entra quando si alza il dito)
+  - Ascolto con gli accordi, annulla e ripeti; la bozza resta salvata nel browser
+  - "Armonizza" scrive la melodia in ABC nella pagina e la armonizza; aprendo l'editor si riprende la melodia della pagina
+  - Al computer: frecce ↑↓ per l'altezza e ←→ per spostarsi, lettere `a`–`g` per la nota, `3`–`7` per la durata (da semicroma a semibreve), `.` punto, `0` pausa, `+` `-` `=` alterazioni, Invio per confermare, Backspace per cancellare, spazio per ascoltare, Ctrl+Z / Ctrl+Shift+Z
+  - Non scrive terzine, biscrome o semicrome puntate, e solo una voce
 - **Strofe**
   - Da 1 a 6 strofe: la melodia si ripete una volta per strofa, ciascuna con il suo testo (se il testo ha meno strofe, si ripete la prima)
   - Per ogni strofa si scelgono il **colore** armonico, la voce che ha la **melodia** (soprani, contralti o tenori, che la cantano un'ottava sotto) e lo **stile**: *insieme* (omoritmico: tutte le voci cantano il testo con la melodia) o *accordi tenuti* (le altre voci tengono l'accordo su una vocale)
@@ -32,6 +46,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - "Un'altra soluzione" propone una disposizione diversa con gli stessi accordi
 - **Output**
   - Partitura a quattro righi (abcjs), voci colorate, testo sotto le note
+  - Numeri di battuta piccoli, in grigio, all'inizio di ogni sistema, per ritrovarsi durante le prove; la battuta in levare è la 0, come nelle indicazioni "batt. N"
   - Viste per vedere più musica sullo schermo: 4 righi con il testo a ogni voce, 4 righi con il testo solo alla melodia, 2 righi (partitura ridotta)
   - **Adatta** (scelta iniziale): la dimensione delle note si sceglie perché nello schermo stiano sistemi interi, almeno due, anche nel browser del telefono con le sue barre
   - Battute per sistema secondo quante note e sillabe ci sono: dopo il disegno si controlla che nessun sistema esca dal bordo o abbia le sillabe attaccate, altrimenti si reimpagina
@@ -71,6 +86,8 @@ Il risultato è una base corretta da rifinire: con melodie molto sincopate convi
 | `js/harmonize.js` | motore di armonizzazione |
 | `js/parsers.js` | lettura di ABC, MIDI, MusicXML/MXL e della riga degli accordi |
 | `js/arrange.js` | strofe, idee armoniche, stima della difficoltà |
+| `js/sketch.js` | modello dell'editor: note in fila, battute automatiche, ABC |
+| `js/editor.js` | editor della melodia (rigo a tocco, durate, accordi, testo) |
 | `js/exporters.js` | esportazione ABC, MusicXML, MIDI e ZIP |
 | `js/synth.js` | sintetizzatore corale con Web Audio |
 | `js/app.js` | interfaccia |
@@ -100,7 +117,7 @@ Servono solo Node.js 18 o più recente:
 npm test
 ```
 
-I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e colore: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, idee scelte o tolte a mano rispettate.
+I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e colore: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, idee scelte o tolte a mano rispettate. `test/run4.js` prova il modello dell'editor: giro completo brano → editor → ABC su cinque brani (note, accordi, testo, strofe, levare), battute automatiche in uno schizzo, legature, trasposizione.
 
 Le prove nel browser usano Playwright con Chromium:
 
@@ -109,4 +126,5 @@ node test/phone.js     # telefono 390×674 con tocco: sistemi interi, pizzico, e
 node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa, barra spaziatrice, vista salvata
 node test/layout.js    # impaginazione a varie larghezze e dimensioni: niente sillabe attaccate, niente fuori dal bordo
 node test/arrange-ui.js # strofe, difficoltà e idee armoniche, su computer e telefono
+node test/editor.js    # editor: trascinamento col dito, durate, accordi, testo, bozza salvata, Armonizza; tastiera al computer
 ```

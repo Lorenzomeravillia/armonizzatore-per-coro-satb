@@ -333,18 +333,24 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     return out;
   }
   function renderLines(w, lb) {
-    const abc = X.toABC(st.song, st.res, Object.assign({ lineBars: lb }, viewOpts()));
+    const abc = X.toABC(st.song, st.res, Object.assign({ lineBars: lb, barNumbers: true }, viewOpts()));
     const el = $('score');
     paint([], 'on');
     el.innerHTML = '';
     let vis;
     try {
-      vis = ABCJS.renderAbc(el, abc, { add_classes: true, responsive: 'resize', staffwidth: w, paddingleft: 4, paddingright: 4, paddingtop: 4, selectTypes: false, format: { gchordfont: 'Inter 13 bold', vocalfont: 'Inter 12', annotationfont: 'Inter 12', partsfont: 'Inter 12', voicefont: 'Inter 12' } })[0];
+      vis = ABCJS.renderAbc(el, abc, { add_classes: true, responsive: 'resize', staffwidth: w, paddingleft: 4, paddingright: 4, paddingtop: 4, selectTypes: false, format: { gchordfont: 'Inter 13 bold', vocalfont: 'Inter 12', annotationfont: 'Inter 12', partsfont: 'Inter 12', voicefont: 'Inter 12', measurefont: 'Inter 8' } })[0];
+      barNumbers(el);
     } catch (e) { showEmpty('Errore nel disegno della partitura: ' + e.message); return false; }
     st.visual = vis;
     mapScore(vis);
     sysBoxes = null;
     return true;
+  }
+  // abcjs conta la battuta in levare come prima: qui la levare è la battuta 0, come nelle indicazioni "batt. N"
+  function barNumbers(el) {
+    if (!E.hasPickup(st.song)) return;
+    for (const t of el.querySelectorAll('text.abcjs-bar-number')) { const n = parseInt(t.textContent, 10); if (n > 0) t.textContent = String(n - 1); }
   }
   function fitZoom(z) {
     let maxH = 0;
@@ -838,8 +844,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }, { passive: true });
   addEventListener('pointerdown', e => { if (e.target === document.documentElement) userScroll(); }); // barra di scorrimento
   const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown']);
+  const edOpen = () => !!(S.editor && S.editor.isOpen());
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || edOpen()) return;
     const field = e.target.closest && e.target.closest('input,textarea,select,[contenteditable]');
     if (field) return;
     if (e.key === ' ' && (e.target === document.body || e.target === document.documentElement || scoreEl.contains(e.target))) {
@@ -1017,6 +1024,38 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('tabFile').addEventListener('click', () => { setTab('file'); if (st.fileSong) { afterFileSong(); } else showEmpty('Carica un file MIDI, MusicXML o ABC con la melodia.'); });
   $('abc').addEventListener('input', () => runSoon());
   $('chords').addEventListener('input', () => runSoon());
+  // ---------- editor della melodia ----------
+  // parte dalla melodia della pagina (ABC o file) con gli accordi della riga degli accordi;
+  // "Armonizza" la riscrive come ABC nella pagina
+  function pageSig() { return st.tab === 'abc' ? 'abc:' + $('abc').value : 'file:' + st.fileName + ':' + (st.fileSong ? st.fileSong.melody.length : 0); }
+  function openEditor() {
+    if (S.editor) S.editor.unlock();
+    halt();
+    let doc = null;
+    try {
+      const base = baseSong();
+      if (base && base.melody.length) {
+        const cl = P.parseChordLine($('chords').value, base);
+        doc = S.sketch.fromSong(base, (cl.chords.length ? cl.chords : base.chords).map(c => ({ start: c.start, sym: c.ch.sym })));
+      }
+    } catch (e) { doc = null; }
+    S.editor.open({ doc, from: pageSig(), onApply: applyFromEditor });
+  }
+  function applyFromEditor(abc) {
+    $('abc').value = abc;
+    setTab('abc'); st.fileSong = null; st.fileName = '';
+    st.abcFor = null; st.abcChordSig = null;
+    const song = P.parseABC(abc);
+    $('chords').value = song.chords.length ? P.formatChordLine(song) : '';
+    st.opts.transpose = 0; st.pendingNew = true; st.at = 0;
+    $('sample').textContent = '';
+    run();
+    $('score').scrollIntoView({ block: 'start' });
+    return pageSig();
+  }
+  $('openEd').addEventListener('click', openEditor);
+  $('openEd2').addEventListener('click', openEditor);
+
   $('example').addEventListener('click', () => { $('abc').value = EXAMPLE; st.abcFor = null; st.abcChordSig = null; st.opts.transpose = 0; st.seed = 0; st.pendingNew = true; runSoon(0); });
   $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('drop');
@@ -1057,7 +1096,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   });
   $('copyAbc').addEventListener('click', () => { if (st.res) copy(files().abc, 'ABC'); });
   $('copyXml').addEventListener('click', () => { if (st.res) copy(files().xml, 'MusicXML'); });
-  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } });
+  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !edOpen()) { e.preventDefault(); run(); } });
   let rw = 0, lastW = 0;
   const ro = new ResizeObserver(() => {
     sysBoxes = null; drawMarks();

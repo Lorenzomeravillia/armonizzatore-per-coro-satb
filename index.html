@@ -139,6 +139,7 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .marks i.ly{border-radius:4px;background:#ffe066}
 .marks i.cue{background:#fff3bf}
 .sheet .abcjs-lyric,.sheet .abcjs-chord{fill:#15171c}
+.sheet .abcjs-bar-number{fill:#8b909a}
 .empty{display:grid;place-items:center;min-height:300px;color:#5b6170;text-align:center;padding:20px;font-size:15px}
 /* controlli e tessiture */
 .below{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;padding:22px max(3vw,16px) 0}
@@ -183,6 +184,95 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 .sheet{padding:8px 3px 4px}
 }
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
+/* editor della melodia */
+.topacts{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
+.ed{position:fixed;left:0;right:0;top:0;height:100%;z-index:40;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;overflow:hidden}
+.ed button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.edtop{flex:none;display:flex;align-items:center;gap:8px;background:var(--bar);color:var(--barink);padding:8px max(10px,env(safe-area-inset-right)) 8px max(10px,env(safe-area-inset-left));padding-top:max(8px,env(safe-area-inset-top))}
+.edx{border:1px solid #3a3f4b;background:#23262e;color:#fff;border-radius:9px;font:500 14px Inter,sans-serif;min-height:40px;padding:0 12px;cursor:pointer}
+.edt{flex:1;min-width:0;display:grid;background:none;border:0;color:inherit;text-align:left;cursor:pointer;padding:2px 4px;line-height:1.25}
+.edt b{font:600 16px Inter,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edt small{font-size:12px;color:#b9bdc8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edgo{border:0;border-radius:9px;background:var(--hl);color:#15171c;font:600 15px Inter,sans-serif;min-height:40px;padding:0 14px;cursor:pointer}
+.edgo:disabled{opacity:.45;cursor:default}
+.edview{flex:1 1 auto;min-height:92px;overflow-y:auto;position:relative;background:#fff;color:#15171c;padding:4px 6px;overscroll-behavior:contain}
+.edscore svg{display:block;max-width:100%;height:auto}
+.edscore .abcjs-bar-number{fill:#8b909a}
+.edscore .ed-sel{fill:#3b3fb6}
+.edscore .ed-play{fill:#e8590c}
+.edcaret{position:absolute;width:3px;border-radius:2px;background:#3b3fb6;pointer-events:none;animation:edblink 1.1s steps(2,start) infinite}
+@keyframes edblink{to{visibility:hidden}}
+.edtail{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin:2px 2px 6px;font-size:12.5px;color:#5b6170}
+.edtail .btn.small{min-height:30px;padding:3px 9px;font-size:12.5px}
+.edtail .btn,.edresume .btn{color:#15171c;background:#fff;border-color:#dfe2e8}
+.edresume{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 6px;padding:6px 8px;border-radius:8px;background:#fff3bf;font-size:13.5px;color:#15171c}
+.edlow{flex:none;position:relative;display:flex;flex-direction:column;background:var(--panel);border-top:1px solid var(--line);padding:0 max(0px,calc((100% - 940px) / 2)) env(safe-area-inset-bottom)}
+.edacts{display:flex;align-items:center;gap:5px;padding:7px 10px 2px;overflow-x:auto;scrollbar-width:none}
+.edacts::-webkit-scrollbar{display:none}
+.edsp{flex:1}
+.eda{flex:none;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:999px;font:500 14px Inter,sans-serif;min-height:36px;padding:0 12px;cursor:pointer}
+@media(max-width:520px){.eda.play span{display:none}.eda.play{padding:0 11px}.eda{padding:0 10px}}
+@media(max-width:370px){.edacts{gap:3px;padding:7px 6px 2px}.eda{font-size:13px;padding:0 8px;min-height:34px}.eda.ic{padding:0 5px}.edfull{display:none}}
+.eda svg{width:15px;height:15px}
+.eda.ic{padding:0 9px}.eda.ic svg{width:19px;height:19px}
+.eda[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.eda:disabled,.edtools button:disabled,.eddurs button:disabled{opacity:.38;cursor:default}
+.edstatus{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mute);padding:1px 10px 0 12px;min-height:22px}
+.edstatus span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edtools,.eddurs{display:grid;gap:5px;padding:3px 10px}
+.edtools{grid-template-columns:repeat(8,minmax(0,1fr))}
+.eddurs{grid-template-columns:repeat(7,minmax(0,1fr)) minmax(0,1.45fr);padding-bottom:8px}
+.edtools button,.eddurs button{display:grid;place-items:center;min-height:44px;padding:0;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);font:500 21px/1 Inter,system-ui,sans-serif;cursor:pointer}
+.edtools svg{width:21px;height:21px}
+.eddurs svg{width:22px;height:28px}
+.edtools button[aria-pressed=true],.eddurs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.eddurs .edok{background:var(--v3);color:#fff;border-color:var(--v3)}
+.eddurs .edok svg{width:24px;height:24px}
+.edpad{position:relative;flex:none;height:clamp(180px,40vh,380px);height:clamp(180px,40dvh,380px);margin:4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow:hidden;cursor:ns-resize}
+.edpad svg{position:absolute;inset:0;width:100%;height:100%}
+.edpad .sl{stroke:var(--ink);stroke-width:1.3}
+.edpad .ll{stroke:var(--mute);stroke-width:1;stroke-dasharray:3 6;opacity:.55}
+.edpad .nm{fill:var(--mute);font:500 11px Inter,sans-serif}
+.edpad .nm.c{fill:var(--ink);font-weight:700}
+.edpad .band{fill:color-mix(in srgb,var(--v3) 15%,transparent)}
+.edpad .hd.ghost{fill:var(--v3)}
+.edpad .hd.prev0{fill:color-mix(in srgb,var(--ink) 62%,transparent)}
+.edpad .hd.prev{fill:color-mix(in srgb,var(--ink) 34%,transparent)}
+.edpad .hd.next{fill:none;stroke:color-mix(in srgb,var(--ink) 40%,transparent);stroke-width:1.6}
+.edpad .led{stroke:var(--ink);stroke-width:1.3}
+.edpad .led.prev,.edpad .led.next,.edpad .led.prev0{opacity:.4}
+.edpad .acc{fill:var(--ink);font-family:system-ui,sans-serif}
+.edpad .acc.ghost{fill:var(--v3)}
+.edpad .acc.prev,.edpad .acc.next{opacity:.45}
+.edpad .rest{fill:color-mix(in srgb,var(--ink) 30%,transparent)}
+.ednow{position:absolute;left:44px;top:5px;font-size:13px;color:var(--mute);pointer-events:none;line-height:1.2}
+.ednow b{font:600 24px Inter,sans-serif;color:var(--v3)}
+.edwhere{position:absolute;left:44px;bottom:6px;font-size:12px;color:var(--mute);pointer-events:none}
+.edrange{position:absolute;right:5px;width:34px;height:30px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:7px;font:500 12px Inter,sans-serif;padding:0;cursor:pointer;opacity:.85}
+.edrange.hi{top:6px}.edrange.lo{bottom:6px}
+.edrepl{flex:none;border:0;border-radius:999px;background:var(--v3);color:#fff;font:600 13px Inter,sans-serif;min-height:28px;padding:0 12px;cursor:pointer}
+.edsh{position:absolute;inset:0;z-index:3;overflow-y:auto;display:grid;gap:10px;align-content:start;padding:10px max(12px,calc((100% - 920px) / 2)) calc(14px + env(safe-area-inset-bottom));background:var(--panel)}
+.edsh .shead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.edsh h3{font-size:19px}
+.edsh .where{font-size:13.5px;color:var(--mute)}
+.edsh .btn.small svg{width:18px;height:18px;display:block}
+.chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px}
+.chb{display:grid;place-items:center;min-height:52px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);cursor:pointer;padding:2px}
+.chb b{font:600 16px Inter,sans-serif}
+.chb span{font-size:11px;color:var(--mute)}
+.chb[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chb[aria-pressed=true] span{color:inherit;opacity:.75}
+.chrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+.lyrlist{display:grid;gap:10px}
+.lyrlist .lh{display:flex;gap:8px;align-items:baseline}.lyrlist .lh span{font-weight:400;color:var(--mute);font-size:12.5px}
+.lyrlist textarea{font:16px/1.4 Inter,sans-serif}
+.edtoast{position:absolute;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:9px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:6;max-width:90%;text-align:center}
+.edtoast.show{opacity:1}
+.ed.kbd .edview{flex:0 0 30%}
+.ed.kbd .edlow{flex:1 1 auto;min-height:0}
+@media(max-width:600px){.topacts{width:100%;justify-content:space-between}}
+@media(prefers-reduced-motion:reduce){.edcaret{animation:none}.edtoast{transition:none}}
 </style>
 </head>
 <body>
@@ -191,13 +281,15 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
     <h1>Armonizzatore SATB</h1>
     <p>Melodia e accordi dentro, quattro voci miste fuori: raddoppi corretti, niente quinte e ottave parallele, ogni sezione nella sua estensione.</p>
   </div>
-  <div class="parts" aria-hidden="true"><span style="background:var(--p0)">S</span><span style="background:var(--p1)">C</span><span style="background:var(--p2)">T</span><span style="background:var(--p3)">B</span></div>
+  <div class="topacts"><button type="button" class="btn" id="openEd2">✎ Editor della melodia</button><div class="parts" aria-hidden="true"><span style="background:var(--p0)">S</span><span style="background:var(--p1)">C</span><span style="background:var(--p2)">T</span><span style="background:var(--p3)">B</span></div></div>
 </header>
 
 <div class="wrap">
   <aside class="side" aria-label="Melodia, accordi e impostazioni">
     <section class="sec">
       <h2>Melodia</h2>
+      <button type="button" class="btn primary" id="openEd">✎ Scrivi o correggi con l'editor</button>
+      <p class="hint">Tocchi il rigo all'altezza della nota e la senti, poi scegli la durata. Le battute si sistemano da sole; accordi e testo si aggiungono dopo.</p>
       <div class="seg" role="group" aria-label="Origine della melodia">
         <button type="button" id="tabAbc" aria-pressed="true">Scrivi in ABC</button>
         <button type="button" id="tabFile" aria-pressed="false">Carica un file</button>
@@ -356,6 +448,94 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 </div>
 <button type="button" class="pill" id="pill" hidden></button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="ed" id="ed" hidden role="dialog" aria-modal="true" aria-label="Editor della melodia">
+  <div class="edtop">
+    <button type="button" class="edx" id="edClose">Chiudi</button>
+    <button type="button" class="edt" id="edTitle" aria-label="Titolo, tonalità, tempo e levare"><b id="edTitleTxt">Nuova melodia</b><small><span id="edMeta"></span> · <u>cambia</u></small></button>
+    <button type="button" class="edgo" id="edApply">Armonizza</button>
+  </div>
+  <div class="edview" id="edView">
+    <div class="edresume" id="edResume" hidden><span id="edResumeTxt"></span> <button type="button" class="btn small" id="edResumeYes">Riprendila</button> <button type="button" class="btn small" id="edResumeNo" aria-label="Lascia stare">✕</button></div>
+    <div class="edscore" id="edScore"></div>
+    <div class="edcaret" id="edCaret" hidden></div>
+    <p class="edtail" id="edTail" hidden><span id="edTailTxt"></span> <button type="button" class="btn small" id="edTailLong">Allunga l'ultima nota</button> <button type="button" class="btn small" id="edTailRest">Metti una pausa</button></p>
+  </div>
+  <div class="edlow">
+    <div class="edacts">
+      <button type="button" class="eda play" id="edPlay" aria-pressed="false" aria-label="Ascolta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg><span id="edPlayTxt">Ascolta</span></button>
+      <button type="button" class="eda" id="edChordBtn">Accordo</button>
+      <button type="button" class="eda" id="edLyrBtn">Testo</button>
+      <button type="button" class="eda" id="edTie" aria-pressed="false" aria-label="Legatura">Lega<span class="edfull">tura</span></button>
+      <span class="edsp"></span>
+      <button type="button" class="eda ic" id="edUndo" aria-label="Annulla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H4V2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 7.5A8 8 0 1 1 6 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <button type="button" class="eda ic" id="edRedo" aria-label="Ripeti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7h5V2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 7.5A8 8 0 1 0 18 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="edstatus"><span id="edStatus" aria-live="polite"></span><button type="button" class="edrepl" id="edRepl" hidden>Sostituisci</button></div>
+    <div class="edtools" role="group" aria-label="Spostarsi e correggere">
+      <button type="button" id="edPrev" aria-label="Nota prima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" id="edNext" aria-label="Nota dopo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" id="edUp" aria-label="Un grado più acuta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" id="edDown" aria-label="Un grado più grave"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" id="edFlat" aria-label="Bemolle" aria-pressed="false">♭</button>
+      <button type="button" id="edNat" aria-label="Bequadro" aria-pressed="false">♮</button>
+      <button type="button" id="edSharp" aria-label="Diesis" aria-pressed="false">♯</button>
+      <button type="button" id="edDel" aria-label="Cancella"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h11v14H9l-6-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 9l5 6M17 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="edpad" id="edPad" aria-label="Rigo per scegliere l'altezza: tocca o trascina in su e in giù">
+      <svg id="edPadSvg" aria-hidden="true"></svg>
+      <div class="ednow" id="edNow"></div>
+      <div class="edwhere" id="edWhere"></div>
+      <button type="button" class="edrange hi" id="edHi" aria-label="Mostra note più acute">▲</button>
+      <button type="button" class="edrange lo" id="edLo" aria-label="Mostra note più gravi">▼</button>
+    </div>
+    <div class="eddurs" id="edDurs" role="group" aria-label="Durata: inserisce la nota">
+      <button type="button" data-d="16" aria-label="Semibreve" aria-pressed="false"><svg viewBox="0 0 24 30" aria-hidden="true"><ellipse cx="12" cy="17" rx="6.6" ry="4.4" fill="none" stroke="currentColor" stroke-width="2.3" transform="rotate(-20 12 17)"/></svg></button>
+      <button type="button" data-d="8" aria-label="Minima" aria-pressed="false"><svg viewBox="0 0 24 30" aria-hidden="true"><ellipse cx="10" cy="22" rx="5.4" ry="3.8" fill="none" stroke="currentColor" stroke-width="2" transform="rotate(-20 10 22)"/><path d="M15 21V3" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button type="button" data-d="4" aria-label="Semiminima" aria-pressed="true"><svg viewBox="0 0 24 30" aria-hidden="true"><ellipse cx="10" cy="22" rx="5.4" ry="3.8" fill="currentColor" transform="rotate(-20 10 22)"/><path d="M15 21V3" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button type="button" data-d="2" aria-label="Croma" aria-pressed="false"><svg viewBox="0 0 24 30" aria-hidden="true"><ellipse cx="9" cy="22" rx="5.4" ry="3.8" fill="currentColor" transform="rotate(-20 9 22)"/><path d="M14 21V3" stroke="currentColor" stroke-width="2"/><path d="M14 3.5c.6 4 6.2 5 4.6 11" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button type="button" data-d="1" aria-label="Semicroma" aria-pressed="false"><svg viewBox="0 0 24 30" aria-hidden="true"><ellipse cx="9" cy="22" rx="5.4" ry="3.8" fill="currentColor" transform="rotate(-20 9 22)"/><path d="M14 21V3" stroke="currentColor" stroke-width="2"/><path d="M14 3.5c.6 3.5 6.2 4.5 4.6 9.5M14 9c.6 3.5 6.2 4.5 4.6 9.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button type="button" id="edDot" aria-label="Punto" aria-pressed="false"><svg viewBox="0 0 24 30" aria-hidden="true"><ellipse cx="7" cy="22" rx="5" ry="3.6" fill="currentColor" opacity=".35" transform="rotate(-20 7 22)"/><circle cx="17" cy="21" r="3" fill="currentColor"/></svg></button>
+      <button type="button" id="edRest" aria-label="Pausa"><svg viewBox="0 0 24 30" aria-hidden="true"><path d="M9.5 3.5l5.5 6.5-4.5 5.2 5.4 6.3c-3-1.3-6.3-.3-4.3 4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg></button>
+      <button type="button" class="edok" id="edOk" aria-label="Inserisci la nota" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="edsh" id="edChords" hidden role="region" aria-label="Accordi">
+      <div class="shead"><h3>Accordo</h3><span class="where" id="edChWhere"></span><span class="edsp"></span>
+        <button type="button" class="btn small" id="edChPrev" aria-label="Nota prima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn small" id="edChNext" aria-label="Nota dopo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button type="button" class="btn small primary" id="edChClose">Fatto</button></div>
+      <p class="hint" id="edChNow"></p>
+      <div class="chgrid" id="edChGrid"></div>
+      <div class="chrow"><input type="text" id="edChTxt" placeholder="Altra sigla: Am7, D/F#, E7b9" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Altra sigla">
+        <button type="button" class="btn small" id="edChUse">Usa</button>
+        <button type="button" class="btn small" id="edChDel">Togli</button></div>
+      <label class="chk" for="edChAuto"><input type="checkbox" id="edChAuto" checked> Dopo la scelta passa alla battuta seguente</label>
+    </div>
+    <div class="edsh" id="edLyr" hidden role="region" aria-label="Testo">
+      <div class="shead"><h3>Testo</h3><span class="edsp"></span><button type="button" class="btn small primary" id="edLyrClose">Fatto</button></div>
+      <p class="hint">Una casella per strofa. Le sillabe vanno sotto le note in ordine: separa le sillabe di una parola con il trattino (<code>A-ma-zing</code>); <code>_</code> tiene la sillaba anche sulla nota seguente, <code>*</code> lascia una nota senza sillaba.</p>
+      <div class="lyrlist" id="edLyrList"></div>
+      <p><button type="button" class="btn small" id="edLyrAdd">+ Aggiungi una strofa</button></p>
+    </div>
+    <div class="edsh" id="edSet" hidden role="region" aria-label="Brano">
+      <div class="shead"><h3>Brano</h3><span class="edsp"></span><button type="button" class="btn small primary" id="edSetClose">Fatto</button></div>
+      <label class="f" for="edSetTitle">Titolo<input type="text" id="edSetTitle" autocomplete="off"></label>
+      <div class="row">
+        <label class="f" for="edSetKey">Tonalità<select id="edSetKey"></select></label>
+        <label class="f" for="edSetMeter">Tempo<select id="edSetMeter"></select></label>
+      </div>
+      <div class="row">
+        <label class="f" for="edSetPick">Levare (prima della battuta 1)<select id="edSetPick"></select></label>
+        <label class="f" for="edSetTempo">Metronomo (♩ al minuto)<input type="number" id="edSetTempo" min="30" max="240" step="1"></label>
+      </div>
+      <p><button type="button" class="btn small" id="edSetBar1">La battuta 1 comincia dalla nota scelta</button></p>
+      <p class="hint">Cambiare tonalità tiene le stesse note (cambia solo come sono scritte); per spostarle tutte usa la trasposizione.</p>
+      <p class="acts"><button type="button" class="btn small" id="edSetDown">Trasporta ½ tono giù</button> <button type="button" class="btn small" id="edSetUp">Trasporta ½ tono su</button></p>
+      <label class="chk" for="edSetFast"><input type="checkbox" id="edSetFast"> Scrittura veloce: la nota entra appena alzi il dito (con la durata scelta per ultima)</label>
+      <p class="acts"><button type="button" class="btn small" id="edSetPage">Riprendi la melodia della pagina</button> <button type="button" class="btn small" id="edSetNew">Nuova melodia</button></p>
+    </div>
+  </div>
+  <div class="edtoast" id="edToast" role="status" aria-live="polite"></div>
+</div>
 
 <script src="js/abcjs-basic-min.js"></script>
 <script src="js/theory.js"></script>
@@ -363,7 +543,9 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 <script src="js/parsers.js"></script>
 <script src="js/exporters.js"></script>
 <script src="js/arrange.js"></script>
+<script src="js/sketch.js"></script>
 <script src="js/synth.js"></script>
 <script src="js/app.js"></script>
+<script src="js/editor.js"></script>
 </body>
 </html>

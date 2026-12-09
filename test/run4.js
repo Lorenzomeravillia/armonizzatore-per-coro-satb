@@ -1,0 +1,67 @@
+// Prova del modello dell'editor (senza browser): dal brano all'editor e ritorno in ABC senza perdite,
+// stanghette automatiche, levare, legature, testo su più righe, tempi composti. Esce con codice 1 se qualcosa non va.
+const path = require('path');
+const fs = require('fs');
+for (const f of ['theory', 'harmonize', 'parsers', 'exporters', 'arrange', 'sketch']) require(path.join(__dirname, '../js', f + '.js'));
+const S = globalThis.SATB, P = S.parsers, K = S.sketch;
+let fails = 0;
+const fail = (...a) => { fails++; console.log('ERRORE', ...a); };
+const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+const EXAMPLE = eval(app.match(/const EXAMPLE = (`[\s\S]*?`);/)[1]);
+const SONGS = {
+  esempio: EXAMPLE,
+  minore: 'X:1\nT:Minore\nM:4/4\nL:1/8\nK:Am\n"Am"A2 B2 c2 d2 | "Am"e4 e4 | "Dm"f2 e2 d2 c2 | "E"B4 B4 | "Am"c2 B2 A2 c2 | "F"A2 G2 F2 A2 | "E"B4 "E7"^G4 | "Am"A8 |]',
+  valzer: 'X:1\nT:Valzer\nM:3/4\nL:1/4\nK:F\nC | "F"F2 A | "F"c2 A | "Bb"d2 c | "F"A2 F | "C7"G2 A | "C7"B2 G | "F"A3- | "F"A2 C |\n"F"F2 A | "F"c2 f | "Bb"d2 B | "Gm"G2 B | "C7"A2 G | "C7"E2 G | "F"F3- | F2 |]',
+  seiottavi: 'X:1\nT:Sei ottavi\nM:6/8\nL:1/8\nK:D\nA | "D"d2 e f2 g | "A"a3- a2 A | "G"B2 c d2 B | "A7"A6- | A3 z2 |]\nw: Al-la mat-ti-na pre-sto _ va-do al mar\n',
+  dorico: 'X:1\nT:Dorico\nM:2/4\nL:1/8\nK:Ddor\n"Dm"D2 F2 | "C"E2 G2 | "Dm"A2 B2 | "G"=B4 | "Dm"d4 |]',
+};
+const mel = s => s.melody.map(n => n.start + ':' + n.dur + ':' + n.midi).join(' ');
+const chs = s => s.chords.map(c => c.start + ':' + c.ch.sym).join(' ');
+const lys = s => [0, 1].map(k => s.melody.map(n => (n.lyrics && n.lyrics[k] ? n.lyrics[k].text + n.lyrics[k].syl[0] : '.')).join(' ')).join(' / ');
+for (const [name, txt] of Object.entries(SONGS)) {
+  const a = P.parseABC(txt);
+  const doc = K.fromSong(a);
+  const out = K.toABC(doc).abc;
+  const b = P.parseABC(out);
+  if (mel(a) !== mel(b)) fail(name, 'note diverse');
+  if (chs(a) !== chs(b)) fail(name, 'accordi diversi', chs(a), '|', chs(b));
+  if (lys(a) !== lys(b)) fail(name, 'testo diverso');
+  if (a.bars.join() !== b.bars.join()) fail(name, 'stanghette diverse', a.bars.join(), '|', b.bars.join());
+  if ((a.verses || 1) !== (b.verses || 1)) fail(name, 'strofe', a.verses, b.verses);
+  if (a.key.fifths !== b.key.fifths) fail(name, 'armatura', a.key.fifths, b.key.fifths);
+  // il disegno per l'editor: una nota disegnata per ogni pezzo
+  const v = K.toABC(doc, { forView: true });
+  if (!v.pieces.length || v.pieces.some(i => i < 0 || i >= doc.notes.length)) fail(name, 'pezzi del disegno');
+  console.log(name.padEnd(10), 'note', doc.notes.length, 'levare', doc.pickup, 'strofe', doc.lyrics.length);
+}
+// schizzo: note senza badare alle battute, le stanghette si mettono da sole
+const d = K.emptyDoc();
+d.meter = { num: 3, den: 4 };
+const G = { step: 'G', alter: 0, oct: 4 }, A = { step: 'A', alter: 0, oct: 4 };
+for (const [sp, dur] of [[G, 4], [A, 8], [G, 8], [A, 2], [G, 2], [A, 12], [G, 4]]) d.notes.push({ p: K.midiOf(sp), sp, d: dur });
+let s = P.parseABC(K.toABC(d).abc);
+if (s.bars.join() !== '0,12,24,36') fail('schizzo: stanghette', s.bars.join());
+if (s.melody.length !== 7 || s.melody[2].dur !== 8) fail('schizzo: note legate oltre la stanghetta', s.melody.map(n => n.dur).join());
+let t = K.tailInfo(d);
+if (!t || t.missing !== 8) fail('schizzo: ultima battuta', JSON.stringify(t));
+// levare scelta dalla nota: la battuta 1 comincia lì
+d.pickup = 4;
+s = P.parseABC(K.toABC(d).abc);
+if (s.bars.join() !== '0,4,16,28') fail('levare', s.bars.join());
+if (K.posLabel(d, 4) !== 'batt. 1' || K.posLabel(d, 0) !== 'batt. 0, 3° tempo') fail('numeri di battuta', K.posLabel(d, 4), K.posLabel(d, 0));
+// legatura tra due note uguali: nel brano diventano una nota sola
+d.notes = [{ p: 67, sp: G, d: 4, tie: true }, { p: 67, sp: G, d: 4 }, { p: 69, sp: A, d: 4 }];
+d.pickup = 0; d.lyrics = ['la la'];
+s = P.parseABC(K.toABC(d).abc);
+if (s.melody.length !== 2 || s.melody[0].dur !== 8 || !s.melody[1].lyric) fail('legatura', s.melody.map(n => n.dur + (n.lyric ? n.lyric.text : '')).join());
+// trasposizione e cambio di armatura
+const e = K.fromSong(P.parseABC(SONGS.valzer));
+K.transpose(e, 2);
+if (K.abcKey(e.key) !== 'G' || e.notes.find(n => n.ch).ch !== 'G') fail('trasposizione', K.abcKey(e.key), e.notes.find(n => n.ch).ch);
+// tavolozza degli accordi
+if (K.palette({ fifths: 1, mode: 'major' }).map(x => x[0]).slice(0, 6).join() !== 'G,Am,Bm,C,D,D7') fail('tavolozza', K.palette({ fifths: 1, mode: 'major' }).map(x => x[0]).join());
+// testo: sillabe, tenute e note saltate
+const sl = K.lyricSlots('A-ma-zing_ grace * how');
+if (sl.length !== 7 || !sl[3].hold || !sl[5].skip || sl[6].t !== 'how') fail('sillabe', JSON.stringify(sl));
+console.log(fails ? fails + ' errori' : 'editor ok');
+process.exit(fails ? 1 : 0);

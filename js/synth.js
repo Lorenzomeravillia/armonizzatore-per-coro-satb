@@ -5,6 +5,7 @@
   function Synth() {
     this.ctx = null; this.timer = null; this.playing = false;
     this.vol = [0.9, 0.75, 0.75, 0.85]; this.mute = [false, false, false, false]; this.solo = -1;
+    this.nodes = []; this.blips = null;
   }
   Synth.prototype.ensure = function () {
     if (this.ctx) return;
@@ -64,6 +65,26 @@
     const stop = t + dur + rel + 0.05;
     for (const o of [o1, o2, lfo]) { o.start(t); o.stop(stop); }
     this.nodes.push(o1, o2, lfo);
+    return { env, oscs: [o1, o2, lfo] };
+  };
+  // anteprima breve di una nota (o di un accordo) mentre si scrive: la precedente sfuma subito
+  // tones: [[voce, midi], ...]
+  Synth.prototype.blip = function (tones, dur) {
+    this.ensure();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const now = this.ctx.currentTime;
+    if (this.blips) for (const b of this.blips) {
+      b.env.gain.cancelScheduledValues(now); b.env.gain.setTargetAtTime(0, now, 0.012);
+      for (const o of b.oscs) { try { o.stop(now + 0.08); } catch (e) { /* già fermo */ } }
+    }
+    const keep = this.nodes; this.nodes = [];
+    this.blips = tones.map(([v, m]) => this.note(v, m, now + 0.015, dur || 0.5));
+    this.nodes = keep;
+  };
+  // da chiamare dentro un gesto dell'utente (tocco, clic): su iPhone l'audio parte solo così
+  Synth.prototype.unlock = function () {
+    this.ensure();
+    if (this.ctx.state === 'suspended') this.ctx.resume();
   };
   // voices: array di 4 liste di eventi {start, dur, midi}; tempo in semiminime al minuto
   Synth.prototype.play = function (voices, tempo, from, onEnd) {

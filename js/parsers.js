@@ -96,13 +96,14 @@
     }
     // più righe w: dopo la stessa riga di musica: strofa 1, strofa 2, ...
     let verseNo = 0;
+    const verseHyph = []; // trattino in fondo alla riga: la parola continua nella riga seguente della stessa strofa
     function lyrics(val) {
       if (lyricsDone) return;
       if (!lastWasLyric) verseNo = 0;
       lastWasLyric = true;
       const vn = verseNo++;
       song.verses = Math.max(song.verses || 1, vn + 1);
-      let ptr = blockStart, cur = '', prevHyph = false;
+      let ptr = blockStart, cur = '', prevHyph = !!verseHyph[vn];
       const emit = (hyphAfter) => {
         if (cur === '') return;
         const n = notes[ptr++];
@@ -124,6 +125,7 @@
         else cur += c;
       }
       emit(false);
+      verseHyph[vn] = prevHyph;
     }
     function addEvent(midi, spell, len) {
       if (tuplet) { len *= tuplet.q / tuplet.p; if (--tuplet.left <= 0) tuplet = null; }
