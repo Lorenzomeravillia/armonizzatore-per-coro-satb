@@ -1,0 +1,9 @@
+{
+  "name": "armonizzatore-per-coro-satb",
+  "version": "1.0.0",
+  "description": "Armonizzatore a 4 voci miste (SATB) che funziona nel browser",
+  "private": true,
+  "scripts": {
+    "test": "node test/run.js > /dev/null && node test/run2.js > /dev/null && echo 'test ok'"
+  }
+}

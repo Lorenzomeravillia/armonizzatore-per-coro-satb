@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Armonizzatore SATB</title>
+<meta name="claude:search" content="Armonizzatore a quattro voci miste: si inserisce una melodia (ABC, MIDI o MusicXML) con la sequenza di accordi e la pagina scrive le parti di soprano, contralto, tenore e basso secondo le regole della scrittura corale. Mostra la partitura a quattro righi con le voci colorate, la fa ascoltare con volume e solo per ogni sezione, segnala quinte e ottave parallele ed esporta MIDI, MusicXML e ABC. Simile a un arrangiatore corale o a un esercizio di armonia a quattro parti.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
+<style>
+/* VOICE everyday tool for whoever arranges and rehearses a choir: precise, calm, no decoration
+   IDEA a choral octavo edition: white engraved sheet, each part with its own coloured tab as in rehearsal scores
+   PICTURE the four-staff score itself, notes tinted by part, with a range ladder showing where each section sings
+   COLOUR white ground, ink #15171c, parts raspberry / saffron / teal / indigo; deep ink toolbar; dark theme keeps the white sheet on a night desk
+   TYPE Spectral 600 for titles (engraver's serif), Inter for controls and text
+   LAYOUT laptop: input column 380px left, score with sticky player right; 720px and phone: title, score, then inputs */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121419);--ink:light-dark(#15171c,#eceef3);--mute:light-dark(#5b6170,#a3a9b7);
+--panel:light-dark(#f4f5f7,#1b1e25);--line:light-dark(#dfe2e8,#2c313b);--field:light-dark(#ffffff,#0e1014);
+--bar:light-dark(#15171c,#0a0b0e);--barink:#f3f4f7;
+--v0:light-dark(#c2255c,#f06595);--v1:light-dark(#c25a00,#ffa94d);--v2:light-dark(#0b7285,#3bc9db);--v3:light-dark(#3b3fb6,#91a7ff);
+--p0:#c2255c;--p1:#c25a00;--p2:#0b7285;--p3:#3b3fb6;--hl:#f59f00;
+--ok:light-dark(#2b8a3e,#69db7c);--warn:light-dark(#c25a00,#ffa94d);--err:light-dark(#c92a2a,#ff8787)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:600;letter-spacing:-.01em;line-height:1.1;margin:0}
+h1{font-size:clamp(30px,4vw,44px);text-wrap:balance}
+h2{font-size:21px;margin-bottom:10px}
+p{margin:0}
+a{color:var(--v3)}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 32px;padding:22px max(4vw,16px) 16px;border-bottom:1px solid var(--line)}
+.top p{color:var(--mute);max-width:62ch;font-size:15px}
+.parts{display:flex;gap:6px}
+.parts span{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:8px;color:#fff;font:600 15px Inter,sans-serif}
+.wrap{display:grid;grid-template-columns:380px minmax(0,1fr);align-items:start}
+.side{border-right:1px solid var(--line);padding:18px max(2vw,16px) 40px;display:grid;gap:26px;align-content:start;background:var(--panel);align-self:stretch}
+.main{padding:0 0 40px;width:100%}
+@media(max-width:999px){.wrap{display:flex;flex-direction:column-reverse}.side{border-right:0;border-top:1px solid var(--line)}}
+.sec{display:grid;gap:10px;align-content:start}
+.sec h2{margin:0}
+label.f{display:grid;gap:5px;font-size:14px;font-weight:500}
+.hint{font-size:13px;color:var(--mute);line-height:1.45}
+.hint code{font-size:12.5px}
+textarea,select,input[type=number],input[type=text]{font:16px/1.4 Inter,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%}
+textarea{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:14px;resize:vertical}
+textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid var(--v3);outline-offset:1px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{border:0;background:transparent;color:var(--ink);font:500 14px Inter,sans-serif;padding:9px 6px;border-radius:7px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.chk{display:flex;align-items:center;gap:9px;font-size:14px;min-height:32px}
+.chk input{width:18px;height:18px;accent-color:var(--v3)}
+.drop{display:grid;place-items:center;text-align:center;gap:4px;border:1.5px dashed var(--line);border-radius:10px;padding:18px 12px;cursor:pointer;background:var(--field);font-size:14px}
+.drop.over{border-color:var(--v3)}
+.drop strong{font-size:15px}
+.btn{font:600 15px Inter,sans-serif;border-radius:9px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:10px 14px;min-height:44px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--mute)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.small{font-size:13.5px;padding:7px 11px;min-height:38px}
+.btn:disabled{opacity:.45;cursor:default}
+.msg{font-size:13.5px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--err) 12%,transparent);color:var(--err)}
+.msg:empty{display:none}
+.msg.info{background:color-mix(in srgb,var(--v2) 12%,transparent);color:var(--ink)}
+/* barra del lettore */
+.player{position:sticky;top:0;z-index:5;background:var(--bar);color:var(--barink);display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:10px max(3vw,16px)}
+.play{width:46px;height:46px;border-radius:50%;border:0;background:var(--hl);color:#15171c;cursor:pointer;display:grid;place-items:center;flex:none}
+.play svg{width:20px;height:20px}
+.tempo{display:flex;align-items:center;gap:6px;font-size:13px}
+.tempo input{width:70px;padding:6px 8px;font-size:15px;background:#23262e;color:#fff;border-color:#3a3f4b}
+.mix{display:flex;flex-wrap:wrap;gap:6px}
+.vc{display:flex;align-items:stretch;border-radius:8px;overflow:hidden;border:1px solid #3a3f4b}
+.vc button{border:0;font:600 13px Inter,sans-serif;cursor:pointer;min-height:38px;padding:0 10px;color:#fff;background:#23262e}
+.vc .nm{min-width:96px;text-align:left;display:flex;align-items:center;gap:7px}
+.vc .nm i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.vc.off .nm{opacity:.45;text-decoration:line-through}
+.vc .so{border-left:1px solid #3a3f4b;font-weight:500}
+.vc .so[aria-pressed=true]{background:var(--hl);color:#15171c}
+.pos{margin-left:auto;font-size:13px;color:#b9bdc8;white-space:nowrap}
+/* intestazione del risultato */
+.head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:16px max(3vw,16px) 10px}
+.facts{font-size:14px;color:var(--mute)}
+.facts b{color:var(--ink);font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.sheetwrap{padding:0 max(3vw,16px)}
+.sheet{background:#fff;color:#15171c;border:1px solid var(--line);border-radius:4px;padding:14px 10px 6px;box-shadow:0 1px 0 var(--line),0 10px 30px -18px rgba(0,0,0,.35);min-height:300px}
+.sheet svg{display:block;max-width:100%;height:auto}
+.sheet{overflow:hidden}
+.sheet .on{fill:var(--hl)!important}
+.sheet .abcjs-lyric,.sheet .abcjs-chord{fill:#15171c}
+.empty{display:grid;place-items:center;min-height:300px;color:#5b6170;text-align:center;padding:20px;font-size:15px}
+/* controlli e tessiture */
+.below{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;padding:22px max(3vw,16px) 0}
+@media(max-width:760px){.below{grid-template-columns:minmax(0,1fr)}}
+.checks{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.checks li{display:grid;grid-template-columns:12px auto minmax(0,1fr);gap:10px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.checks .d{width:10px;height:10px;border-radius:50%;background:var(--ok);transform:translateY(1px)}
+.checks .warn .d{background:var(--warn)}.checks .err .d{background:var(--err)}.checks .info .d{background:var(--mute)}
+.checks .p{color:var(--mute);font-size:13px;white-space:nowrap}
+.ladder{display:grid;gap:12px}
+.lrow{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.track{position:relative;height:30px;border-radius:6px;background:var(--panel);border:1px solid var(--line)}
+.track .r{position:absolute;top:5px;bottom:5px;border-radius:4px;opacity:.22}
+.track .u{position:absolute;top:9px;bottom:9px;border-radius:3px}
+.track .t{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:11.5px;font-weight:600;background:var(--bg);padding:0 3px;border-radius:3px;white-space:nowrap}
+.scale{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;font-size:12px;color:var(--mute)}
+.scale div{position:relative;height:16px}
+.scale span{position:absolute;transform:translateX(-50%)}
+.scale span:last-child{transform:translateX(-100%)}
+.scale span:first-child{transform:none}
+details{border-top:1px solid var(--line);margin:26px max(3vw,16px) 0;padding-top:12px}
+summary{cursor:pointer;font-weight:600;font-size:15px;min-height:32px}
+details .txt{display:grid;gap:10px;font-size:15px;max-width:75ch;padding:6px 0 4px}
+pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:12.5px;line-height:1.45;max-height:340px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:9px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw}
+.toast.show{opacity:1}
+@media(max-width:600px){.player{gap:8px 10px}.vc .nm{min-width:0}.pos{display:none}.top{padding-top:16px}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Armonizzatore SATB</h1>
+    <p>Melodia e accordi dentro, quattro voci miste fuori: raddoppi corretti, niente quinte e ottave parallele, ogni sezione nella sua estensione.</p>
+  </div>
+  <div class="parts" aria-hidden="true"><span style="background:var(--p0)">S</span><span style="background:var(--p1)">C</span><span style="background:var(--p2)">T</span><span style="background:var(--p3)">B</span></div>
+</header>
+
+<div class="wrap">
+  <aside class="side" aria-label="Melodia, accordi e impostazioni">
+    <section class="sec">
+      <h2>Melodia</h2>
+      <div class="seg" role="group" aria-label="Origine della melodia">
+        <button type="button" id="tabAbc" aria-pressed="true">Scrivi in ABC</button>
+        <button type="button" id="tabFile" aria-pressed="false">Carica un file</button>
+      </div>
+      <div id="paneAbc" class="sec">
+        <label class="f" for="abc">Notazione ABC
+          <textarea id="abc" rows="11" spellcheck="false"></textarea>
+        </label>
+        <p class="hint">Accordi tra virgolette prima della nota (<code>"Am"A2 c2</code>), testo nella riga <code>w:</code>. <button type="button" class="btn small" id="example">Ricarica l'esempio</button></p>
+      </div>
+      <div id="paneFile" class="sec" hidden>
+        <label class="drop" id="drop" for="file">
+          <strong>Scegli o trascina un file</strong>
+          <span class="hint">MIDI (.mid), MusicXML (.musicxml, .xml, .mxl) o ABC</span>
+          <input type="file" id="file" accept=".mid,.midi,.musicxml,.xml,.mxl,.abc,.txt" hidden>
+        </label>
+        <p class="hint" id="fileName"></p>
+        <div id="midiSel" class="row" hidden>
+          <label class="f" for="melTrack">Traccia della melodia<select id="melTrack"></select></label>
+          <label class="f" for="chordTrack">Accordi da una traccia<select id="chordTrack"></select></label>
+        </div>
+        <label class="f" id="partSel" for="part" hidden>Parte con la melodia<select id="part"></select></label>
+      </div>
+    </section>
+
+    <section class="sec">
+      <h2>Accordi</h2>
+      <label class="f" for="chords">Una battuta tra due barre
+        <textarea id="chords" rows="5" spellcheck="false" placeholder="| C | Am | F G | C |"></textarea>
+      </label>
+      <p class="hint">Più accordi nella stessa battuta si dividono il tempo; un punto <code>.</code> allunga l'accordo precedente di un tempo (<code>| C . G7 . |</code>). Una battuta vuota continua l'accordo. <code>N.C.</code>: le altre voci tacciono. Sigle come C, Am7, G/B, Fmaj7, Dsus4, E7b9.</p>
+      <p class="msg" id="chordMsg"></p>
+    </section>
+
+    <section class="sec">
+      <h2>Coro</h2>
+      <div class="seg" role="group" aria-label="Stile della scrittura">
+        <button type="button" id="modeHomo" aria-pressed="true">Omoritmico</button>
+        <button type="button" id="modePad" aria-pressed="false">Accordi tenuti</button>
+      </div>
+      <p class="hint" id="modeHint"></p>
+      <div class="row">
+        <label class="f" for="melVoice">Melodia ai
+          <select id="melVoice"><option value="0">Soprani</option><option value="1">Contralti</option><option value="2">Tenori</option></select>
+        </label>
+        <label class="f" for="preset">Estensioni
+          <select id="preset"><option value="amatoriale">Coro amatoriale</option><option value="esteso">Complete</option></select>
+        </label>
+      </div>
+      <div class="row">
+        <label class="f" for="transpose">Trasposizione
+          <select id="transpose"></select>
+        </label>
+        <label class="f" for="padSyl" id="padSylWrap" hidden>Vocale delle altre voci
+          <select id="padSyl"><option>Uh</option><option>Oh</option><option>Ah</option><option>Mm</option><option value="">nessuna</option></select>
+        </label>
+      </div>
+      <p class="hint" id="transHint"></p>
+      <label class="chk" for="inv"><input type="checkbox" id="inv" checked> Rivolti automatici (basso più cantabile)</label>
+      <label class="chk" for="ext"><input type="checkbox" id="ext"> Usa le note aggiunte (9ª, 11ª, 13ª)</label>
+      <button type="button" class="btn primary" id="go">Armonizza</button>
+    </section>
+  </aside>
+
+  <main class="main">
+    <div class="player" role="region" aria-label="Ascolto">
+      <button type="button" class="play" id="play" aria-label="Ascolta"></button>
+      <label class="tempo" for="tempo">♩ = <input type="number" id="tempo" min="30" max="240" step="1" value="90"></label>
+      <div class="mix" id="mix"></div>
+      <span class="pos" id="pos">Clic su una nota per partire da lì</span>
+    </div>
+    <div class="head">
+      <p class="facts" id="facts"></p>
+      <div class="acts">
+        <button type="button" class="btn small" id="variant">Un'altra soluzione</button>
+        <button type="button" class="btn small" id="first" hidden>Torna alla prima</button>
+        <button type="button" class="btn small primary" id="dlZip">Scarica MIDI + MusicXML + ABC</button>
+        <span id="dlMore" class="acts"></span>
+      </div>
+    </div>
+    <div class="sheetwrap"><div class="sheet" id="score"><div class="empty">Sto preparando la partitura…</div></div></div>
+    <p class="hint" id="sample" style="padding:8px max(3vw,16px) 0"></p>
+
+    <div class="below">
+      <section>
+        <h2>Controllo della scrittura</h2>
+        <ul class="checks" id="checks"></ul>
+      </section>
+      <section>
+        <h2>Dove canta ogni sezione</h2>
+        <div class="ladder" id="ladder"></div>
+        <p class="hint" style="margin-top:10px">Fascia chiara: estensione scelta. Fascia piena: note usate in questo arrangiamento.</p>
+      </section>
+    </div>
+
+    <details>
+      <summary>Testo ABC generato</summary>
+      <div class="txt"><p><button type="button" class="btn small" id="copyAbc">Copia ABC</button> <button type="button" class="btn small" id="copyXml">Copia MusicXML</button></p><pre id="abcOut"></pre></div>
+    </details>
+    <details>
+      <summary>Come lavora l'armonizzatore</summary>
+      <div class="txt">
+        <p>Per ogni momento in cui le voci cambiano, il programma prova tutte le disposizioni dell'accordo che stanno nelle estensioni di contralti, tenori e bassi, sotto (o intorno) alla melodia. Poi sceglie la sequenza che costa meno secondo le regole della scrittura a quattro parti: fondamentale, terza e settima presenti; niente raddoppio della sensibile né della settima; settima che scende, sensibile che sale alla tonica; niente quinte e ottave parallele o per moto contrario, niente quinte e ottave nascoste tra soprano e basso; voci vicine, moto per grado, note comuni tenute; nessun incrocio o sovrapposizione.</p>
+        <p><b>Omoritmico</b>: tutte le voci cantano ogni sillaba del testo con la melodia (senza testo, si muovono sulle note dell'accordo). <b>Accordi tenuti</b>: contralti, tenori e bassi tengono l'accordo finché cambia, su una vocale, sotto la melodia.</p>
+        <p>Il risultato è una base corretta da rifinire: con melodie molto sincopate conviene aprire il MusicXML in MuseScore e sistemare ritmi e sillabe delle voci interne. Le terzine vengono arrotondate alla semicroma e i ritornelli non sono letti: il brano è trattato dall'inizio alla fine.</p>
+        <p>Dal MIDI si prende una traccia per la melodia; gli accordi si leggono dagli eventi di testo con le sigle, da una traccia di accompagnamento oppure si scrivono nella casella. Dal MusicXML si leggono anche sigle e testo. Il download è uno ZIP perché qui i file .mid e .musicxml non si possono salvare singolarmente.</p>
+        <p>Partitura disegnata con abcjs (licenza MIT). Il motore di armonizzazione è scritto per questa pagina, sulla stessa impostazione dei progetti open source di armonizzazione a quattro parti (regole e programmazione dinamica).</p>
+      </div>
+    </details>
+  </main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/abcjs-basic-min.js"></script>
+<script src="js/theory.js"></script>
+<script src="js/harmonize.js"></script>
+<script src="js/parsers.js"></script>
+<script src="js/exporters.js"></script>
+<script src="js/synth.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

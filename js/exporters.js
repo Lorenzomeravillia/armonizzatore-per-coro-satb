@@ -1,0 +1,266 @@
+/* Esportazione: ABC (anche per la partitura a schermo), MusicXML, MIDI, ZIP. */
+(function (S) {
+  'use strict';
+  const T = S.theory, E = S.engine;
+  const PART = [
+    { id: 'S', name: 'Soprano', abbr: 'S.', clef: 'treble' },
+    { id: 'A', name: 'Contralto', abbr: 'C.', clef: 'treble' },
+    { id: 'T', name: 'Tenore', abbr: 'T.', clef: 'treble-8' },
+    { id: 'B', name: 'Basso', abbr: 'B.', clef: 'bass' },
+  ];
+
+  // Divide gli eventi di una voce in battute e in valori scrivibili, con legature
+  function measures(song, events, cuts) {
+    const bars = E.allBars(song).filter(b => b < song.end);
+    const bounds = bars.concat([song.end]);
+    const out = bars.map(() => []);
+    const barLen = E.barLen(song);
+    const cutSet = [...new Set(bounds.concat(cuts || []))].sort((a, b) => a - b);
+    for (const ev of events) {
+      const pts = [ev.start].concat(cutSet.filter(x => x > ev.start && x < ev.start + ev.dur)).concat([ev.start + ev.dur]);
+      for (let k = 0; k + 1 < pts.length; k++) {
+        let s = pts[k];
+        const e = pts[k + 1];
+        let b = 0;
+        while (b + 1 < bars.length && bars[b + 1] <= s) b++;
+        const lenAll = bounds[b + 1] - bars[b];
+        const pickup = b === 0 && lenAll < barLen;
+        while (s < e) {
+          const posInBar = pickup ? s - bars[b] + (barLen - lenAll) : s - bars[b];
+          const L = pickLen(posInBar, e - s, barLen);
+          out[b].push({ start: s, dur: L, midi: ev.midi, spell: ev.spell, lyric: (s === ev.start ? ev.lyric : null), cont: s !== ev.start, tieNext: ev.midi != null && s + L < ev.start + ev.dur });
+          s += L;
+        }
+      }
+    }
+    return { bars, bounds, out };
+  }
+  const ALIGN = { 1: 1, 2: 1, 3: 1, 4: 2, 6: 2, 8: 4, 12: 4, 16: 8, 24: 8 };
+  function pickLen(pos, len, barLen) {
+    for (const L of [24, 16, 12, 8, 6, 4, 3, 2, 1]) {
+      if (L > len || L > barLen) continue;
+      if (pos % ALIGN[L] !== 0) continue;
+      return L;
+    }
+    return 1;
+  }
+
+  // ---------------- ABC ----------------
+  function abcPitch(sp, state, sig) {
+    const k = sp.step + sp.oct;
+    const curAlter = state[k] != null ? state[k] : sig[sp.step];
+    let acc = '';
+    if (sp.alter !== curAlter) { acc = { '-2': '__', '-1': '_', '0': '=', '1': '^', '2': '^^' }[sp.alter]; state[k] = sp.alter; }
+    let L = sp.oct >= 5 ? sp.step.toLowerCase() : sp.step;
+    if (sp.oct > 5) L += "'".repeat(sp.oct - 5);
+    if (sp.oct < 4) L += ','.repeat(4 - sp.oct);
+    return acc + L;
+  }
+  function abcKey(key) {
+    const t = key.tonicPc != null ? key.tonicPc : T.keyTonic(key);
+    const sp = T.spellInKey(60 + t, key.fifths);
+    return sp.step + (sp.alter > 0 ? '#' : sp.alter < 0 ? 'b' : '') + (key.mode === 'minor' ? 'm' : '');
+  }
+  const esc = s => String(s).replace(/"/g, "'");
+  function lyricToken(ly) {
+    if (!ly) return '*';
+    const t = String(ly.text).replace(/\s+/g, '~').replace(/-/g, '\\-').replace(/[_*|]/g, '') || '*';
+    return t + (ly.syl === 'begin' || ly.syl === 'middle' ? '-' : '');
+  }
+
+  function toABC(song, res, o) {
+    o = Object.assign({ barsPerLine: 4, chords: true, showLyrics: true, colorize: false }, o || {});
+    const sig = T.keySig(song.key.fifths);
+    const chordCuts = song.chords.map(c => c.start);
+    const M = res.voices.map((ev, i) => measures(song, ev, i === 0 ? chordCuts : null));
+    const beat = E.beatLen(song), barLen = E.barLen(song);
+    const chordAtStart = {};
+    for (const c of song.chords) chordAtStart[c.start] = c.ch.sym;
+    let h = 'X:1\nT:' + (song.title || 'Armonizzazione') + '\n';
+    h += 'C:Armonizzazione a 4 voci miste\n';
+    h += 'M:' + song.meter.num + '/' + song.meter.den + '\nL:1/16\nQ:1/4=' + Math.round(song.tempo) + '\n';
+    h += '%%score [S A T B]\n';
+    PART.forEach(p => { h += 'V:' + p.id + ' clef=' + p.clef + ' name="' + p.name + '" snm="' + p.abbr + '"\n'; });
+    h += 'K:' + abcKey(song.key) + '\n';
+    const nb = M[0].bars.length;
+    for (let b0 = 0; b0 < nb; b0 += o.barsPerLine) {
+      for (let v = 0; v < 4; v++) {
+        let line = '[V:' + PART[v].id + '] ', ly = [];
+        for (let b = b0; b < Math.min(nb, b0 + o.barsPerLine); b++) {
+          const state = {};
+          const pieces = M[v].out[b];
+          const barStart = M[v].bars[b];
+          pieces.forEach((p, k) => {
+            const pos = p.start - barStart;
+            if (k > 0 && pos % beat === 0) line += ' ';
+            if (v === 0 && o.chords && chordAtStart[p.start] != null) line += '"' + esc(chordAtStart[p.start]) + '"';
+            const d = p.dur === 1 ? '' : String(p.dur);
+            if (p.midi == null) line += 'z' + d;
+            else {
+              line += abcPitch(p.spell, state, sig) + d + (p.tieNext ? '-' : '');
+              ly.push(p.cont ? '*' : lyricToken(p.lyric));
+            }
+          });
+          line += b === nb - 1 ? ' |]' : ' |';
+          if (b === nb - 1 || b === Math.min(nb, b0 + o.barsPerLine) - 1) line += '\n'; else line += ' ';
+        }
+        h += line;
+        if (o.showLyrics && ly.some(x => x !== '*')) h += 'w: ' + ly.map((x, i) => x + (i < ly.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';
+      }
+    }
+    return h;
+  }
+
+  // ---------------- MusicXML ----------------
+  const xesc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const TYPES = { 1: ['16th', 0], 2: ['eighth', 0], 3: ['eighth', 1], 4: ['quarter', 0], 6: ['quarter', 1], 8: ['half', 0], 12: ['half', 1], 16: ['whole', 0], 24: ['whole', 1] };
+  function kindOf(ch) {
+    const has = (role, iv) => ch.tones.some(t => t.role === role && (iv == null || t.iv === iv));
+    const third = has('third', 4) ? 'M' : has('third', 3) ? 'm' : '';
+    const sev = (ch.tones.find(t => t.role === 'sev') || {}).iv;
+    const fifth = (ch.tones.find(t => t.role === 'fifth') || {}).iv;
+    if (has('sus', 5)) return 'suspended-fourth';
+    if (has('sus', 2)) return 'suspended-second';
+    if (!third) return 'power';
+    if (third === 'm' && fifth === 6) return sev === 9 ? 'diminished-seventh' : sev === 10 ? 'half-diminished' : 'diminished';
+    if (third === 'M' && fifth === 8) return sev === 10 ? 'augmented-seventh' : 'augmented';
+    if (has('sixth')) return third === 'M' ? 'major-sixth' : 'minor-sixth';
+    if (sev === 10) return third === 'M' ? 'dominant' : 'minor-seventh';
+    if (sev === 11) return third === 'M' ? 'major-seventh' : 'major-minor';
+    return third === 'M' ? 'major' : 'minor';
+  }
+  function harmonyXML(ch) {
+    if (ch.nc) return '<harmony><root><root-step>C</root-step></root><kind text="N.C.">none</kind></harmony>';
+    const m = /^[A-Ga-g][#b♯♭]?(.*?)(\/[A-Ga-g][#b♯♭]?)?$/.exec(ch.sym);
+    const suf = m ? m[1] : '';
+    let x = '<harmony><root><root-step>' + ch.rootStep + '</root-step>' + (ch.rootAlter ? '<root-alter>' + ch.rootAlter + '</root-alter>' : '') + '</root>';
+    x += '<kind text="' + xesc(suf) + '">' + kindOf(ch) + '</kind>';
+    if (ch.bassStep) x += '<bass><bass-step>' + ch.bassStep + '</bass-step>' + (ch.bassAlter ? '<bass-alter>' + ch.bassAlter + '</bass-alter>' : '') + '</bass>';
+    return x + '</harmony>';
+  }
+  function toMusicXML(song, res) {
+    const chordCuts = song.chords.map(c => c.start);
+    const chordAtStart = {};
+    for (const c of song.chords) chordAtStart[c.start] = c.ch;
+    const barLen = E.barLen(song);
+    let x = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n';
+    x += '<score-partwise version="4.0"><work><work-title>' + xesc(song.title || 'Armonizzazione') + '</work-title></work>';
+    x += '<identification><encoding><software>Armonizzatore SATB</software></encoding></identification><part-list>';
+    PART.forEach((p, i) => { x += '<score-part id="P' + (i + 1) + '"><part-name>' + p.name + '</part-name><part-abbreviation>' + p.abbr + '</part-abbreviation><score-instrument id="P' + (i + 1) + '-I1"><instrument-name>' + p.name + '</instrument-name></score-instrument><midi-instrument id="P' + (i + 1) + '-I1"><midi-channel>' + (i + 1) + '</midi-channel><midi-program>53</midi-program></midi-instrument></score-part>'; });
+    x += '</part-list>';
+    res.voices.forEach((ev, v) => {
+      const M = measures(song, ev, v === 0 ? chordCuts : null);
+      x += '<part id="P' + (v + 1) + '">';
+      M.bars.forEach((bs, b) => {
+        const len = M.bounds[b + 1] - bs;
+        const pickup = b === 0 && len < barLen;
+        x += '<measure number="' + (pickup ? 0 : (E.hasPickup(song) ? b : b + 1)) + '"' + (pickup ? ' implicit="yes"' : '') + '>';
+        if (b === 0) {
+          x += '<attributes><divisions>4</divisions><key><fifths>' + song.key.fifths + '</fifths><mode>' + song.key.mode + '</mode></key><time><beats>' + song.meter.num + '</beats><beat-type>' + song.meter.den + '</beat-type></time>';
+          const cl = PART[v].clef;
+          x += cl === 'bass' ? '<clef><sign>F</sign><line>4</line></clef>' : '<clef><sign>G</sign><line>2</line>' + (cl === 'treble-8' ? '<clef-octave-change>-1</clef-octave-change>' : '') + '</clef>';
+          x += '</attributes>';
+          if (v === 0) x += '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>' + Math.round(song.tempo) + '</per-minute></metronome></direction-type><sound tempo="' + Math.round(song.tempo) + '"/></direction>';
+        }
+        const pieces = M.out[b];
+        const fullRest = pieces.length === 1 && pieces[0].midi == null && !pickup;
+        pieces.forEach(p => {
+          if (v === 0 && chordAtStart[p.start]) x += harmonyXML(chordAtStart[p.start]);
+          x += '<note>';
+          if (p.midi == null) x += fullRest ? '<rest measure="yes"/>' : '<rest/>';
+          else x += '<pitch><step>' + p.spell.step + '</step>' + (p.spell.alter ? '<alter>' + p.spell.alter + '</alter>' : '') + '<octave>' + p.spell.oct + '</octave></pitch>';
+          x += '<duration>' + p.dur + '</duration>';
+          if (p.midi != null && p.cont) x += '<tie type="stop"/>';
+          if (p.tieNext) x += '<tie type="start"/>';
+          x += '<voice>1</voice>';
+          if (!fullRest && TYPES[p.dur]) x += '<type>' + TYPES[p.dur][0] + '</type>' + (TYPES[p.dur][1] ? '<dot/>' : '');
+          if (p.midi != null && (p.cont || p.tieNext)) x += '<notations>' + (p.cont ? '<tied type="stop"/>' : '') + (p.tieNext ? '<tied type="start"/>' : '') + '</notations>';
+          if (p.lyric && p.midi != null && !p.cont) x += '<lyric number="1"><syllabic>' + (p.lyric.syl || 'single') + '</syllabic><text>' + xesc(p.lyric.text) + '</text></lyric>';
+          x += '</note>';
+        });
+        if (b === M.bars.length - 1) x += '<barline location="right"><bar-style>light-heavy</bar-style></barline>';
+        x += '</measure>';
+      });
+      x += '</part>';
+    });
+    return x + '</score-partwise>\n';
+  }
+
+  // ---------------- MIDI ----------------
+  function toMIDI(song, res) {
+    const TPQ = 480, U = TPQ / 4;
+    const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
+    const txt = s => [...new TextEncoder().encode(s)];
+    const track = evs => {
+      evs.sort((a, b) => a.t - b.t || a.o - b.o);
+      let last = 0;
+      const bytes = [];
+      for (const e of evs) { bytes.push(...vlq(e.t - last), ...e.d); last = e.t; }
+      bytes.push(0, 0xff, 0x2f, 0);
+      return [0x4d, 0x54, 0x72, 0x6b, (bytes.length >>> 24) & 255, (bytes.length >>> 16) & 255, (bytes.length >>> 8) & 255, bytes.length & 255, ...bytes];
+    };
+    const mpq = Math.round(60000000 / song.tempo);
+    const tr0 = [
+      { t: 0, o: 0, d: [0xff, 0x03, ...vlq(txt(song.title || 'SATB').length), ...txt(song.title || 'SATB')] },
+      { t: 0, o: 0, d: [0xff, 0x51, 3, (mpq >> 16) & 255, (mpq >> 8) & 255, mpq & 255] },
+      { t: 0, o: 0, d: [0xff, 0x58, 4, song.meter.num, Math.log2(song.meter.den), 24, 8] },
+      { t: 0, o: 0, d: [0xff, 0x59, 2, song.key.fifths & 255, song.key.mode === 'minor' ? 1 : 0] },
+    ];
+    const tracks = [track(tr0)];
+    res.voices.forEach((ev, v) => {
+      const name = txt(PART[v].name);
+      const evs = [{ t: 0, o: 0, d: [0xff, 0x03, ...vlq(name.length), ...name] }, { t: 0, o: 1, d: [0xc0 | v, 52] }];
+      for (const n of ev) {
+        if (n.midi == null) continue;
+        const t0 = n.start * U, t1 = (n.start + n.dur) * U - 4;
+        if (n.lyric) { const l = txt(n.lyric.text + (n.lyric.syl === 'begin' || n.lyric.syl === 'middle' ? '-' : '')); evs.push({ t: t0, o: 2, d: [0xff, 0x05, ...vlq(l.length), ...l] }); }
+        evs.push({ t: t0, o: 3, d: [0x90 | v, n.midi, 84] }, { t: t1, o: 1, d: [0x80 | v, n.midi, 0] });
+      }
+      tracks.push(track(evs));
+    });
+    const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, TPQ >> 8, TPQ & 255];
+    return new Uint8Array(head.concat(...tracks));
+  }
+
+  // ---------------- ZIP (senza compressione) ----------------
+  let CRC;
+  function crc32(u8) {
+    if (!CRC) { CRC = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; } }
+    let c = 0xffffffff;
+    for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+  function makeZip(files) {
+    const enc = new TextEncoder(), parts = [], central = [];
+    let off = 0;
+    const d = new Date();
+    const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    for (const f of files) {
+      const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+      const crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+      lh.setUint16(10, time, true); lh.setUint16(12, date, true); lh.setUint32(14, crc, true);
+      lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
+      parts.push(new Uint8Array(lh.buffer), name, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+      ch.setUint16(12, time, true); ch.setUint16(14, date, true); ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+      ch.setUint16(28, name.length, true); ch.setUint32(42, off, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      off += 30 + name.length + data.length;
+    }
+    const csize = central.reduce((a, b) => a + b.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, csize, true); end.setUint32(16, off, true);
+    const all = parts.concat(central, [new Uint8Array(end.buffer)]);
+    const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+    let p = 0;
+    for (const a of all) { out.set(a, p); p += a.length; }
+    return out;
+  }
+
+  S.exporters = { toABC, toMusicXML, toMIDI, makeZip, measures, PART };
+})(globalThis.SATB = globalThis.SATB || {});
