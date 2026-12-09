@@ -177,6 +177,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     song = arr.song;
     st.song = song; st.arr = arr;
     st.res = E.harmonize(song, { sections: arr.sections, preset: st.opts.preset, inv: st.opts.inv, seed: st.seed, padSyl: st.opts.padSyl, diff: st.opts.diff });
+    // l'audio del brano si calcola subito, a pezzi: quando si tocca ▶ è già pronto
+    synth.prepare(st.res.voices, song.tempo);
     if (st.at >= song.end) st.at = 0;
     render();
     if (resume != null && resume < song.end) play(onsetAt(resume));
@@ -727,6 +729,14 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     showCue();
   }
   function ended() { halt(); st.at = 0; showCue(); }
+  // il telefono ha fermato l'audio (telefonata, un'altra app, pagina sospesa) o non l'ha lasciato partire
+  synth.onPause = (pos, err) => {
+    halt();
+    if (pos != null) st.at = onsetAt(pos);
+    showCue();
+    if (err) toast('Tocca ▶ per ascoltare');
+  };
+  synth.onResume = () => play();
   function halt() {
     synth.stop(); cancelAnimationFrame(raf);
     paint([], 'on');
@@ -1143,6 +1153,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const k = E.suggestTranspose(base, st.opts.preset, st.opts.strofe[0].mv);
     $('transHint').textContent = k ? 'Consigliata per questa melodia: ' + (k > 0 ? '+' : '') + k + ' semitoni.' : 'La melodia sta già bene nell\'estensione scelta.';
   });
+
+  // il primo tocco sulla pagina prepara il lettore audio (sul telefono si sblocca solo con un gesto)
+  for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, () => synth.unlock(), { once: true, capture: true });
 
   // ---------- avvio ----------
   function start(data) {

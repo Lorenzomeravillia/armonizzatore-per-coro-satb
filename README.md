@@ -61,6 +61,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - Dimensione delle note dal 45 al 150% con i pulsanti − e +, oppure allargando o stringendo due dita sulla partitura
   - Ascolto con volume e "solo" per ogni sezione: si illuminano, con un segno giallo da evidenziatore su nota e sillaba, solo le note che si sentono davvero
   - Pausa e ripresa dallo stesso punto (anche con la barra spaziatrice), ritorno all'inizio; un tocco su una nota fa partire da lì
+  - Audio solido anche sul telefono e nelle app (schermata Home, app che aprono la pagina): le quattro voci non si generano mentre suonano, si calcolano prima, a pezzi e senza bloccare la pagina, appena l'armonizzazione cambia; il brano suona poi come un file audio WAV nel lettore audio del browser, che su iPhone suona anche con l'interruttore del silenzioso, non gracchia sui telefoni lenti e riprende dopo un'altra app. Mute e solo rimescolano le voci già pronte. Se il telefono ferma l'audio (telefonata, un'altra app) la pagina si mette in pausa in quel punto; Play dallo schermo di blocco o dalle cuffie riparte da lì
 - **Seguire la musica durante l'ascolto**
   - Si scorre per sistemi interi: quello che suona resta sotto la barra dell'ascolto e sotto si vedono i successivi; la pagina "gira" quando si arriva all'ultimo sistema intero in vista
   - Se si scorre la pagina col dito, con la rotella o con la tastiera, la pagina smette di seguire e l'audio continua dov'era; compare il pulsante "Segui l'ascolto" per tornare alla musica, e il seguire riprende da solo quando il sistema che suona torna in vista
@@ -97,7 +98,7 @@ Il risultato è una base corretta da rifinire: con melodie molto sincopate convi
 | `js/sketch.js` | modello dell'editor: note in fila, battute automatiche, ABC |
 | `js/editor.js` | editor della melodia (rigo a tocco, durate, accordi, testo) |
 | `js/exporters.js` | esportazione ABC, MusicXML, MIDI e ZIP |
-| `js/synth.js` | sintetizzatore corale con Web Audio |
+| `js/synth.js` | sintetizzatore corale: voci "uh" calcolate in JavaScript (due denti di sega, vibrato, formanti, riverbero), mixer e ascolto come file WAV nel lettore audio del browser |
 | `js/app.js` | interfaccia |
 | `js/abcjs-basic-min.js` | [abcjs](https://github.com/paulrosen/abcjs) 6.4.4, licenza MIT (`js/abcjs-LICENSE.txt`) |
 | `manifest.webmanifest`, `icons/` | per aggiungerla alla schermata Home del telefono |
@@ -125,7 +126,7 @@ Servono solo Node.js 18 o più recente:
 npm test
 ```
 
-I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e colore: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, idee scelte o tolte a mano rispettate. La melodia non si scrive mai diversa per colpa degli accordi: nella partitura, nel MusicXML (sigle con `<offset>`) e nell'editor un accordo che cambia a metà di una nota non la divide. `test/run5.js` lo controlla su più brani e tempi, con e senza idee armoniche, e verifica che tante prove di armonizzazione non tocchino la melodia di partenza. `test/run4.js` prova il modello dell'editor: giro completo brano → editor → ABC su cinque brani (note, accordi, testo, strofe, levare), battute automatiche in uno schizzo, legature, trasposizione, accordi a crome e a metà di una nota, 7/8 per gruppi, chiavi, riga degli accordi a crome, tenori un'ottava sopra.
+I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e colore: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, idee scelte o tolte a mano rispettate. La melodia non si scrive mai diversa per colpa degli accordi: nella partitura, nel MusicXML (sigle con `<offset>`) e nell'editor un accordo che cambia a metà di una nota non la divide. `test/run5.js` lo controlla su più brani e tempi, con e senza idee armoniche, e verifica che tante prove di armonizzazione non tocchino la melodia di partenza. `test/run6.js` prova il motore audio: tracce complete e non mute, nota con attacco morbido e coda che finisce, file WAV corretto. `test/run4.js` prova il modello dell'editor: giro completo brano → editor → ABC su cinque brani (note, accordi, testo, strofe, levare), battute automatiche in uno schizzo, legature, trasposizione, accordi a crome e a metà di una nota, 7/8 per gruppi, chiavi, riga degli accordi a crome, tenori un'ottava sopra.
 
 Le prove nel browser usano Playwright con Chromium:
 

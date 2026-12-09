@@ -17,7 +17,7 @@
     els: [], saved: null, inited: false, playRaf: 0, viewW: 0, chT: 0, chAdv: 'bar', newSt: null,
   };
   let synth = null;
-  const snd = () => { if (!synth) { synth = new S.Synth(); synth.vol = [0.95, 0.3, 0.3, 0.42]; } return synth; };
+  const snd = () => { if (!synth) { synth = new S.Synth(); synth.vol = [0.95, 0.3, 0.3, 0.42]; synth.onPause = () => stopPlay(); } return synth; };
 
   // ---------- stato salvato ----------
   let saveT = 0;
