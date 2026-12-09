@@ -15,8 +15,11 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - "Un'altra soluzione" propone una disposizione diversa con gli stessi accordi
 - **Output**
   - Partitura a quattro righi (abcjs), voci colorate, testo sotto le note
-  - Viste per vedere più musica sullo schermo: 4 righi con il testo a ogni voce, 4 righi con il testo solo alla melodia, 2 righi (partitura ridotta); dimensione delle note dal 60 al 150%
-  - Ascolto con volume e "solo" per ogni sezione: si illuminano solo le note che si sentono davvero
+  - Viste per vedere più musica sullo schermo: 4 righi con il testo a ogni voce, 4 righi con il testo solo alla melodia, 2 righi (partitura ridotta)
+  - **Adatta** (scelta iniziale): la dimensione delle note si sceglie perché nello schermo stiano sistemi interi, almeno due, anche nel browser del telefono con le sue barre
+  - Battute per sistema secondo quante note e sillabe ci sono: dopo il disegno si controlla che nessun sistema esca dal bordo o abbia le sillabe attaccate, altrimenti si reimpagina
+  - Dimensione delle note dal 45 al 150% con i pulsanti − e +, oppure allargando o stringendo due dita sulla partitura
+  - Ascolto con volume e "solo" per ogni sezione: si illuminano, con un segno giallo da evidenziatore su nota e sillaba, solo le note che si sentono davvero
   - Pausa e ripresa dallo stesso punto (anche con la barra spaziatrice), ritorno all'inizio; un tocco su una nota fa partire da lì
 - **Seguire la musica durante l'ascolto**
   - Si scorre per sistemi interi: quello che suona resta sotto la barra dell'ascolto e sotto si vedono i successivi; la pagina "gira" quando si arriva all'ultimo sistema intero in vista
@@ -50,6 +53,11 @@ Il risultato è una base corretta da rifinire: con melodie molto sincopate convi
 | `js/synth.js` | sintetizzatore corale con Web Audio |
 | `js/app.js` | interfaccia |
 | `js/abcjs-basic-min.js` | [abcjs](https://github.com/paulrosen/abcjs) 6.4.4, licenza MIT (`js/abcjs-LICENSE.txt`) |
+| `manifest.webmanifest`, `icons/` | per aggiungerla alla schermata Home del telefono |
+
+## Sul telefono
+
+Dal browser si può aggiungere alla schermata Home ("Aggiungi a Home" nel menu Condividi su iPhone, "Installa app" su Android): si apre a tutto schermo, senza le barre del browser, e c'è più spazio per la partitura.
 
 ## Usarla in locale
 
@@ -75,6 +83,7 @@ I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di 
 Le prove nel browser usano Playwright con Chromium:
 
 ```bash
-node test/phone.js     # telefono 390×750 con tocco: viste, voci udibili, seguire, scorrimento col dito, tocco su una nota
+node test/phone.js     # telefono 390×674 con tocco: sistemi interi, pizzico, evidenziazione, voci udibili, seguire, scorrimento col dito, tocco su una nota
 node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa, barra spaziatrice, vista salvata
+node test/layout.js    # impaginazione a varie larghezze e dimensioni: niente sillabe attaccate, niente fuori dal bordo
 ```

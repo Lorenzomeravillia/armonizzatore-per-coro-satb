@@ -71,6 +71,7 @@
   function toABC(song, res, o) {
     // staves: 4 (un rigo per voce) o 2 (partitura ridotta: S+C in chiave di violino, T+B in chiave di basso)
     // lyricsFor: null = testo sotto ogni voce, numero = solo sotto quella voce
+    // lineBars: quante battute per ogni sistema (se manca, barsPerLine per tutti)
     o = Object.assign({ barsPerLine: 4, chords: true, showLyrics: true, staves: 4, lyricsFor: null }, o || {});
     const short = o.staves === 2;
     const sig = T.keySig(song.key.fifths);
@@ -92,10 +93,11 @@
     }
     h += 'K:' + abcKey(song.key) + '\n';
     const nb = M[0].bars.length;
-    for (let b0 = 0; b0 < nb; b0 += o.barsPerLine) {
+    for (let b0 = 0, li = 0, b1; b0 < nb; b0 = b1, li++) {
+      b1 = Math.min(nb, b0 + Math.max(1, (o.lineBars && o.lineBars[li]) || o.barsPerLine));
       for (let v = 0; v < 4; v++) {
         let line = '[V:' + PART[v].id + '] ', ly = [];
-        for (let b = b0; b < Math.min(nb, b0 + o.barsPerLine); b++) {
+        for (let b = b0; b < b1; b++) {
           const state = {};
           const pieces = M[v].out[b];
           const barStart = M[v].bars[b];
@@ -120,7 +122,7 @@
             }
           });
           line += b === nb - 1 ? ' |]' : ' |';
-          if (b === nb - 1 || b === Math.min(nb, b0 + o.barsPerLine) - 1) line += '\n'; else line += ' ';
+          if (b === b1 - 1) line += '\n'; else line += ' ';
         }
         h += line;
         if (o.showLyrics && (o.lyricsFor == null || o.lyricsFor === v) && ly.some(x => x !== '*')) h += 'w: ' + ly.map((x, i) => x + (i < ly.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';

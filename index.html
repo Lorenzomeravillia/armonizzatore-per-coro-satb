@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Armonizzatore SATB</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SATB">
+<meta name="theme-color" content="#15171c">
 <meta name="claude:search" content="Armonizzatore a quattro voci miste: si inserisce una melodia (ABC, MIDI o MusicXML) con la sequenza di accordi e la pagina scrive le parti di soprano, contralto, tenore e basso secondo le regole della scrittura corale. Mostra la partitura a quattro righi con le voci colorate, la fa ascoltare con volume e solo per ogni sezione, segnala quinte e ottave parallele ed esporta MIDI, MusicXML e ABC. Simile a un arrangiatore corale o a un esercizio di armonia a quattro parti.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Spectral:wght@500;600&display=swap">
@@ -90,6 +96,10 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .zoom{display:flex;align-items:center;gap:4px;font-size:14px}
 .zoom .btn{min-width:38px;font-size:18px;line-height:1;padding:0 10px}
 .zoom span{min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.zoom .btn.fit{font-size:14px;margin-left:4px}
+.zoom .btn.fit[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.viewbar .pinch{display:none;flex-basis:100%;margin-top:-2px}
+@media(pointer:coarse){.viewbar .pinch{display:block}}
 .pill{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:15;border:0;border-radius:999px;background:var(--hl);color:#15171c;font:600 15px Inter,sans-serif;padding:0 20px;min-height:46px;box-shadow:0 8px 24px -8px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}
 /* intestazione del risultato */
 .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:16px max(3vw,16px) 10px}
@@ -100,9 +110,12 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .sheet{background:#fff;color:#15171c;border:1px solid var(--line);border-radius:4px;padding:14px 10px 6px;box-shadow:0 1px 0 var(--line),0 10px 30px -18px rgba(0,0,0,.35);min-height:300px}
 .sheet svg{display:block;max-width:100%;height:auto}
 .sheet{overflow:hidden}
-.sheet .on{fill:var(--hl)!important}
-.sheet .cue{fill:var(--hl)!important;opacity:.55}
-.sheet svg{touch-action:manipulation}
+.sheet,.sheet svg{touch-action:pan-y}
+.sheetwrap{position:relative}
+.marks{position:absolute;inset:0;pointer-events:none;overflow:hidden;mix-blend-mode:multiply}
+.marks i{position:absolute;border-radius:6px;background:#ffd43b}
+.marks i.ly{border-radius:4px;background:#ffe066}
+.marks i.cue{background:#fff3bf}
 .sheet .abcjs-lyric,.sheet .abcjs-chord{fill:#15171c}
 .empty{display:grid;place-items:center;min-height:300px;color:#5b6170;text-align:center;padding:20px;font-size:15px}
 /* controlli e tessiture */
@@ -256,8 +269,10 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
         <button type="button" class="btn small" id="zoomOut" aria-label="Note più piccole">−</button>
         <span id="zoomVal" aria-live="polite">100%</span>
         <button type="button" class="btn small" id="zoomIn" aria-label="Note più grandi">+</button>
+        <button type="button" class="btn small fit" id="zoomFit" aria-pressed="true" title="Sceglie la dimensione perché nello schermo stiano sistemi interi">Adatta</button>
       </div>
       <label class="chk" for="follow"><input type="checkbox" id="follow" checked> Segui l'ascolto</label>
+      <p class="hint pinch">Con due dita sulla partitura puoi allargare o stringere le note.</p>
     </div>
     <div class="sheetwrap"><div class="sheet" id="score"><div class="empty">Sto preparando la partitura…</div></div></div>
     <p class="hint" id="sample" style="padding:8px max(3vw,16px) 0"></p>

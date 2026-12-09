@@ -1,11 +1,11 @@
-// Prova su telefono (390x750, tocco): barra compatta, viste, evidenziazione delle sole voci udibili,
+// Prova su telefono (390x674: iPhone nel browser, con le barre del browser; tocco): barra compatta, viste, evidenziazione delle sole voci udibili,
 // sistema in ascolto sempre in vista, scorrimento col dito che non sposta l'audio, tocco su una nota.
 const { chromium } = require('playwright');
 const path = require('path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 750 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 674 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', e => errs.push('pageerror: ' + e.message));
@@ -38,14 +38,45 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const avg = hs.slice(1).reduce((a, b) => a + b, 0) / Math.max(1, hs.length - 1);
     return { systems: hs.length, avgH: Math.round(avg), perScreen: +(avail / avg).toFixed(2) };
   });
-  console.log('bar', await state().then(s => s.barH + 'px'));
+  console.log('bar', await state().then(s => s.barH + 'px'), 'zoom', await page.textContent('#zoomVal'), 'adatta', await page.getAttribute('#zoomFit', 'aria-pressed'));
+  // sistemi interi in vista quando un sistema è allineato sotto la barra (come dopo un giro di pagina)
+  const wholeInView = () => page.evaluate(() => {
+    const bar = document.getElementById('player'), svg = document.querySelector('#score svg');
+    const box = i => { const els = svg.querySelectorAll('.abcjs-l' + i); let t = 1e9, b = -1e9; els.forEach(e => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; t = Math.min(t, r.top); b = Math.max(b, r.bottom); }); return els.length ? { t, b } : null; };
+    const res = [];
+    for (let k = 0; k < 40; k++) {
+      const r0 = box(k); if (!r0) break;
+      scrollTo(0, scrollY + r0.t - bar.offsetHeight - 6);
+      const top = bar.getBoundingClientRect().bottom; let n = 0;
+      for (let j = k; j < 40; j++) { const r = box(j); if (!r) break; if (r.t >= top - 1 && r.b <= innerHeight + 1) n++; else break; }
+      res.push(n);
+    }
+    const bars = [];
+    for (let l = 0; l < 60; l++) { const ns = svg.querySelectorAll('.abcjs-note.abcjs-l' + l + '.abcjs-v0'); if (!ns.length) break; bars.push(new Set([...ns].map(n => n.getAttribute('class').match(/abcjs-m(\d+)/)[1])).size); }
+    return { wholeSystemsPerScreen: res.join(','), barsPerSystem: bars.join(',') };
+  });
   for (const v of ['full', 'melody', 'short']) {
-    await page.selectOption('#view', v); await sleep(300);
-    console.log('view', v, JSON.stringify(await systemsVisible()));
+    await page.selectOption('#view', v); await sleep(400);
+    console.log('view', v, await page.textContent('#zoomVal'), JSON.stringify(await systemsVisible()), JSON.stringify(await wholeInView()));
   }
   await page.click('#zoomOut'); await page.click('#zoomOut'); await sleep(400);
   console.log('short 80%', JSON.stringify(await systemsVisible()), await page.textContent('#zoomVal'));
-  await page.selectOption('#view', 'full'); await page.click('#zoomIn'); await page.click('#zoomIn'); await sleep(300);
+  await page.selectOption('#view', 'full'); await page.click('#zoomFit'); await sleep(400);
+  // pizzico con due dita: allargando le note diventano più grandi, "Adatta" si spegne
+  const pz = async (from, to) => {
+    const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 195 - d, y: 420, id: 1 }, { x: 195 + d, y: 430, id: 2 }] });
+    await t('touchStart', from);
+    for (let i = 1; i <= 8; i++) { await t('touchMove', from + (to - from) * i / 8); await sleep(16); }
+    await t('touchEnd');
+    await sleep(500);
+  };
+  const z0 = await page.textContent('#zoomVal'), sy0 = await page.evaluate(() => scrollY);
+  await pz(40, 70);
+  console.log('pinch out', z0, '->', await page.textContent('#zoomVal'), 'adatta', await page.getAttribute('#zoomFit', 'aria-pressed'), 'page zoom', await page.evaluate(() => visualViewport.scale));
+  await pz(80, 45);
+  console.log('pinch in ->', await page.textContent('#zoomVal'));
+  await page.click('#zoomFit'); await sleep(400);
+  console.log('adatta ->', await page.textContent('#zoomVal'));
   await page.screenshot({ path: path.join(__dirname, 'shot-phone-top.png') });
 
   // ascolto veloce: la musica che suona deve restare in vista
@@ -62,11 +93,21 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (s.litBot < s.barBottom + 20 || s.litTop > s.H - 20) { bad++; console.log('  NOT VISIBLE', JSON.stringify(s)); }
   }
   console.log('follow: samples', samples, 'hidden', bad, 'partly hidden (page turn under way)', part, 'scrolled to', maxSy);
+  const marks = await page.evaluate(() => {
+    const ms = [...document.querySelectorAll('.marks i.on')];
+    const g = document.querySelector('#score g.on .abcjs-notehead');
+    if (!g || !ms.length) return { marks: ms.length };
+    const r = g.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const over = ms.some(m => { const q = m.getBoundingClientRect(); return q.left <= cx && cx <= q.right && q.top <= cy && cy <= q.bottom; });
+    return { marks: ms.length, overNote: over, color: getComputedStyle(ms[0]).backgroundColor };
+  });
+  console.log('highlight marks', JSON.stringify(marks));
+  await page.screenshot({ path: path.join(__dirname, 'shot-phone-lit.png') });
   // solo voci udibili
   await page.tap('#vc0 .nm'); await sleep(250);
-  console.log('S muted -> lit voices', (await state()).voices);
+  console.log('S muted -> lit voices', (await state()).voices, 'marks', await page.evaluate(() => document.querySelectorAll('.marks i.on:not(.ly)').length));
   await page.tap('#vc3 .so'); await sleep(250);
-  console.log('solo B -> lit voices', (await state()).voices);
+  console.log('solo B -> lit voices', (await state()).voices, 'marks', await page.evaluate(() => document.querySelectorAll('.marks i.on:not(.ly)').length));
   await page.tap('#vc3 .so'); await page.tap('#vc0 .nm'); await sleep(250);
   console.log('all on -> lit voices', (await state()).voices);
   await page.tap('#play'); await sleep(200);
