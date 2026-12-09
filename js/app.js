@@ -23,7 +23,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     baseTempoFor: null, song: null, res: null, seed: 0, map: [], systems: [], visual: null, at: 0,
     view: { v: 2, layout: 'full', zoom: 'auto', follow: true, ideasAll: false }, fitZoom: 0, zoomNow: 1, arr: null,
     opts: { preset: 'amatoriale', inv: true, transpose: 0, padSyl: 'Uh', diff: 1, strofe: [{ colore: 1, mv: 0, mode: 'homo' }], choices: {} },
+    cloud: null, // armonizzazione dell'archivio condiviso a cui va "Salva": { id, titolo, versione, autore, modificato_da, updated_at, sig }
   };
+  const OPTS0 = JSON.stringify(st.opts);
   const synth = new S.Synth();
   let downloads; // undefined: non ancora chiesto
   const inClaudeNow = () => !!(window.claude && window.claude.use);
@@ -39,11 +41,16 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function toast(s) { toastEl.textContent = s; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2600); }
 
   // ---------- stato salvato ----------
-  function snapshot() {
-    return { tab: st.tab, abc: $('abc').value, chords: $('chords').value, opts: st.opts, view: st.view, tempo: +$('tempo').value, fileSong: st.tab === 'file' ? st.fileSong : null, fileName: st.fileName, seed: st.seed };
+  // ciò che serve per rifare l'armonizzazione (va anche nell'archivio condiviso); la vista resta di chi guarda
+  function workData() {
+    return { v: 1, tab: st.tab, abc: $('abc').value, chords: $('chords').value, opts: st.opts, tempo: +$('tempo').value, fileSong: st.tab === 'file' ? st.fileSong : null, fileName: st.fileName, seed: st.seed };
   }
+  function snapshot() { return Object.assign(workData(), { view: st.view, cloud: st.cloud }); }
   let saveT = 0;
-  function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(snapshot())); } catch (e) { /* niente spazio */ } }, 400); }
+  function save() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(snapshot())); } catch (e) { /* niente spazio */ } storeUi(); }, 400);
+  }
 
   // ---------- controlli ----------
   function pressed(a, b, on) { $(a).setAttribute('aria-pressed', on); $(b).setAttribute('aria-pressed', !on); }
@@ -252,7 +259,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('score').appendChild(d);
     $('checks').innerHTML = ''; $('ladder').innerHTML = ''; $('facts').textContent = ''; $('abcOut').textContent = '';
     st.res = null; st.arr = null; st.map = []; st.systems = []; sysBoxes = null; st.fit = null;
-    ideasUi(); fitUi();
+    ideasUi(); fitUi(); storeUi();
   }
   const ZOOMS = [0.45, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
   const ZMIN = 0.45, ZMAX = 1.5, ZFIT_MIN = 0.5;
@@ -1007,6 +1014,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
 
   // ---------- file ----------
   async function loadFile(f) {
+    unlink();
     const name = f.name;
     st.fileName = name;
     $('fileName').textContent = 'File: ' + name;
@@ -1124,7 +1132,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     } catch (e) { doc = null; }
     S.editor.open({ doc, from: pageSig(), onApply: applyFromEditor, fresh: fresh === true });
   }
-  function applyFromEditor(abc) {
+  function applyFromEditor(abc, doc, how) {
+    if (how && how.nuovo) unlink();
     $('abc').value = abc;
     setTab('abc'); st.fileSong = null; st.fileName = '';
     st.abcFor = null; st.abcChordSig = null;
@@ -1140,7 +1149,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('openEd2').addEventListener('click', () => openEditor());
   $('openEdNew').addEventListener('click', () => openEditor(true));
 
-  $('example').addEventListener('click', () => { $('abc').value = EXAMPLE; st.abcFor = null; st.abcChordSig = null; st.opts.transpose = 0; st.seed = 0; st.pendingNew = true; runSoon(0); });
+  $('example').addEventListener('click', () => { unlink(); $('abc').value = EXAMPLE; st.abcFor = null; st.abcChordSig = null; st.opts.transpose = 0; st.seed = 0; st.pendingNew = true; runSoon(0); });
   $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
@@ -1190,7 +1199,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   });
   $('copyAbc').addEventListener('click', () => { if (st.res) copy(files().abc, 'ABC'); });
   $('copyXml').addEventListener('click', () => { if (st.res) copy(files().xml, 'MusicXML'); });
-  document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !edOpen()) { e.preventDefault(); run(); } });
+  document.addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || edOpen() || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Enter') { e.preventDefault(); run(); }
+    else if (e.key === 's' || e.key === 'S') { e.preventDefault(); if (e.shiftKey) saveAsDialog(); else cloudSave(); }
+  });
   let rw = 0, lastW = 0;
   const ro = new ResizeObserver(() => {
     sysBoxes = null; drawMarks();
@@ -1215,13 +1228,212 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // il primo tocco sulla pagina prepara il lettore audio (sul telefono si sblocca solo con un gesto)
   for (const ev of ['touchend', 'click', 'keydown']) document.addEventListener(ev, () => synth.unlock(), { once: true, capture: true });
 
+  // ---------- archivio condiviso (Supabase) ----------
+  // "Salva" scrive sopra l'armonizzazione aperta dall'archivio, solo se nel frattempo nessuno l'ha salvata;
+  // "Salva con nome" ne crea una nuova. La versione di prima resta archiviata nel database.
+  const WHO = 'satb-autore';
+  const who = () => { try { return localStorage.getItem(WHO) || ''; } catch (e) { return ''; } };
+  const setWho = (v) => { try { localStorage.setItem(WHO, v); } catch (e) { /* niente spazio */ } };
+  const workSig = () => JSON.stringify(workData());
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+  let cloudBusy = false, listCache = null;
+  function when(iso) {
+    const d = new Date(iso), now = new Date();
+    if (isNaN(d)) return '';
+    const hm = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const dd = Math.round((day(now) - day(d)) / 864e5);
+    if (dd === 0) return 'oggi alle ' + hm;
+    if (dd === 1) return 'ieri alle ' + hm;
+    return 'il ' + d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  }
+  const cloudDirty = () => !!st.cloud && st.cloud.sig !== workSig();
+  function storeUi() {
+    const c = st.cloud, box = $('store'), stt = $('storeState');
+    $('cloudSave').disabled = $('cloudSaveAs').disabled = !st.res || cloudBusy;
+    box.classList.remove('saved', 'dirty'); stt.className = '';
+    if (!c) { $('storeName').textContent = 'Non salvata nell\'archivio'; stt.textContent = ''; return; }
+    $('storeName').textContent = c.titolo;
+    const dirty = cloudDirty();
+    box.classList.add(dirty ? 'dirty' : 'saved');
+    if (dirty) { stt.textContent = 'modifiche non salvate'; stt.className = 'dirty'; }
+    else stt.textContent = 'salvata ' + when(c.updated_at) + (c.modificato_da ? ' da ' + c.modificato_da : '');
+  }
+  function linkTo(row, sig) {
+    st.cloud = { id: row.id, titolo: row.titolo, versione: row.versione, autore: row.autore, modificato_da: row.modificato_da, updated_at: row.updated_at, sig };
+    if (listCache) { listCache = listCache.filter(r => r.id !== row.id); listCache.unshift(row); }
+    save(); storeUi();
+  }
+  // un brano nuovo non è più quello dell'archivio: "Salva" chiederà un nome
+  function unlink() { if (st.cloud) { st.cloud = null; save(); storeUi(); } }
+  function record(titolo) {
+    return { titolo, tonalita: T.keyName(st.song.key), dati: workData(), abc: X.toABC(st.song, st.res, { barsPerLine: 4 }) };
+  }
+  function note(id, text, kind) { const el = $(id); el.textContent = text || ''; el.className = 'dnote' + (kind ? ' ' + kind : ''); }
+  function ask(title, text, btns) {
+    return new Promise(done => {
+      const d = $('dlgAsk'), box = $('askActs');
+      $('askT').textContent = title; $('askTxt').textContent = text;
+      box.innerHTML = '';
+      let val = null, first = null;
+      for (const [v, label, primary] of btns) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn' + (primary ? ' primary' : ''); b.textContent = label;
+        b.addEventListener('click', () => { val = v; d.close(); });
+        box.appendChild(b);
+        if (primary) first = b;
+      }
+      d.addEventListener('close', () => done(val === 'no' ? null : val), { once: true });
+      d.showModal();
+      if (first) first.focus();
+    });
+  }
+  function cloudFail(e) { toast(e && e.message ? e.message : 'Archivio non raggiungibile'); }
+
+  async function cloudSave(force) {
+    if (!st.res || cloudBusy) return;
+    const c = st.cloud;
+    if (!c) { saveAsDialog(); return; }
+    cloudBusy = true; storeUi(); $('storeState').textContent = 'salvataggio…'; $('storeState').className = '';
+    let conflictWith = null;
+    try {
+      const sig = workSig();
+      const row = await S.cloud.update(c.id, Object.assign(record(c.titolo), { modificato_da: who() || null }), c.versione, force === true);
+      if (row) { linkTo(row, sig); toast('Salvata: «' + row.titolo + '»'); }
+      else conflictWith = c;
+    } catch (e) { cloudFail(e); }
+    cloudBusy = false; storeUi();
+    if (conflictWith) await conflict(conflictWith);
+  }
+  async function conflict(c) {
+    let info = null;
+    try { info = await S.cloud.info(c.id); } catch (e) { cloudFail(e); return; }
+    if (!info) {
+      const a = await ask('Non è più nell\'archivio', '«' + c.titolo + '» è stata tolta dall\'archivio. Puoi salvarla di nuovo, con un nome.', [['no', 'Annulla'], ['as', 'Salva con nome', true]]);
+      if (a === 'as') { st.cloud = null; saveAsDialog(); }
+      return;
+    }
+    const a = await ask('Qualcuno l\'ha salvata dopo di te',
+      '«' + info.titolo + '» è stata salvata ' + when(info.updated_at) + (info.modificato_da ? ' da ' + info.modificato_da : '') + ', dopo che l\'hai aperta o salvata tu. Puoi salvare la tua come nuova, oppure sovrascriverla: la versione di prima resta comunque archiviata.',
+      [['no', 'Annulla'], ['over', 'Sovrascrivi'], ['as', 'Salva con nome', true]]);
+    if (a === 'as') saveAsDialog();
+    else if (a === 'over') cloudSave(true);
+  }
+
+  function dupNote() {
+    const n = norm($('saveName').value);
+    if (!n) { note('saveNote', ''); return; }
+    if (st.cloud && norm(st.cloud.titolo) === n) { note('saveNote', 'È il nome di quella aperta: ne salvi una copia. Per aggiornarla usa «Salva».', 'warn'); return; }
+    const same = (listCache || []).find(r => norm(r.titolo) === n);
+    note('saveNote', same ? 'C\'è già un\'armonizzazione con questo nome' + (same.autore ? ' (di ' + same.autore + ')' : '') + ': questa si aggiunge, non la sostituisce.' : '', same ? 'warn' : '');
+  }
+  async function loadList() {
+    listCache = await S.cloud.list();
+    return listCache;
+  }
+  function saveAsDialog() {
+    if (!st.res || cloudBusy) return;
+    $('saveName').value = (st.cloud && st.cloud.titolo) || (st.song && st.song.title) || '';
+    $('saveWho').value = who();
+    $('saveGo').disabled = false;
+    note('saveNote', '');
+    $('dlgSave').showModal();
+    $('saveName').focus(); $('saveName').select();
+    dupNote();
+    loadList().then(() => { if ($('dlgSave').open) dupNote(); }, () => { /* l'avviso sui doppioni è facoltativo */ });
+  }
+  $('saveName').addEventListener('input', dupNote);
+  $('saveCancel').addEventListener('click', () => $('dlgSave').close());
+  $('saveForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (cloudBusy || !st.res) return;
+    const titolo = $('saveName').value.trim();
+    if (!titolo) { note('saveNote', 'Scrivi un nome.', 'err'); $('saveName').focus(); return; }
+    const nome = $('saveWho').value.trim();
+    setWho(nome);
+    cloudBusy = true; $('saveGo').disabled = true; note('saveNote', 'Salvataggio…');
+    try {
+      const sig = workSig();
+      const row = await S.cloud.create(Object.assign(record(titolo), { autore: nome || null }));
+      linkTo(row, sig);
+      $('dlgSave').close();
+      toast('Salvata nell\'archivio: «' + row.titolo + '»');
+    } catch (err) { note('saveNote', err.message, 'err'); }
+    cloudBusy = false; $('saveGo').disabled = false; storeUi();
+  });
+
+  function listUi() {
+    const f = norm($('openFind').value), ul = $('openList');
+    ul.innerHTML = '';
+    if (!listCache) return;
+    const rows = listCache.filter(r => !f || norm([r.titolo, r.autore, r.modificato_da, r.tonalita].join(' ')).includes(f));
+    note('openNote', !listCache.length ? 'L\'archivio è ancora vuoto: salva la prima armonizzazione con «Salva con nome».' : !rows.length ? 'Nessuna armonizzazione trovata con «' + $('openFind').value.trim() + '».' : '');
+    for (const r of rows) {
+      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('b'), m = document.createElement('small');
+      b.type = 'button';
+      t.textContent = r.titolo;
+      const by = r.modificato_da && r.modificato_da !== r.autore ? (r.autore ? r.autore + ', modificata da ' + r.modificato_da : 'modificata da ' + r.modificato_da) : (r.autore || '');
+      m.textContent = [r.tonalita, by, (r.versione > 1 ? 'salvata ' : 'creata ') + when(r.updated_at)].filter(Boolean).join(' · ');
+      b.append(t, m);
+      if (st.cloud && r.id === st.cloud.id) { b.setAttribute('aria-current', 'true'); m.textContent += ' · aperta ora'; }
+      b.addEventListener('click', () => openOne(r));
+      li.appendChild(b); ul.appendChild(li);
+    }
+  }
+  async function openDialog() {
+    $('openFind').value = '';
+    $('openList').innerHTML = '';
+    note('openNote', 'Carico l\'archivio…');
+    $('dlgOpen').showModal();
+    try { await loadList(); listUi(); } catch (e) { note('openNote', e.message, 'err'); }
+  }
+  // c'è qualcosa che andrebbe perso aprendone un'altra?
+  function workAtRisk() {
+    if (st.cloud) return cloudDirty();
+    return !!st.res && !(st.tab === 'abc' && $('abc').value === EXAMPLE);
+  }
+  async function openOne(r) {
+    if (st.cloud && r.id === st.cloud.id && !cloudDirty()) { $('dlgOpen').close(); return; }
+    if (workAtRisk()) {
+      const msg = st.cloud ? 'Le modifiche a «' + st.cloud.titolo + '» non sono salvate: aprendo «' + r.titolo + '» le perdi.' : 'Quello che hai ora nella pagina non è nell\'archivio: aprendo «' + r.titolo + '» lo perdi.';
+      const a = await ask('Aprire «' + r.titolo + '»?', msg, [['no', 'Annulla'], ['open', 'Apri lo stesso', true]]);
+      if (a !== 'open') return;
+    }
+    note('openNote', 'Apro «' + r.titolo + '»…');
+    try {
+      const full = await S.cloud.get(r.id);
+      if (!full) { note('openNote', '«' + r.titolo + '» non è più nell\'archivio.', 'err'); listCache = listCache.filter(x => x.id !== r.id); listUi(); return; }
+      $('dlgOpen').close();
+      loadRecord(full);
+    } catch (e) { note('openNote', e.message, 'err'); }
+  }
+  function loadRecord(r) {
+    halt(); st.at = 0;
+    applySaved(r.dati);
+    st.pendingNew = false;
+    run();
+    linkTo(r, workSig());
+    toast('Aperta: «' + r.titolo + '»');
+    if (narrow()) document.querySelector('.main').scrollIntoView({ block: 'start' });
+  }
+  $('cloudSave').addEventListener('click', () => cloudSave());
+  $('cloudSaveAs').addEventListener('click', saveAsDialog);
+  $('cloudOpen').addEventListener('click', openDialog);
+  $('openClose').addEventListener('click', () => $('dlgOpen').close());
+  $('openFind').addEventListener('input', listUi);
+  // un tocco fuori dal riquadro lo chiude
+  for (const id of ['dlgSave', 'dlgOpen']) {
+    $(id).addEventListener('click', e => {
+      const d = e.currentTarget, r = d.getBoundingClientRect();
+      if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+    });
+  }
+
   // ---------- avvio ----------
-  function start(data) {
-    let saved = data && Object.keys(data).length ? data : null;
-    if (!saved) { try { saved = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { saved = null; } }
-    buildMixer(); mixState(); dlButtons();
+  // melodia, accordi e impostazioni salvati (in questo browser o nell'archivio condiviso)
+  function applySaved(saved) {
     $('abc').value = saved && saved.abc ? saved.abc : EXAMPLE;
-    if (!saved) st.pendingNew = true;
+    for (const k of Object.keys(st.opts)) delete st.opts[k];
+    Object.assign(st.opts, JSON.parse(OPTS0));
     if (saved && saved.opts) {
       const o = saved.opts;
       Object.assign(st.opts, o);
@@ -1231,23 +1443,18 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       if (!o.choices || typeof o.choices !== 'object') st.opts.choices = {};
       delete st.opts.melVoice; delete st.opts.mode; delete st.opts.ext;
     }
-    if (saved && saved.view) {
-      Object.assign(st.view, saved.view);
-      if (saved.view.v !== 2) { st.view.zoom = 'auto'; st.view.v = 2; } // prima versione: zoom fisso al 100%
-    }
-    if (st.view.zoom !== 'auto' && !(st.view.zoom >= ZMIN && st.view.zoom <= ZMAX)) st.view.zoom = 'auto';
-    viewUi();
-    setPanel(st.view.panel);
     st.seed = saved && saved.seed ? saved.seed : 0;
     $('preset').value = st.opts.preset; $('padSyl').value = st.opts.padSyl;
     $('inv').checked = st.opts.inv;
     setDiff(st.opts.diff);
-    fillTranspose(null);
+    fillTranspose(null); lastKeyFor = null;
+    st.abcFor = null; st.abcChordSig = null; st.mid = null; st.xml = null;
+    $('midiSel').hidden = true; $('partSel').hidden = true;
     if (saved && saved.tab === 'file' && saved.fileSong) {
       st.fileSong = saved.fileSong; st.fileName = saved.fileName || '';
       $('fileName').textContent = st.fileName ? 'File: ' + st.fileName + ' (ricaricalo per cambiare traccia)' : '';
       setTab('file');
-    } else setTab('abc');
+    } else { st.fileSong = null; st.fileName = ''; $('fileName').textContent = ''; setTab('abc'); }
     // la riga degli accordi salvata vince su quella letta dall'ABC
     if (saved && saved.chords != null) {
       if (st.tab === 'abc') { st.abcSong = P.parseABC($('abc').value); st.abcFor = $('abc').value; st.abcChordSig = st.abcSong.chords.length ? P.formatChordLine(st.abcSong) : null; }
@@ -1255,8 +1462,24 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     }
     if (saved && saved.tempo) { st.baseTempoFor = st.tab === 'abc' ? st.abcSong : st.fileSong; $('tempo').value = saved.tempo; }
     $('sample').textContent = $('abc').value === EXAMPLE && st.tab === 'abc' ? 'Esempio: Amazing Grace, melodia e testo di pubblico dominio. Sostituiscilo con il tuo brano.' : '';
+  }
+  function start(data) {
+    let saved = data && Object.keys(data).length ? data : null;
+    if (!saved) { try { saved = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { saved = null; } }
+    buildMixer(); mixState(); dlButtons();
+    if (saved && saved.view) {
+      Object.assign(st.view, saved.view);
+      if (saved.view.v !== 2) { st.view.zoom = 'auto'; st.view.v = 2; } // prima versione: zoom fisso al 100%
+    }
+    if (st.view.zoom !== 'auto' && !(st.view.zoom >= ZMIN && st.view.zoom <= ZMAX)) st.view.zoom = 'auto';
+    viewUi();
+    setPanel(st.view.panel);
+    applySaved(saved);
+    if (!saved) st.pendingNew = true;
+    st.cloud = saved && saved.cloud && saved.cloud.id ? saved.cloud : null;
     $('abc').addEventListener('input', () => { $('sample').textContent = ''; });
     run();
+    storeUi();
     setTimeout(() => { dlButtons(); getDownloads().then(d => { if (!d && inClaudeNow()) $('dlZip').title = 'Il salvataggio dei file non è disponibile qui: usa Copia ABC / Copia MusicXML'; }); }, 300);
     if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(snapshot);
   }

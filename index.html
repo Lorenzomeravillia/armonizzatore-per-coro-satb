@@ -126,6 +126,33 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .fit{margin:10px 0 4px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:14px;line-height:1.45}
 .fit.ok{background:color-mix(in srgb,var(--v2) 10%,transparent)}
 .fit p{margin:0 0 6px}.fit p:last-child{margin-bottom:0}.fit .btn{margin-top:4px}
+.store{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding:12px max(3vw,16px) 0}
+.sname{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;font-weight:600;min-width:0}
+.sname #storeName{overflow-wrap:anywhere}
+.sname small{font-weight:400;font-size:13.5px;color:var(--mute)}
+.sname small.dirty{color:var(--warn)}
+.sico{align-self:center;width:10px;height:10px;border-radius:50%;background:var(--line);flex:none}
+.store.saved .sico{background:var(--ok)}.store.dirty .sico{background:var(--warn)}
+.dlg{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:18px;width:min(460px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-shadow:0 20px 60px -20px rgba(0,0,0,.45)}
+.dlg.wide{width:min(620px,calc(100vw - 24px))}
+.dlg::backdrop{background:rgba(10,12,16,.45)}
+.dlg h2{font-size:19px;margin:0 0 6px}
+.dlg .dsub{margin:0 0 12px;color:var(--mute);font-size:14.5px}
+.dlg .fld{display:grid;gap:4px;margin:0 0 12px;font-size:14.5px;font-weight:600}
+.dlg .fld small{font-weight:400;color:var(--mute)}
+.dlg .dnote{margin:0 0 10px;font-size:14px;color:var(--mute);min-height:0}
+.dlg .dnote:empty{display:none}
+.dlg .dnote.err{color:var(--err)}.dlg .dnote.warn{color:var(--warn)}
+.dacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:6px}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.dhead h2{margin:0}
+.dlg input[type=search]{font:16px/1.4 Inter,sans-serif;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px 10px;width:100%;margin-bottom:10px}
+.arch{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.arch button{display:grid;gap:2px;width:100%;text-align:left;font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;min-height:44px}
+.arch button:hover{border-color:color-mix(in srgb,var(--ink) 35%,var(--line))}
+.arch button[aria-current=true]{border-color:color-mix(in srgb,var(--v2) 60%,var(--line));background:color-mix(in srgb,var(--v2) 10%,var(--panel))}
+.arch b{font-weight:600;overflow-wrap:anywhere}
+.arch small{color:var(--mute);font-size:13px}
 /* idee armoniche */
 .ideas{display:grid;gap:8px;padding:20px max(3vw,16px) 0}
 .ihead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
@@ -420,6 +447,14 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <div class="mix" id="mix"></div>
       <span class="pos" id="pos" aria-live="off"></span>
     </div>
+    <div class="store" id="store" role="group" aria-labelledby="storeName">
+      <p class="sname"><span class="sico" aria-hidden="true"></span><span id="storeName">Non salvata</span><small id="storeState"></small></p>
+      <div class="acts">
+        <button type="button" class="btn small primary" id="cloudSave" title="Salva nell'archivio condiviso (Ctrl+S)">Salva</button>
+        <button type="button" class="btn small" id="cloudSaveAs">Salva con nome</button>
+        <button type="button" class="btn small" id="cloudOpen">Apri</button>
+      </div>
+    </div>
     <div class="head">
       <p class="facts" id="facts"></p>
       <div class="acts">
@@ -495,6 +530,27 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
 </div>
 <button type="button" class="pill" id="pill" hidden></button>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog class="dlg" id="dlgSave" aria-labelledby="dlgSaveT">
+  <form method="dialog" id="saveForm">
+    <h2 id="dlgSaveT">Salva con nome</h2>
+    <p class="dsub">Nell'archivio condiviso: chi usa l'armonizzatore la trova in <b>Apri</b>.</p>
+    <label class="fld">Nome dell'armonizzazione<input type="text" id="saveName" maxlength="120" required autocomplete="off"></label>
+    <label class="fld"><span>Il tuo nome <small>(facoltativo, lo vedono gli altri)</small></span><input type="text" id="saveWho" maxlength="60" autocomplete="name"></label>
+    <p class="dnote" id="saveNote" aria-live="polite"></p>
+    <div class="dacts"><button type="button" class="btn" id="saveCancel">Annulla</button><button type="submit" class="btn primary" id="saveGo">Salva</button></div>
+  </form>
+</dialog>
+<dialog class="dlg wide" id="dlgOpen" aria-labelledby="dlgOpenT">
+  <div class="dhead"><h2 id="dlgOpenT">Archivio condiviso</h2><button type="button" class="btn small" id="openClose">Chiudi</button></div>
+  <input type="search" id="openFind" placeholder="Cerca per titolo o per nome" aria-label="Cerca nell'archivio" autocomplete="off">
+  <p class="dnote" id="openNote" aria-live="polite"></p>
+  <ul class="arch" id="openList"></ul>
+</dialog>
+<dialog class="dlg" id="dlgAsk" aria-labelledby="askT">
+  <h2 id="askT"></h2>
+  <p class="dsub" id="askTxt"></p>
+  <div class="dacts" id="askActs"></div>
+</dialog>
 <div class="ed" id="ed" hidden role="dialog" aria-modal="true" aria-label="Editor della melodia">
   <div class="edtop">
     <button type="button" class="edx" id="edClose">Chiudi</button>
@@ -611,6 +667,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
 <script src="js/arrange.js"></script>
 <script src="js/sketch.js"></script>
 <script src="js/synth.js"></script>
+<script src="js/cloud.js"></script>
 <script src="js/app.js"></script>
 <script src="js/editor.js"></script>
 </body>

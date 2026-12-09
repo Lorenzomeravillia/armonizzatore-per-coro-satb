@@ -616,6 +616,7 @@
     d.pickup = +$('edNewPick').value || 0;
     d.tempo = Math.max(30, Math.min(240, +$('edNewTempo').value || 90));
     const had = notes().length;
+    ed.newSheet = true;
     edit(() => { ed.doc = d; ed.sel = -1; ed.pending = null; });
     ed.center = midLine(); ed.lastD = midLine(); ed.chT = 0;
     closeSheet();
@@ -722,6 +723,7 @@
   function open(o) {
     init();
     ed.opts = o || {};
+    ed.newSheet = false; // foglio nuovo o melodia ripresa: un brano diverso da quello della pagina
     const saved = load();
     if (saved) { ed.cur = saved.cur || 4; ed.fast = !!saved.fast; ed.chAdv = saved.chAdv || (saved.chAuto === false ? 'stay' : 'bar'); }
     $('edResume').hidden = true;
@@ -759,7 +761,7 @@
     if (!notes().some(n => n.p != null)) { toast('Scrivi almeno una nota.'); return; }
     stopPlay();
     const abc = K.toABC(ed.doc).abc;
-    const from = ed.opts && ed.opts.onApply ? ed.opts.onApply(abc, ed.doc) : null;
+    const from = ed.opts && ed.opts.onApply ? ed.opts.onApply(abc, ed.doc, { nuovo: ed.newSheet }) : null;
     ed.from = from; ed.dirty = false;
     close();
   }
@@ -795,7 +797,7 @@
     on('edLo', () => { ed.center -= 3; renderPad(); });
     for (const b of document.querySelectorAll('#edDurs [data-d]')) b.addEventListener('click', () => { snd().unlock(); durTap(+b.dataset.d); });
     on('edTailLong', () => tailFix('long')); on('edTailRest', () => tailFix('rest'));
-    on('edResumeYes', () => { if (!ed.saved) return; edit(() => { adopt(ed.saved); }); autoCenter(); $('edResume').hidden = true; renderAll(); });
+    on('edResumeYes', () => { if (!ed.saved) return; ed.newSheet = true; edit(() => { adopt(ed.saved); }); autoCenter(); $('edResume').hidden = true; renderAll(); });
     on('edResumeNo', () => { $('edResume').hidden = true; });
     // fogli
     for (const id of ['edChClose', 'edLyrClose', 'edSetClose', 'edNewCancel']) on(id, closeSheet);

@@ -52,6 +52,15 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - Le impostazioni stanno in quattro schede: *Melodia* (editor, ABC o file), *Accordi* (riga degli accordi), *Coro* (estensioni, trasposizione, difficoltà, rivolti), *Strofe* (numero di strofe, colore, melodia e stile di ciascuna); "Armonizza" resta sempre in vista sotto le schede
   - Al computer il menu resta fermo accanto alla partitura mentre si scorre; sul telefono sta sotto la partitura, "☰ Menu" in alto lo raggiunge e "Armonizza" riporta alla partitura
   - Un pallino su "Accordi" segnala un avviso nella riga degli accordi; l'ultima scheda aperta resta salvata
+- **Archivio condiviso** (Supabase, progetto Lorenzo Hub, schema `satb`)
+  - Sopra la partitura: il nome dell'armonizzazione aperta, se è salvata o ha modifiche non salvate, e i pulsanti **Salva**, **Salva con nome** e **Apri**
+  - **Salva con nome** la mette nell'archivio con un nome e, se lo si vuole, il nome di chi la salva (resta ricordato nel browser). Se il nome è già usato lo dice, ma la aggiunge senza sostituire l'altra
+  - **Salva** aggiorna quella aperta (Ctrl+S al computer, Ctrl+Maiusc+S per Salva con nome); se non è ancora nell'archivio chiede il nome. Se qualcun altro l'ha salvata dopo che l'hai aperta, non scrive sopra: dice chi e quando, e propone Salva con nome o Sovrascrivi
+  - **Apri** mostra tutte le armonizzazioni dell'archivio, le più recenti prima, con tonalità, chi l'ha salvata e quando, e una ricerca per titolo o nome. Se nella pagina c'è qualcosa che andrebbe perso chiede prima conferma
+  - Si salva quello che serve per rifarla uguale (melodia, accordi, strofe, colore, idee scelte a mano, trasposizione, estensioni, difficoltà, la soluzione scelta, il tempo) e anche il risultato a quattro voci in ABC; la vista (zoom, righi) resta di chi guarda
+  - Una melodia nuova (foglio nuovo dell'editor, esempio ricaricato, file caricato) non è più quella aperta: Salva chiede un nome, così non si scrive sopra un altro brano per sbaglio
+  - Chi usa il sito vede, salva e modifica tutte le armonizzazioni, senza accesso con password; dal sito non si cancella nulla. Ogni salvataggio sopra un'armonizzazione archivia la versione di prima (`satb.armonizzazioni_versioni`), che si recupera dalla dashboard di Supabase
+  - Dentro claude.ai la pagina non può collegarsi ad altri siti: l'archivio funziona dalla versione web
 - **Output**
   - Partitura a quattro righi (abcjs), voci colorate, testo sotto le note
   - Numeri di battuta piccoli, in grigio, all'inizio di ogni sistema, per ritrovarsi durante le prove; la battuta in levare è la 0, come nelle indicazioni "batt. N"
@@ -100,6 +109,7 @@ Il risultato è una base corretta da rifinire: con melodie molto sincopate convi
 | `js/editor.js` | editor della melodia (rigo a tocco, durate, accordi, testo) |
 | `js/exporters.js` | esportazione ABC, MusicXML, MIDI e ZIP |
 | `js/synth.js` | sintetizzatore corale: voci "uh" calcolate in JavaScript (due denti di sega, vibrato, formanti, riverbero), mixer e ascolto come file WAV nel lettore audio del browser |
+| `js/cloud.js` | archivio condiviso: elenco, apertura, salva e salva con nome sull'API REST di Supabase (senza librerie) |
 | `js/app.js` | interfaccia |
 | `js/abcjs-basic-min.js` | [abcjs](https://github.com/paulrosen/abcjs) 6.4.4, licenza MIT (`js/abcjs-LICENSE.txt`) |
 | `manifest.webmanifest`, `icons/` | per aggiungerla alla schermata Home del telefono |
@@ -136,5 +146,10 @@ node test/phone.js     # telefono 390×674 con tocco: sistemi interi, pizzico, e
 node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa, barra spaziatrice, vista salvata
 node test/layout.js    # impaginazione a varie larghezze e dimensioni: niente sillabe attaccate, niente fuori dal bordo
 node test/arrange-ui.js # strofe, difficoltà e idee armoniche, su computer e telefono
+node test/cloud.js     # archivio condiviso con un finto Supabase: Salva, Salva con nome, Apri, conflitti, ricarica, rete assente, su computer e telefono
 node test/editor.js    # editor: trascinamento col dito, durate, accordi, testo, bozza salvata, Armonizza; foglio nuovo in 7/8 e chiave di basso con accordi a crome; tastiera al computer
 ```
+
+## Database
+
+La migrazione è in `supabase/20261209230911_satb_armonizzazioni.sql`. Tabella `satb.armonizzazioni` nel progetto Supabase Lorenzo Hub (schema esposto all'API insieme agli altri del progetto). Colonne: `titolo`, `autore` (chi l'ha creata), `modificato_da` (chi l'ha salvata per ultimo), `tonalita`, `dati` (JSON per rifarla), `abc` (risultato a 4 voci), `versione`, `created_at`, `updated_at`. Un trigger decide versione e date e, a ogni modifica, copia la riga di prima in `satb.armonizzazioni_versioni`. Permessi per la chiave pubblica: lettura, inserimento e modifica; niente cancellazione e niente accesso alle versioni precedenti. La pagina usa la chiave pubblicabile (`sb_publishable_…`), che è fatta per stare nel codice del sito.
