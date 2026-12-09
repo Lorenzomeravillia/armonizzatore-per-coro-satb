@@ -10,12 +10,12 @@
   ];
 
   // Divide gli eventi di una voce in battute e in valori scrivibili, con legature
-  function measures(song, events, cuts) {
+  function measures(song, events) {
     const bars = E.allBars(song).filter(b => b < song.end);
     const bounds = bars.concat([song.end]);
     const out = bars.map(() => []);
     const barLen = E.barLen(song);
-    const cutSet = [...new Set(bounds.concat(cuts || []))].sort((a, b) => a - b);
+    const cutSet = bounds;
     for (const ev of events) {
       const pts = [ev.start].concat(cutSet.filter(x => x > ev.start && x < ev.start + ev.dur)).concat([ev.start + ev.dur]);
       for (let k = 0; k + 1 < pts.length; k++) {
@@ -68,6 +68,27 @@
     return t + (ly.syl === 'begin' || ly.syl === 'middle' ? '-' : '');
   }
 
+  // sigle che non cadono all'inizio di una nota del primo rigo: "& x4 \"Mim\"x2 ..." (pause invisibili lunghe
+  // quanto la battuta). Le sigle all'inizio di una nota restano sulla nota.
+  function chordOverlay(song, pieces, s0, e0, off, barLen) {
+    const starts = new Set(pieces.map(p => p.start));
+    const mid = song.chords.filter(c => c.start > s0 && c.start < e0 && !starts.has(c.start));
+    if (!mid.length) return '';
+    const pts = [s0].concat(mid.map(c => c.start), [e0]);
+    let out = ' &';
+    for (let k = 0; k + 1 < pts.length; k++) {
+      let s = pts[k];
+      if (k > 0) out += ' "' + esc(mid[k - 1].ch.sym) + '"'; else out += ' ';
+      while (s < pts[k + 1]) {
+        const pos = s - s0 + off;
+        const L = pickLen(T.alignPos(song.meter, pos), T.groupLimit(song.meter, pos, pts[k + 1] - s), barLen);
+        out += 'x' + (L === 1 ? '' : L);
+        s += L;
+      }
+    }
+    return out;
+  }
+
   function toABC(song, res, o) {
     // staves: 4 (un rigo per voce) o 2 (partitura ridotta: S+C in chiave di violino, T+B in chiave di basso)
     // lyricsFor: null = testo sotto ogni voce, numero = solo sotto quella voce, 'mel' = solo sotto la voce che ha la melodia
@@ -76,8 +97,9 @@
     o = Object.assign({ barsPerLine: 4, chords: true, showLyrics: true, staves: 4, lyricsFor: null }, o || {});
     const short = o.staves === 2;
     const sig = T.keySig(song.key.fifths);
-    const chordCuts = song.chords.map(c => c.start);
-    const M = res.voices.map((ev, i) => measures(song, ev, i === 0 ? chordCuts : null));
+    // la melodia non si divide mai per una sigla: un accordo che cambia a metà di una nota (o di una pausa)
+    // va su una voce sovrapposta di pause invisibili, nel suo punto della battuta
+    const M = res.voices.map(ev => measures(song, ev));
     const barLen = E.barLen(song), gStarts = new Set(T.groupStarts(song.meter));
     const chordAtStart = {};
     for (const c of song.chords) chordAtStart[c.start] = c.ch.sym;
@@ -130,6 +152,7 @@
               ly.push(tok);
             }
           });
+          if (v === 0 && o.chords) line += chordOverlay(song, pieces, barStart, M[v].bounds[b + 1], off, barLen);
           line += b === nb - 1 ? ' |]' : ' |';
           if (b === b1 - 1) line += '\n'; else line += ' ';
         }
@@ -158,19 +181,18 @@
     if (sev === 11) return third === 'M' ? 'major-seventh' : 'major-minor';
     return third === 'M' ? 'major' : 'minor';
   }
-  function harmonyXML(ch) {
-    if (ch.nc) return '<harmony><root><root-step>C</root-step></root><kind text="N.C.">none</kind></harmony>';
+  function harmonyXML(ch, offset) {
+    // offset: l'accordo cambia a metà della nota che segue (in sedicesimi, come le durate)
+    const o = offset ? '<offset>' + offset + '</offset>' : '';
+    if (ch.nc) return '<harmony><root><root-step>C</root-step></root><kind text="N.C.">none</kind>' + o + '</harmony>';
     const m = /^[A-Ga-g][#b♯♭]?(.*?)(\/[A-Ga-g][#b♯♭]?)?$/.exec(ch.sym);
     const suf = m ? m[1] : '';
     let x = '<harmony><root><root-step>' + ch.rootStep + '</root-step>' + (ch.rootAlter ? '<root-alter>' + ch.rootAlter + '</root-alter>' : '') + '</root>';
     x += '<kind text="' + xesc(suf) + '">' + kindOf(ch) + '</kind>';
     if (ch.bassStep) x += '<bass><bass-step>' + ch.bassStep + '</bass-step>' + (ch.bassAlter ? '<bass-alter>' + ch.bassAlter + '</bass-alter>' : '') + '</bass>';
-    return x + '</harmony>';
+    return x + o + '</harmony>';
   }
   function toMusicXML(song, res) {
-    const chordCuts = song.chords.map(c => c.start);
-    const chordAtStart = {};
-    for (const c of song.chords) chordAtStart[c.start] = c.ch;
     const barLen = E.barLen(song);
     let x = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n';
     x += '<score-partwise version="4.0"><work><work-title>' + xesc(song.title || 'Armonizzazione') + '</work-title></work>';
@@ -178,7 +200,8 @@
     PART.forEach((p, i) => { x += '<score-part id="P' + (i + 1) + '"><part-name>' + p.name + '</part-name><part-abbreviation>' + p.abbr + '</part-abbreviation><score-instrument id="P' + (i + 1) + '-I1"><instrument-name>' + p.name + '</instrument-name></score-instrument><midi-instrument id="P' + (i + 1) + '-I1"><midi-channel>' + (i + 1) + '</midi-channel><midi-program>53</midi-program></midi-instrument></score-part>'; });
     x += '</part-list>';
     res.voices.forEach((ev, v) => {
-      const M = measures(song, ev, v === 0 ? chordCuts : null);
+      // la melodia non si divide per le sigle: un accordo a metà di una nota si scrive con <offset>
+      const M = measures(song, ev);
       x += '<part id="P' + (v + 1) + '">';
       M.bars.forEach((bs, b) => {
         const len = M.bounds[b + 1] - bs;
@@ -194,7 +217,7 @@
         const pieces = M.out[b];
         const fullRest = pieces.length === 1 && pieces[0].midi == null && !pickup;
         pieces.forEach(p => {
-          if (v === 0 && chordAtStart[p.start]) x += harmonyXML(chordAtStart[p.start]);
+          if (v === 0) for (const c of song.chords) if (c.start >= p.start && c.start < p.start + p.dur) x += harmonyXML(c.ch, c.start - p.start);
           x += '<note>';
           if (p.midi == null) x += fullRest ? '<rest measure="yes"/>' : '<rest/>';
           else x += '<pitch><step>' + p.spell.step + '</step>' + (p.spell.alter ? '<alter>' + p.spell.alter + '</alter>' : '') + '<octave>' + p.spell.oct + '</octave></pitch>';

@@ -214,19 +214,19 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const key = st.res && st.res.voices;
     if (widthsKey === key && widths.layout === st.view.layout) return widths;
     const song = st.song, vo = viewOpts();
-    const chordCuts = song.chords.map(c => c.start);
-    const chordAt = new Map(song.chords.map(c => [c.start, (c.ch && c.ch.sym) || '']));
-    const M = st.res.voices.map((ev, v) => X.measures(song, ev, v === 0 ? chordCuts : null));
+    const M = st.res.voices.map(ev => X.measures(song, ev));
     widths = M[0].out.map((_, b) => {
       const on = new Map();
       M.forEach((m, v) => {
         for (const p of m.out[b]) {
           const showLy = p.lyric && !p.cont && p.midi != null && (vo.lyricsFor == null || (vo.lyricsFor === 'mel' ? p.mel : vo.lyricsFor === v));
           const lyW = showLy ? String(p.lyric.text).length * 6.6 + 10 : 0;
-          const chW = v === 0 && chordAt.has(p.start) ? chordAt.get(p.start).length * 8 + 10 : 0;
-          on.set(p.start, Math.max(on.get(p.start) || 0, 22, lyW, chW));
+          on.set(p.start, Math.max(on.get(p.start) || 0, 22, lyW));
         }
       });
+      // le sigle (anche quelle a metà di una nota, sulla voce invisibile) occupano il loro posto
+      const bs = M[0].bars[b], be = M[0].bounds[b + 1];
+      for (const c of song.chords) if (c.start >= bs && c.start < be) on.set(c.start, Math.max(on.get(c.start) || 0, 22, ((c.ch && c.ch.sym) || '').length * 8 + 10));
       let w = 18;
       for (const x of on.values()) w += x;
       return w;
@@ -390,7 +390,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       const sys = { line: li, t0: Infinity, t1: 0, items: [] };
       line.staff.forEach((staff, s) => {
         (staff.voices || []).forEach((voice, vi) => {
-          const v = short ? s * 2 + vi : (vi === 0 ? s : -1);
+          // la voce sovrapposta con le sigle (pause invisibili) viene dopo quelle vere e non si conta
+          const v = short ? (vi < 2 ? s * 2 + vi : -1) : (vi === 0 ? s : -1);
           if (v < 0 || v > 3) return;
           for (const el of voice) {
             if (el.el_type !== 'note') continue;

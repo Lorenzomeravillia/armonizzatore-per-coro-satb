@@ -167,14 +167,14 @@
     let b = 0;
     doc.notes.forEach((n, i) => {
       const s0 = st[i], e0 = s0 + n.d;
-      // accordi dentro la nota: la nota si scrive divisa (legata) nel punto dell'accordo
+      // accordi dentro la nota: la nota non si divide. Se un pezzo comincia proprio lì, la sigla va sul pezzo;
+      // altrimenti sulla voce sovrapposta di pause invisibili della sua battuta
       const mids = (n.mid || []).filter(m => m.o > 0 && m.o < n.d);
       let s = s0;
       while (s < e0) {
         while (b + 1 < bars.length && bars[b].e <= s) b++;
         const bar = bars[b];
-        const cut = mids.map(m => s0 + m.o).filter(x => x > s).sort((x, y) => x - y)[0];
-        const segEnd = Math.min(e0, bar.e, cut != null ? cut : Infinity);
+        const segEnd = Math.min(e0, bar.e);
         const pickupBar = b === 0 && doc.pickup > 0;
         while (s < segEnd) {
           const pos = pickupBar ? s + (bl - doc.pickup) : s - bar.s;
@@ -186,6 +186,17 @@
         }
       }
     });
+    for (const bar of bars) {
+      const at = new Set(bar.items.map(it => it.s));
+      bar.over = [];
+      doc.notes.forEach((n, i) => {
+        for (const m of n.mid || []) {
+          const t = st[i] + m.o;
+          if (m.o > 0 && m.o < n.d && t > bar.s && t < bar.e && !at.has(t)) bar.over.push({ t, sym: m.sym });
+        }
+      });
+      bar.over.sort((x, y) => x.t - y.t);
+    }
     let body = '';
     const sig = T.keySig(doc.key.fifths);
     for (let b0 = 0, li = 0, b1; b0 < bars.length; b0 = b1, li++) {
@@ -212,6 +223,20 @@
             else if (o.forView) toks[vi].push('*');
           });
         });
+        if (bar.over.length) {
+          // "& x2 \"Mim\"x ..." lunga quanto la battuta: le sigle stanno nel loro punto e la nota resta intera
+          const pts = [bar.s].concat(bar.over.map(x => x.t), [bar.e]);
+          line += ' &';
+          for (let k = 0; k + 1 < pts.length; k++) {
+            line += k > 0 ? ' "' + esc(bar.over[k - 1].sym) + '"' : ' ';
+            for (let s = pts[k]; s < pts[k + 1];) {
+              const pos = (bi === 0 && doc.pickup > 0) ? s + (bl - doc.pickup) : s - bar.s;
+              const L = pickLen(T.alignPos(doc.meter, pos), T.groupLimit(doc.meter, pos, pts[k + 1] - s), bl);
+              line += 'x' + abcDur(L);
+              s += L;
+            }
+          }
+        }
         line += bi === bars.length - 1 ? ' |]' : ' |';
         if (bi < b1 - 1) line += ' ';
       }

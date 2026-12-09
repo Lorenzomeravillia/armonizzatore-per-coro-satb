@@ -67,6 +67,8 @@
     const raw = [];
     let unit = null, t = 0, sig = T.keySig(0), barAcc = {};
     let lastEv = null, tiePending = false, chordPending = null, broken = 0, tuplet = null;
+    // sovrapposizione di voce (&): se ne prendono solo le sigle, nel loro punto della battuta; le note no
+    let ovl = null;
     let voiceId = null, skipVoice = false, inBody = false;
     let blockStart = 0, lastWasLyric = true, lyricsDone = false;
     const notes = song.melody;
@@ -154,6 +156,7 @@
       if (tuplet) { len *= tuplet.q / tuplet.p; if (--tuplet.left <= 0) tuplet = null; }
       if (broken) { len *= broken; broken = 0; }
       if (chordPending) { raw.push({ start: t, sym: chordPending }); chordPending = null; }
+      if (ovl) { t += len; return; }
       if (midi == null) { lastEv = { rest: true, dur: len }; t += len; tiePending = false; return; }
       if (tiePending && lastEv && !lastEv.rest && lastEv.midi === midi && Math.abs(lastEv.start + lastEv.dur - t) < 1e-6) {
         lastEv.dur += len; t += len; tiePending = false; return;
@@ -162,7 +165,12 @@
       const n = { start: t, dur: len, midi, spell, lyric: null };
       notes.push(n); lastEv = n; t += len;
     }
+    function endOverlay() {
+      if (!ovl) return;
+      t = ovl.t; lastEv = ovl.lastEv; tiePending = ovl.tiePending; ovl = null;
+    }
     function bar() {
+      endOverlay();
       if (t > song.bars[song.bars.length - 1] + 1e-6) song.bars.push(t);
       barAcc = {};
     }
@@ -255,10 +263,16 @@
           broken = m[0][0] === '>' ? Math.pow(0.5, k) : 1 + f;
           s = s.slice(k); continue;
         }
-        if (c === '-') { tiePending = true; s = s.slice(1); continue; }
+        if (c === '-') { if (!ovl) tiePending = true; s = s.slice(1); continue; }
+        if (c === '&' && !ovl) {
+          ovl = { t, lastEv, tiePending };
+          t = song.bars[song.bars.length - 1]; lastEv = null; tiePending = false; chordPending = null;
+          s = s.slice(1); continue;
+        }
         s = s.slice(1);
       }
     }
+    endOverlay();
     if (!inBody) song.warnings.push('Manca la riga K: (tonalità) nell\'ABC.');
     song.end = t;
     if (!song.title) song.title = 'Senza titolo';
@@ -614,17 +628,36 @@
       // con i punti: una casella per movimento; se le caselle sono più dei movimenti, una per croma (o per semicroma)
       const dotted = toks.includes('.');
       const unit = !dotted ? 0 : toks.length <= Math.round(len / beat) ? beat : toks.length <= Math.ceil(len / 2) ? 2 : 1;
+      const spots = dotted ? null : spread(toks.length, len, b === 0 && bars.length > 1 && len < S.engine.barLen(song) ? S.engine.barLen(song) - len : 0, song.meter);
       toks.forEach((tk, i) => {
         if (tk === '.') return;
         const ch = T.parseChord(tk);
         if (!ch) { errors.push('«' + tk + '» non è una sigla valida'); return; }
         if (ch.unknown) errors.push('In «' + tk + '» non capisco «' + ch.unknown + '»');
-        const at = dotted ? start + i * unit : start + Math.round(i * len / toks.length);
+        const at = start + (dotted ? i * unit : spots[i]);
         if (at < start + len) out.push({ start: at, ch });
       });
     });
     out.sort((a, b) => a.start - b.start);
     return { chords: out, errors: [...new Set(errors)] };
+  }
+
+  // accordi senza punti: ognuno comincia su un movimento (nei tempi irregolari su un gruppo) e i primi
+  // durano di più, come si legge di solito (Do Fa Sol in 4/4 = 2 + 1 + 1). Se gli accordi sono più dei
+  // movimenti, sulle crome; solo se sono più delle crome, sulle semicrome. off: battuta in levare (quanto manca)
+  function spread(n, len, off, meter) {
+    const inBar = pts => pts.filter(x => x >= off && x - off < len).map(x => x - off);
+    let pts = inBar(T.groupStarts(meter));
+    if (pts[0] !== 0) pts.unshift(0);
+    if (n > pts.length) {
+      pts = [];
+      for (let x = off % 2 ? 1 : 0; x < len; x += 2) pts.push(x);
+      if (pts[0] !== 0) pts.unshift(0);
+    }
+    if (n > pts.length) return Array.from({ length: n }, (_, i) => Math.round(i * len / n));
+    const base = Math.floor(pts.length / n), extra = pts.length % n, out = [];
+    for (let i = 0, k = 0; i < n; k += base + (i < extra ? 1 : 0), i++) out.push(pts[k]);
+    return out;
   }
 
   function formatChordLine(song) {
