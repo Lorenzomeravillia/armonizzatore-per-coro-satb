@@ -718,8 +718,13 @@
   }
 
   // ---------- pulsanti ----------
+  // pallino «nuovo» su Seleziona (e poi su Battute…) finché il pannello delle battute non si è aperto una volta
+  const SEENKEY = 'satb-battute-viste';
+  function barsSeen() { try { return localStorage.getItem(SEENKEY) === '1'; } catch (x) { return true; } }
   function renderUi() {
     $('edBarsBtn').hidden = true;
+    $('edBarsBtn').classList.toggle('nuovo', !barsSeen());
+    $('edSel').classList.toggle('nuovo', !ed.multi && !barsSeen());
     if (ed.multi) { renderUiMulti(); return; }
     $('edSel').hidden = !notes().length;
     $('edSel').setAttribute('aria-pressed', 'false'); $('edSel').textContent = 'Seleziona';
@@ -1087,6 +1092,8 @@
     if (a == null) { const t = ed.sel >= 0 ? K.starts(ed.doc)[ed.sel] : 0; a = b = K.barOf(ed.doc, t); }
     a = Math.max(f, Math.min(last, a)); b = Math.max(a, Math.min(last, b == null ? a : b));
     ed.bars = { a, b, to: null, focus: focus || 'a', ch: null, ly: false, scroll: true };
+    try { localStorage.setItem(SEENKEY, '1'); } catch (x) { /* niente pallino da togliere */ }
+    $('edSel').classList.remove('nuovo'); $('edBarsBtn').classList.remove('nuovo');
     $('edToast').classList.remove('show');
     openSheet('edBars');
   }
