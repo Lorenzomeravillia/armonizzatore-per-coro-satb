@@ -5,29 +5,33 @@
   const T = S.theory, E = S.engine, mod = T.mod;
   const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10];
   // livelli di colore di una strofa: fino a quale livello di idea (1 colorano, 2 cambiano l'armonia, 3 audaci),
-  // quante idee per gruppo ogni `per` battute (t note aggiunte, c cadenze e pedali, h armonia) e il colore
-  // delle voci nel motore (0–3: estensioni, terze parallele, note di passaggio, ritardi)
+  // quante idee per gruppo ogni `per` battute (t note aggiunte, c cadenze e pedali, h armonia, l linee: basso
+  // walking e passaggi cromatici) e il colore delle voci nel motore (0–3: estensioni, terze parallele, note di
+  // passaggio, ritardi)
   const LEVELS = ['Semplice', 'Leggero', 'Colorito', 'Ricco', 'Molto ricco', 'Audace'];
   const LV = [
-    { max: 0, per: 4, t: 0, c: 0, h: 0, voice: 0 },
-    { max: 1, per: 8, t: 1, c: 1, h: 0, voice: 1 },
-    { max: 1, per: 4, t: 1, c: 1, h: 0, voice: 1 },
-    { max: 2, per: 4, t: 2, c: 1, h: 1, voice: 2 },
-    { max: 2, per: 4, t: 2, c: 2, h: 2, voice: 2 },
-    { max: 3, per: 4, t: 2, c: 2, h: 2, voice: 3 },
+    { max: 0, per: 4, t: 0, c: 0, h: 0, l: 0, voice: 0 },
+    { max: 1, per: 8, t: 1, c: 1, h: 0, l: 1, voice: 1 },
+    { max: 1, per: 4, t: 1, c: 1, h: 0, l: 1, voice: 1 },
+    { max: 2, per: 4, t: 2, c: 1, h: 1, l: 1, voice: 2 },
+    { max: 2, per: 4, t: 2, c: 2, h: 2, l: 2, voice: 2 },
+    { max: 3, per: 4, t: 2, c: 2, h: 2, l: 2, voice: 3 },
   ];
   const lvOf = c => LV[Math.max(0, Math.min(LV.length - 1, c | 0))];
   // i livelli prima di Leggero e Molto ricco: Semplice, Colorito, Ricco, Audace
   const FROM_OLD = [0, 2, 3, 5];
   // idee che colorano senza cambiare la funzione dell'accordo / idee che cambiano l'armonia
   const COLOR = new Set(['tens', 'sus', 'cad64', 'picardy', 'ped', 'sub2']);
-  const groupOf = type => type === 'tens' ? 't' : COLOR.has(type) ? 'c' : 'h';
+  // idee che non cambiano gli accordi ma una linea: il basso che cammina, una voce che passa per il semitono
+  const LINE = new Set(['walk', 'walkc', 'chr']);
+  const groupOf = type => type === 'tens' ? 't' : COLOR.has(type) ? 'c' : LINE.has(type) ? 'l' : 'h';
   const TITLES = {
     tens: 'Nota aggiunta', sus: 'Ritardo 4–3 sulla dominante', cad64: 'Quarta e sesta di cadenza', picardy: 'Terza piccarda',
     ped: 'Pedale di tonica', sub2: 'II al posto del IV', sec: 'Dominante secondaria', iiV: 'II–V alla cadenza',
     iv: 'Sottodominante minore (prestito)', bVI: '♭VI–♭VII–I (prestito modale)', bVII: '♭VII–I (cadenza modale)',
     dim: 'Diminuita di passaggio', cliche: 'Linea cromatica sull\'accordo', trit: 'Sostituzione di tritono',
     iiVof: 'Tonicizzazione', dec: 'Cadenza d\'inganno',
+    walk: 'Basso walking', walkc: 'Basso walking cromatico', chr: 'Passaggio cromatico',
   };
 
   function hash(a) { let h = 2166136261; for (const ch of String(a)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
@@ -193,8 +197,9 @@
   }
 
   // ---------- le idee ----------
-  function ideas(song, secs) {
+  function ideas(song, secs, ranges) {
     const K = keyInfo(song), beat = E.beatLen(song), bl = E.barLen(song);
+    const scale = E.keyScale(song), bpb = Math.round(bl / beat), R3 = (ranges || E.PRESETS.amatoriale.ranges)[3];
     const bars = E.allBars(song);
     const barStart = t => { let b = bars[0]; for (const x of bars) if (x <= t) b = x; else break; return b; };
     const isBar = t => bars.includes(t);
@@ -227,6 +232,36 @@
         f += ff;
       }
       out.push({ key: type + ':' + s + ':' + e + ':' + variant, type, lvl, s, e, to: chs, from: symsAt(s, e), title: TITLES[type], detail: detail || '', value: value - f * 0.3, sec, dep: dep || null, grp: grp || null, variant });
+      return out[out.length - 1];
+    };
+    // c'è una linea di basso che cammina da un accordo all'altro senza stridere con la melodia? (le altre voci
+    // il motore le sa solo dopo: qui si guarda la melodia e un basso nel mezzo della sua estensione)
+    const near = (pc, ref) => { let m = ref - mod(ref - pc, 12); if (ref - m > 6) m += 12; return m; };
+    const melMidi = t => { const n = song.melody.find(x => x.start <= t && t < x.start + x.dur); return n ? n.midi : null; };
+    const canWalk = (a, b, ws, chrom) => {
+      const n = Math.round((a.end - ws) / beat), pa = a.ch.bass != null ? a.ch.bass : a.ch.root, pb = b.ch.bass != null ? b.ch.bass : b.ch.root;
+      const P = Math.max(R3[0] + 2, Math.min(R3[1] - 2, near(pa, Math.round((R3[0] + R3[1]) / 2) - 2))), C = near(pb, P);
+      const pcs = new Set(T.chordPcs(a.ch, true)); if (a.ch.bass != null) pcs.add(a.ch.bass);
+      const tAt = j => j >= n ? a.end : ws + j * beat, mel = t => [{ m: melMidi(t), mel: true }];
+      return E.walkLine({ P, C, n, lo: R3[0], hi: R3[1], maxLeap: 7, scale, chrom, chord: () => pcs,
+        strong: j => { const k = Math.round((ws + j * beat - barStart(ws + j * beat)) / beat); return k === 0 || (bpb === 4 && k === 2); },
+        prev: j => mel(tAt(j) - 1e-3), at: j => mel(tAt(j)) });
+    };
+    // un passaggio cromatico tra due accordi: una nota dell'uno va a una nota dell'altro di un tono, e il
+    // semitono in mezzo non è nella scala, non sta contro le altre note dell'accordo né contro la melodia
+    const chromPass = (a, b) => {
+      const ta = T.chordPcs(a.ch, true), tb = T.chordPcs(b.ch, true), t0 = a.end - Math.min(beat, (a.end - a.start) / 2);
+      const m0 = melMidi(a.end - 1e-3), m1 = melMidi(a.end), out = [];
+      for (const x of ta) for (const d of [2, -2]) {
+        const y = mod(x + d, 12), z = mod(x + d / 2, 12);
+        if (!tb.includes(y) || scale.has(z) || ta.includes(z)) continue;
+        if (ta.some(o => o !== x && (mod(o - z, 12) === 1 || mod(o - z, 12) === 11))) continue;
+        if (song.melody.some(n => n.start < a.end && n.start + n.dur > t0 && [0, 1, 11].includes(mod(n.midi - z, 12)))) continue;
+        // la melodia fa già quel movimento: un'altra voce con lei farebbe ottave parallele
+        if (m0 != null && m1 != null && mod(m0, 12) === x && mod(m1, 12) === y) continue;
+        out.push({ x, y, z, d });
+      }
+      return out;
     };
     for (let j = 0; j < sp.length; j++) {
       const a = sp[j];
@@ -342,6 +377,28 @@
       }
       // 14. cadenza d'inganno: la dominante va al VI invece che alla tonica (non alla fine della strofa)
       if (cad && !bLast && isBar(b.start)) add('dec', 2, b.start, b.end, [{ start: b.start, sym: K.minor ? degName(K, 5, 0) : degName(K, 5, 0) + 'm' }], 'dec', '', 3);
+      // 15. basso walking verso l'accordo dopo: una nota per tempo (nell'ultima battuta dell'accordo);
+      //     e la stessa linea con le note cromatiche, che arriva al nuovo accordo per semitono
+      const bassA = a.ch.bass != null ? a.ch.bass : a.ch.root;
+      if (b && bq && secs[a.sec].mv !== 3 && beat >= 4 && L >= 2 * beat && L % beat === 0 && onBeat(a.start) && (b.ch.bass != null ? b.ch.bass : b.ch.root) !== bassA) {
+        const ws = Math.max(a.start, a.end - bl), to = [{ start: ws, sym: a.ch.sym }], dep = { t: b.start, bass: b.ch.bass != null ? b.ch.bass : b.ch.root };
+        const iv = mod((b.ch.bass != null ? b.ch.bass : b.ch.root) - bassA, 12), tn = b.ch.sym.replace(/\/.*$/, '');
+        const v0 = 3.2 + (isBar(b.start) ? 0.5 : 0) + (iv === 5 || iv === 7 ? 0.4 : 0) + (secs[a.sec].mode === 'pad' ? 0.5 : 0);
+        for (const chrom of [false, true]) {
+          if (!canWalk(a, b, ws, chrom)) continue;
+          const x = add(chrom ? 'walkc' : 'walk', 1, ws, a.end, to, chrom ? 'wc' : 'w', 'verso ' + tn, v0 - (chrom ? 0.3 : 0), dep);
+          if (x) { x.line = true; x.next = b.ch.sym; }
+        }
+      }
+      // 16. passaggio cromatico in una voce: Do – Do+ (Sol–Sol♯–La) verso Lam, Do – (Mi–Mi♭–Re) Rem…
+      if (b && bq && L >= 4) {
+        const cp = chromPass(a, b);
+        if (cp.length) {
+          const t0 = a.end - Math.min(beat, L / 2), lead = cp.some(c => c.y === b.ch.root || mod(c.y - b.ch.root, 12) === (bq === 'min' ? 3 : 4));
+          const x = add('chr', 1, t0, a.end, [{ start: t0, sym: a.ch.sym }], 'chr', 'verso ' + b.ch.sym.replace(/\/.*$/, ''), 3.2 + (lead ? 0.4 : 0) + (isBar(b.start) ? 0.3 : 0));
+          if (x) { x.line = true; x.next = b.ch.sym; x.keep = b.start; }
+        }
+      }
     }
     return out;
   }
@@ -351,6 +408,9 @@
   const bassAt = (x, t) => { let c = x.to[0]; for (const y of x.to) if (y.start <= t) c = y; return c.ch.bass != null ? c.ch.bass : c.ch.root; };
   function conflict(x, y) {
     if (x.s < y.e && y.s < x.e) return true;
+    // il passaggio cromatico va verso l'accordo dopo: un'idea che lo cambia non sta con lui
+    if (x.keep != null && !y.line && y.s <= x.keep && x.keep < y.e) return true;
+    if (y.keep != null && !x.line && x.s <= y.keep && y.keep < x.e) return true;
     if (x.grp && x.grp === y.grp) return true;
     if (x.dep && y.s <= x.dep.t && x.dep.t < y.e && bassAt(y, x.dep.t) !== x.dep.bass) return true;
     if (y.dep && x.s <= y.dep.t && y.dep.t < x.e && bassAt(x, y.dep.t) !== y.dep.bass) return true;
@@ -389,6 +449,7 @@
     let out = chords.slice();
     const active = (list, t) => { let c = null; for (const x of list) if (x.start <= t) c = x.ch; return c; };
     for (const x of chosen) {
+      if (x.line) continue;   // le linee (basso walking, passaggi cromatici) non cambiano gli accordi
       const atEnd = active(out, x.e);
       out = out.filter(c => c.start < x.s || c.start >= x.e);
       for (const t of x.to) out.push({ start: t.start, ch: t.ch, idea: x.key });
@@ -404,10 +465,12 @@
     const ex = expandVerses(song, cfg.strofe, cfg.ranges);
     const s2 = ex.song, secs = ex.sections;
     // solo le idee adatte al colore della strofa: in Semplice nessuna, in Audace tutte
-    const list = s2.chords.length ? ideas(s2, secs).filter(x => x.lvl <= lvOf(secs[x.sec].level).max) : [];
+    const list = s2.chords.length ? ideas(s2, secs, cfg.ranges).filter(x => x.lvl <= lvOf(secs[x.sec].level).max) : [];
     const chosen = select(list, secs, s2, cfg.choices || {}, cfg.seed || 0);
     const chords = applyIdeas(s2.chords, chosen, s2.end);
-    return { song: Object.assign({}, s2, { chords }), sections: secs, ideas: list, chosen };
+    // le linee scelte vanno al motore, che le scrive nelle voci dopo aver disposto gli accordi
+    const lines = chosen.filter(x => x.line).map(x => ({ key: x.key, type: x.type, s: x.s, e: x.e }));
+    return { song: Object.assign({}, s2, { chords, lines }), sections: secs, ideas: list, chosen };
   }
 
   // ---------- difficoltà stimata di ogni parte (solo le note di armonia: la melodia è quella che è) ----------
@@ -436,5 +499,5 @@
     });
   }
 
-  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, octaveFor, melodyFit, proposeKey };
+  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, LINE, octaveFor, melodyFit, proposeKey };
 })(globalThis.SATB = globalThis.SATB || {});

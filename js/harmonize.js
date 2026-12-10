@@ -281,6 +281,9 @@
         if ([3, 4, 8, 9].includes(a) && [3, 4, 8, 9].includes(b) && dm !== 0 && Math.sign(dm) === Math.sign(dj) && Math.abs(dj) <= 2) c -= slot.colore >= 2 ? 6 : 4;
       }
     }
+    // passaggio cromatico scelto tra le idee: serve una voce che vada di un tono, con il semitono in mezzo che
+    // non stride con le altre voci né con la melodia e non fa quinte o ottave parallele
+    if (slot.chrIn) c += chromOk(ctx, P, C, mvA, mvB, pv) ? -4 : 30;
     const pc = prevSlot.ch, cc = slot.ch;
     if (pc && cc && pc !== cc) {
       const tonic = ctx.tonic, lt = mod(tonic + 11, 12);
@@ -313,6 +316,26 @@
     return c;
   }
 
+  // c'è una voce (non la melodia) che passa da P a C per il semitono cromatico? pv(j): l'ultima nota di j prima di C
+  function chromOk(ctx, P, C, mvA, mvB, pv) {
+    for (let i = 0; i < 4; i++) {
+      if (i === mvA || i === mvB || P[i] == null || C[i] == null || Math.abs(C[i] - P[i]) !== 2) continue;
+      const z = (P[i] + C[i]) / 2;
+      if (ctx.scale.has(mod(z, 12))) continue;
+      let ok = true;
+      for (let j = 0; j < 4 && ok; j++) {
+        if (j === i) continue;
+        const a = pv(j), b = C[j];
+        if (a == null) continue;
+        const iv = mod(a - z, 12);
+        if (iv === 1 || iv === 11 || (j === mvA && iv === 0)) ok = false;
+        if ((j < i && a <= z) || (j > i && a >= z)) ok = false;
+        if (b != null && a !== b) { const i1 = Math.abs(z - a), i2 = Math.abs(C[i] - b); if (perfect(i1) && perfect(i2) && i1 % 12 === i2 % 12 && Math.sign(C[i] - z) === Math.sign(b - a)) ok = false; }
+      }
+      if (ok) return true;
+    }
+    return false;
+  }
   // tensioni di un accordo: note aggiunte, sesta, settima degli accordi che non sono di dominante
   function tensionPcs(ch) {
     if (!ch || ch.nc) return null;
@@ -375,7 +398,7 @@
     const sus = [];
     for (let k = 1; k < chain.length; k++) {
       const node = chain[k], prev = chain[k - 1], s = node.slot, ps = prev.slot;
-      if (node.afterRest || s.colore < 2 || !s.ch || !ps.ch || s.ch === ps.ch || s.ch.sym === ps.ch.sym) continue;
+      if (node.afterRest || s.colore < 2 || !s.ch || !ps.ch || s.ch === ps.ch || s.ch.sym === ps.ch.sym || s.line || ps.line) continue;
       const len = s.end - s.start, sp = splitAt(len);
       if (!sp || len < (D === 0 ? 8 : 4)) continue;
       const P = ps.voicing, C = s.voicing, bass = C[3];
@@ -414,7 +437,7 @@
     const pass = [];
     for (let k = 1; k < chain.length; k++) {
       const node = chain[k], prev = chain[k - 1], s = node.slot, ps = prev.slot;
-      if (node.afterRest || ps.colore < 1) continue;
+      if (node.afterRest || ps.colore < 1 || ps.line || s.line) continue;
       const len = ps.end - ps.start, sp = splitAt(len);
       if (!sp || len < (ps.mode === 'homo' && ps.colore < 2 ? 8 : 4)) continue;
       const P = ps.voicing, C = s.voicing, t0 = ps.start + sp;
@@ -456,12 +479,190 @@
     }
   }
 
+  // ---------- linee scelte tra le idee: basso walking e passaggi cromatici ----------
+  // Il basso che cammina: una nota per tempo, da P (primo tempo) verso C (il tempo dopo l'ultimo, il nuovo
+  // accordo). Note dell'accordo, note di passaggio per grado (sui tempi deboli) e, con chrom, almeno una nota
+  // cromatica, di solito quella che arriva a C per semitono. Si cerca la linea che costa meno: pochi salti,
+  // niente note ripetute, nessuna quinta o ottava parallela, nessun semitono contro la melodia.
+  // o: { P, C, n, lo, hi, maxLeap, scale, chrom, chord(j) → Set di classi, strong(j),
+  //      prev(j) / at(j) → [{ m, mel }] le altre voci subito prima e al tempo j (j = n: l'arrivo) }
+  function walkLine(o) {
+    const { P, C, n } = o;
+    if (n < 2 || P == null || C == null || P === C) return null;
+    const dirC = Math.sign(C - P), w = [P];
+    const isCT = (j, m) => o.chord(j).has(mod(m, 12)), isChr = m => !o.scale.has(mod(m, 12));
+    const resolves = (x, y) => { const d = Math.abs(y - x); return d >= 1 && d <= (isChr(x) ? 1 : 2); };
+    const parallel = (j, a, b) => {
+      const A = o.prev(j), B = o.at(j);
+      for (let k = 0; k < B.length; k++) {
+        const x = A[k] && A[k].m, y = B[k] && B[k].m;
+        if (x == null || y == null || a === b || x === y) continue;
+        const i1 = Math.abs(a - x), i2 = Math.abs(b - y);
+        if (perfect(i1) && perfect(i2) && i1 % 12 === i2 % 12 && Math.sign(b - a) === Math.sign(y - x)) return true;
+      }
+      return false;
+    };
+    const cand = [];
+    for (let m = Math.max(o.lo, Math.min(P, C) - 7); m <= Math.min(o.hi, Math.max(P, C) + 7); m++) cand.push(m);
+    let best = null;
+    (function rec(j, cost, nChr) {
+      if (best && cost >= best.cost) return;
+      if (j === n) {
+        const last = w[n - 1], d = Math.abs(C - last);
+        if (d < 1 || d > 2 || (!isCT(n - 1, last) && !resolves(last, C))) return;
+        if (o.chrom ? !nChr : nChr) return;
+        if (parallel(n, last, C)) return;
+        const c = cost + (o.chrom && isChr(last) ? -2.5 : 0) + (d === 1 ? -0.3 : 0);
+        if (!best || c < best.cost) best = { notes: w.slice(), cost: c };
+        return;
+      }
+      const prev = w[j - 1], at = o.at(j);
+      const low = Math.min(...at.filter(x => x.m != null).map(x => x.m), Infinity);
+      for (const m of cand) {
+        const d = Math.abs(m - prev);
+        if (d > o.maxLeap || m >= low) continue;
+        if (j >= 2 && !isCT(j - 1, prev) && !resolves(prev, m)) continue;
+        const ct = isCT(j, m), chr = isChr(m);
+        if (chr && !o.chrom) continue;
+        if (!ct && d > (chr ? 3 : 2)) continue;
+        if (parallel(j, prev, m)) continue;
+        let c = d === 0 ? 8 : d <= 2 ? 0 : d <= 4 ? 1.2 : d <= 5 ? 2.5 : 4;
+        if (!ct) c += (chr ? 0.6 : 0.8) + (o.strong(j) ? 5 : 0);
+        for (const x of at) {
+          if (x.m == null) continue;
+          const iv = mod(x.m - m, 12);
+          if (iv === 1 || iv === 11) c += x.mel ? (ct ? 2 : 7) : (ct ? 0 : chr ? 1.5 : 2);
+        }
+        if (dirC && Math.sign(m - prev) === dirC) c -= 0.3;
+        if ((dirC > 0 && m > C + 2) || (dirC < 0 && m < C - 2)) c += 1.5;
+        w[j] = m;
+        rec(j + 1, cost + c, nChr + (chr ? 1 : 0));
+      }
+      w.length = j;
+    })(1, 0, 0);
+    return best;
+  }
+  // nome di una nota della linea: le cromatiche si scrivono verso dove vanno (Do♯ sale a Re, Mi♭ scende a Re),
+  // ma senza Mi♯, Si♯, Fa♭, Do♭ (Fa – Fa♯ – Sol, non Mi♯ – Fa♯)
+  const AVOID = new Set(['E1', 'B1', 'F-1', 'C-1']);
+  function lineSpell(m, next, ch, ctx, fifths, nextSp) {
+    if (!ctx.scale.has(mod(m, 12)) && next != null && next !== m) {
+      const nl = (nextSp || T.spellInKey(next, fifths)).step, i = T.LETTERS.indexOf(nl);
+      for (const L of [T.LETTERS[(i + (next > m ? 6 : 1)) % 7], nl]) {
+        const sp = T.spellWithLetter(m, L);
+        if (sp && Math.abs(sp.alter) <= 1 && !AVOID.has(sp.step + sp.alter)) return sp;
+      }
+    }
+    return T.spellInChord(m, ch, fifths);
+  }
+  const spName = sp => sp.step + (sp.alter > 0 ? '#'.repeat(sp.alter) : 'b'.repeat(-sp.alter));
+  function applyLines(song, ctx, chain) {
+    const L = song.lines;
+    if (!L || !L.length || !chain.length) return [];
+    const beat = beatLen(song), bars = allBars(song), bl = barLen(song), bpb = Math.round(bl / beat), fifths = song.key.fifths;
+    const barStart = t => { let b = bars[0]; for (const x of bars) if (x <= t) b = x; else break; return b; };
+    const melMidi = t => { const n = melAt(song, t); return n ? n.midi : null; };
+    const pcsOf = ch => { const p = new Set(T.chordPcs(ch, true)); if (ch.bass != null) p.add(ch.bass); return p; };
+    const reps = [];
+    for (const ln of L) {
+      const rep = { key: ln.key, type: ln.type, ok: false };
+      reps.push(rep);
+      const e = ln.e, fi = chain.findIndex(nd => nd.slot.start === e);
+      if (fi < 1 || chain[fi].afterRest) continue;
+      const fs = chain[fi].slot;
+      if (ln.type === 'chr') {
+        // passaggio cromatico: una voce che va di un tono all'accordo nuovo passa per il semitono in mezzo
+        const lsn = chain[fi - 1], ls = lsn.slot;
+        if (ls.end !== e || ls.mv !== fs.mv) continue;
+        const mv = ls.mv, len = ls.end - ls.start, sp = splitAt(len);
+        const before = chain[fi - 2];
+        let best = null;
+        for (let i = 0; i < 4; i++) {
+          if (i === mv) continue;
+          const p = ls.voicing[i], q = fs.voicing[i];
+          if (p == null || q == null || Math.abs(q - p) !== 2) continue;
+          const z = (p + q) / 2;
+          if (ctx.scale.has(mod(z, 12))) continue;
+          // dove: nella seconda parte dell'ultimo momento o, se è breve, al posto suo (la voce ci arriva per grado)
+          let tc = null, p0 = p;
+          const cut = len >= 4 ? (sp || len - Math.max(2, Math.min(4, Math.floor(len / 2)))) : null;
+          if (cut) tc = ls.start + cut;
+          else if (len < 4 && before && !lsn.afterRest && before.slot.end === ls.start && before.slot.voicing[i] != null && Math.abs(before.slot.voicing[i] - z) <= 2 && before.slot.voicing[i] !== z) { tc = ls.start; p0 = before.slot.voicing[i]; }
+          if (tc == null) continue;
+          const noteAt = (j, t) => j === mv ? melMidi(t) : (t >= e ? fs : t >= ls.start || !before ? ls : before.slot).voicing[j];
+          let ok = true;
+          for (const n of song.melody) if (n.start < e && n.start + n.dur > tc) { const iv = mod(n.midi - z, 12); if (iv === 0 || iv === 1 || iv === 11) ok = false; }
+          for (let j = 0; j < 4 && ok; j++) {
+            if (j === i) continue;
+            const a = noteAt(j, tc), b = noteAt(j, e), a0 = noteAt(j, tc - 1e-3);
+            if (a == null) continue;
+            const iv = mod(a - z, 12);
+            if (j !== mv && (iv === 1 || iv === 11)) ok = false;
+            if ((j < i && a <= z) || (j > i && a >= z)) ok = false;
+            if (b != null && a !== b) { const i1 = Math.abs(z - a), i2 = Math.abs(q - b); if (perfect(i1) && perfect(i2) && i1 % 12 === i2 % 12 && Math.sign(q - z) === Math.sign(b - a)) ok = false; }
+            if (a0 != null && a0 !== a) { const i1 = Math.abs(p0 - a0), i2 = Math.abs(z - a); if (perfect(i1) && perfect(i2) && i1 % 12 === i2 % 12 && Math.sign(z - p0) === Math.sign(a - a0)) ok = false; }
+          }
+          if (!ok) continue;
+          const score = (i === 1 || i === 2 ? 2 : i === 3 ? 1 : 0.5) + (p0 === p ? 0.5 : 0);
+          if (!best || score > best.score) best = { i, p: p0, q, z, tc, score };
+        }
+        if (!best) continue;
+        const { i, p, q, z, tc } = best, qs = T.spellInChord(q, fs.ch, fifths), zs = lineSpell(z, q, ls.ch, ctx, fifths, qs);
+        ls.orn = ls.orn || {};
+        ls.orn[i] = tc === ls.start ? [{ t: tc, midi: z, spell: zs }] : [{ t: ls.start, midi: p }, { t: tc, midi: z, spell: zs }];
+        ls.line = rep;
+        Object.assign(rep, { ok: true, voice: i, slots: [ls], names: [T.spellInChord(p, ls.ch, fifths), zs, qs].map(spName) });
+        continue;
+      }
+      // basso walking (semplice o cromatico)
+      const ws = ln.s, n = Math.round((e - ws) / beat);
+      if (n < 2 || Math.abs(ws + n * beat - e) > 1e-6) continue;
+      const nodes = chain.filter(nd => nd.slot.end > ws && nd.slot.start < e);
+      if (!nodes.length || nodes[0].slot.start > ws || nodes[nodes.length - 1].slot.end !== e) continue;
+      let ok = nodes.every((nd, k) => k === 0 || (!nd.afterRest && nodes[k - 1].slot.end === nd.slot.start));
+      const mv = fs.mv;
+      ok = ok && mv !== 3 && nodes.every(nd => nd.slot.mv === mv && nd.slot.voicing[3] != null) && fs.voicing[3] != null;
+      if (!ok) continue;
+      const times = Array.from({ length: n }, (_, j) => ws + j * beat);
+      const ndAt = t => t >= e ? fs : (nodes.find(nd => nd.slot.start <= t && t < nd.slot.end) || nodes[0]).slot;
+      const voicesAt = t => { const sl = ndAt(t); return [0, 1, 2].map(v => ({ m: v === mv ? melMidi(t) : sl.voicing[v], mel: v === mv })); };
+      const tAt = j => j >= n ? e : times[j];
+      const res = walkLine({
+        P: ndAt(ws).voicing[3], C: fs.voicing[3], n, lo: ctx.ranges[3][0], hi: ctx.ranges[3][1], maxLeap: ctx.diff === 0 ? 5 : 7,
+        scale: ctx.scale, chrom: ln.type === 'walkc',
+        chord: j => pcsOf(ndAt(times[j]).ch),
+        strong: j => { const k = Math.round((times[j] - barStart(times[j])) / beat); return k === 0 || (bpb === 4 && k === 2); },
+        prev: j => voicesAt(tAt(j) - 1e-3), at: j => voicesAt(tAt(j)),
+      });
+      if (!res) continue;
+      const notes = res.notes, C = fs.voicing[3], cs = T.spellInChord(C, fs.ch, fifths), spells = [];
+      for (let j = n - 1; j >= 0; j--) spells[j] = lineSpell(notes[j], j + 1 < n ? notes[j + 1] : C, ndAt(times[j]).ch, ctx, fifths, j + 1 < n ? spells[j + 1] : cs);
+      for (const nd of nodes) {
+        const sl = nd.slot, idx = t => Math.min(n - 1, Math.floor((t - ws) / beat + 1e-6));
+        const at = t => t < ws ? { midi: sl.voicing[3] } : { midi: notes[idx(t)], spell: spells[idx(t)] };
+        const pieces = [Object.assign({ t: sl.start }, at(sl.start))];
+        for (const t of times) if (t > sl.start && t < sl.end && notes[idx(t)] !== pieces[pieces.length - 1].midi) pieces.push(Object.assign({ t }, at(t)));
+        sl.orn = sl.orn || {};
+        sl.orn[3] = pieces;
+        sl.line = rep;
+      }
+      Object.assign(rep, { ok: true, voice: 3, slots: nodes.map(nd => nd.slot), notes: notes.concat([C]), names: spells.concat([cs]).map(spName) });
+    }
+    return reps;
+  }
+  // una linea che dopo tutto fa quinte o ottave parallele si toglie per intero
+  function dropLine(rep) {
+    for (const sl of rep.slots || []) { if (sl.orn) delete sl.orn[rep.voice]; sl.line = null; }
+    rep.ok = false; rep.why = 'parallele';
+  }
+
   function harmonize(song, opts) {
     opts = Object.assign({ mode: 'homo', melVoice: 0, preset: 'amatoriale', inv: true, ext: false, seed: 0, padSyl: 'Uh', diff: 1, colore: 0 }, opts || {});
     const preset = PRESETS[opts.preset] || PRESETS.amatoriale;
     const secs = makeSections(song, opts);
     const ctx = { ranges: preset.ranges, centers: preset.centers, inv: opts.inv, seed: opts.seed, tonic: T.keyTonic(song.key), diff: Math.max(0, Math.min(2, opts.diff | 0)), scale: keyScale(song) };
     const slots = buildSlots(song, opts, secs);
+    for (const ln of song.lines || []) if (ln.type === 'chr') { const sl = slots.find(x => x.start === ln.e); if (sl) sl.chrIn = true; }
     const warnings = [];
     let nPlay = 0;
     for (const sl of slots) if (!sl.rest) nPlay++;
@@ -506,16 +707,19 @@
         bi = chain[k].back[bi];
       }
     }
+    const lines = applyLines(song, ctx, chain);
     if (opts.ornaments !== false) ornament(song, ctx, chain);
     analyse(song, ctx, chain, warnings, secs);
     let voices = buildVoices(song, slots, opts, secs);
     for (let round = 0; round < 12; round++) {
       const bad = ornParallels(voices, slots);
       if (!bad) break;
-      delete bad.s.orn[bad.v];
+      const ln = bad.s.line;
+      if (ln && ln.voice === +bad.v) dropLine(ln); else delete bad.s.orn[bad.v];
       voices = buildVoices(song, slots, opts, secs);
     }
-    return { voices, slots, warnings, ranges: preset.ranges, preset, melVoice: secs[0].mv, sections: secs, opts };
+    for (const r of lines) delete r.slots;
+    return { voices, slots, warnings, ranges: preset.ranges, preset, melVoice: secs[0].mv, sections: secs, opts, lines };
   }
 
   function analyse(song, ctx, chain, warnings, secs) {
@@ -583,9 +787,9 @@
               const hold = prev && prev.midi === pc.midi && prev.start + prev.dur === st0 && (pad || !lyric);
               if (hold) { prev.dur += en - st0; return; }
               const ly = pad ? (opts.padSyl ? { text: opts.padSyl, syl: 'single' } : null) : lyric;
-              out.push({ start: st0, dur: en - st0, midi: pc.midi, spell: T.spellInChord(pc.midi, s.ch, fifths), lyric: ly });
+              out.push({ start: st0, dur: en - st0, midi: pc.midi, spell: pc.spell || T.spellInChord(pc.midi, s.ch, fifths), lyric: ly });
             } else {
-              out.push({ start: st0, dur: en - st0, midi: pc.midi, spell: T.spellInChord(pc.midi, s.ch, fifths), lyric: null, melisma: !pad && !!lyric, orn: true });
+              out.push({ start: st0, dur: en - st0, midi: pc.midi, spell: pc.spell || T.spellInChord(pc.midi, s.ch, fifths), lyric: null, melisma: !pad && !!lyric, orn: true });
             }
           });
         }
@@ -624,5 +828,5 @@
     return best;
   }
 
-  S.engine = { harmonize, buildSlots, makeSections, keyScale, transposeSong, suggestTranspose, PRESETS, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
+  S.engine = { harmonize, walkLine, buildSlots, makeSections, keyScale, transposeSong, suggestTranspose, PRESETS, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
 })(globalThis.SATB = globalThis.SATB || {});

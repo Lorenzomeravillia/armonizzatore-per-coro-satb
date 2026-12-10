@@ -735,6 +735,14 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // al computer aperte, sul telefono chiuse (sono una rifinitura); la scelta resta salvata
   const ideasOpen = () => st.view.ideasOpen != null ? !!st.view.ideasOpen : !narrow();
   const fmtSym = x => String(x).replace(/(^|\/)([A-G])b/g, '$1$2♭').replace(/(^|\/)([A-G])#/g, '$1$2♯').replace(/b5/g, '♭5').replace(/b9/g, '♭9');
+  // le note di una linea (basso walking, passaggio cromatico) come le ha scritte il motore
+  function lineTxt(x) {
+    const r = st.res && st.res.lines && st.res.lines.find(y => y.key === x.key);
+    if (!r) return x.detail;
+    if (!r.ok) return 'con queste voci non ci sta: resta com\'era';
+    const nm = r.names.map(fmtSym);
+    return x.type === 'chr' ? VN[r.voice].toLowerCase() + ' ' + nm.join(' – ') : 'basso ' + nm.slice(0, -1).join(' – ') + ' → ' + nm[nm.length - 1];
+  }
   function ideasUi() {
     const ul = $('ideas'), arr = st.arr;
     ul.innerHTML = '';
@@ -781,9 +789,10 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         save(); run();
       });
       const txt = document.createElement('span'); txt.className = 'ix';
-      const c1 = document.createElement('span'); c1.className = 'c'; c1.textContent = x.from.map(fmtSym).join(' ') + ' → ' + x.to.map(t => fmtSym(t.sym)).join(' ');
+      const c1 = document.createElement('span'); c1.className = 'c';
+      c1.textContent = x.line ? fmtSym(x.from[0]) + ' → ' + fmtSym(x.next) : x.from.map(fmtSym).join(' ') + ' → ' + x.to.map(t => fmtSym(t.sym)).join(' ');
       const p1 = document.createElement('span'); p1.className = 'p'; p1.textContent = pos + (x.forced ? ' · scelta da te' : x.refused ? ' · tolta da te' : '');
-      const t1 = document.createElement('span'); t1.className = 't'; t1.textContent = x.title + (x.detail ? ' (' + x.detail + ')' : '');
+      const t1 = document.createElement('span'); t1.className = 't'; t1.textContent = x.title + (x.detail ? ' (' + (x.on && x.line ? lineTxt(x) : x.detail) + ')' : '');
       txt.append(c1, p1, t1);
       lab.append(cb, txt);
       const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'btn small play1'; pb.textContent = '▶';
