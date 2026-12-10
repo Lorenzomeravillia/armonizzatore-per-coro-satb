@@ -566,7 +566,11 @@
     const a = j < sl.length ? sl[j].a : text.length, last = Math.min(j + m, sl.length) - 1;
     const e = m > 0 && last >= j ? sl[last].e : a;
     const glue = (x, y) => x && y && /[^\s]$/.test(x) && !/-$/.test(x) && /^[^\s]/.test(y) ? x + ' ' + y : x + y;
-    let out = glue(glue(text.slice(0, a), toks.join(' ')), text.slice(e));
+    let left = text.slice(0, a);
+    const right = text.slice(e);
+    // si toglie la fine di una parola (e niente al suo posto): la sillaba prima non ha più il trattino che la univa
+    if (!toks.length && m > 0 && /[^\\\s]-$/.test(left) && (!right.trim() || /^\s/.test(right))) left = left.slice(0, -1);
+    let out = glue(glue(left, toks.join(' ')), right);
     out = out.replace(/[ \t]{2,}/g, ' ').replace(/(^|[\s])(\*[ \t]*)+$/, '$1').replace(/[ \t]+$/, '');
     return out;
   }
@@ -629,5 +633,33 @@
     return true;
   }
 
-  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, lyrTok, lyrSetSlots, lyrInsertHold, lyrDropHold, splitAt, splitNote, bearers, barsSpan, cutAt, copyBars, pasteBars, pasteInfo, clearBars, lyrSplice, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
+  // elimina le battute dalla b1 alla b2: la musica dopo torna indietro. Se ne vanno le note, gli accordi e le sillabe
+  // di quelle battute; quelli dopo restano sulle loro note. L'accordo che suonava all'inizio della musica che resta
+  // continua (si scrive lì se no cambierebbe). Togliendo la levare, il brano comincia con una battuta intera.
+  // Restituisce quante note, accordi e sillabe si sono tolti e di quanto si è spostata la musica dopo (null se niente)
+  function deleteBars(doc, b1, b2) {
+    const sp = barsSpan(doc, b1, b2), end = total(doc), a = sp.a, e = Math.min(sp.e, end);
+    if (e <= a) return null;
+    if (!doc.lyrics) doc.lyrics = [''];
+    const st0 = starts(doc);
+    const notesIn = doc.notes.filter((n, i) => n.p != null && st0[i] < e && st0[i] + n.d > a).length;
+    const cl = chordList(doc), before = a > 0 ? soundingAt(doc, a - 1) : null, atE = e < end ? soundingAt(doc, e) : null;
+    const ia = cutAt(doc, a), ie = e < end ? cutAt(doc, e) : doc.notes.length;
+    const br0 = bearers(doc), j0 = br0.filter(i => i < ia).length, m = br0.filter(i => i >= ia && i < ie).length;
+    const afterWas = ie < doc.notes.length && isBearer(doc.notes, ie);
+    const syl = tokensIn(doc, ia, ie).reduce((x, ts) => x + ts.filter(realTok).length, 0);
+    if (ia > 0) delete doc.notes[ia - 1].tie;
+    doc.notes.splice(ia, ie - ia);
+    const L = e - a;
+    for (const n of doc.notes) { delete n.ch; delete n.mid; }
+    for (const c of cl) { if (c.t < a) setChordAt(doc, c.t, c.sym); else if (c.t >= e) setChordAt(doc, c.t - L, c.sym); }
+    if (atE && atE !== before && !cl.some(c => c.t === e)) setChordAt(doc, a, atE);
+    const afterNow = ia < doc.notes.length && isBearer(doc.notes, ia);
+    const extra = afterNow && !afterWas ? ['*'] : [];
+    for (let v = 0; v < doc.lyrics.length; v++) doc.lyrics[v] = lyrSplice(doc.lyrics[v], j0, m, extra);
+    if (b1 === 0 && doc.pickup) doc.pickup = 0;
+    return { notes: notesIn, chords: cl.filter(c => c.t >= a && c.t < e).length, syl, a, e, len: L, after: e < end };
+  }
+
+  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, lyrTok, lyrSetSlots, lyrInsertHold, lyrDropHold, splitAt, splitNote, bearers, barsSpan, cutAt, copyBars, pasteBars, pasteInfo, clearBars, deleteBars, lyrSplice, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
 })(globalThis.SATB = globalThis.SATB || {});

@@ -501,6 +501,7 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
 #edBars select#edBarsTo.on{border-color:var(--warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--warn) 45%,transparent)}
 .barshint{margin:0}.barshint b{color:var(--ink);font-weight:600}
 .barsacts{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+#edBarsDel:not(:disabled){color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,var(--line))}
 .barsclip{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 .barsclip p{margin:0}
 #edBarsPasteBox{display:grid;gap:8px}
@@ -930,7 +931,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <div class="shead"><h3>Battute</h3><span class="edsp"></span><button type="button" class="btn small primary" id="edBarsClose">Fatto</button></div>
       <div class="barsrow"><label for="edBarsA">Dalla battuta</label><select id="edBarsA"></select><label for="edBarsB">alla</label><select id="edBarsB"></select></div>
       <p class="hint barshint"><b id="edBarsWhat"></b> <span id="edBarsHint"></span></p>
-      <p class="barsacts"><button type="button" class="btn small" id="edBarsCopy">Copia</button><button type="button" class="btn small" id="edBarsCut">Taglia</button><button type="button" class="btn small" id="edBarsPick">Scegli le note</button></p>
+      <p class="barsacts"><button type="button" class="btn small" id="edBarsCopy">Copia</button><button type="button" class="btn small" id="edBarsCut" title="Copia e lascia una pausa per battuta">Taglia</button><button type="button" class="btn small" id="edBarsDel" title="Toglie le battute: la musica dopo torna indietro (Canc)">Elimina</button><button type="button" class="btn small" id="edBarsPick">Scegli le note</button></p>
       <div class="barsclip" id="edBarsClip">
         <p class="hint" id="edBarsClipTxt"></p>
         <div id="edBarsPasteBox">

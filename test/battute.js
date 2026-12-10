@@ -153,6 +153,34 @@ const SAVED = { v: 1, tab: 'abc', abc: ABC, chords: null, opts: { preset: 'amato
     await page.click('#edUndo'); await sleep(300);
     if (JSON.stringify(await doc()) !== JSON.stringify(before)) err(name, 'Annulla dopo l\'incolla');
     await page.click('#edRedo'); await sleep(300);
+    // Elimina le battute 3–4: la musica dopo torna indietro di due battute; Annulla le rimette
+    await page.click('#edSel'); await sleep(200); await page.click('#edBarsBtn'); await sleep(400);
+    await page.selectOption('#edBarsA', '3'); await sleep(150);
+    await page.selectOption('#edBarsB', '4'); await sleep(150);
+    const delBtn = await page.evaluate(() => { const b = document.getElementById('edBarsDel'), r = b.getBoundingClientRect(); return { on: !b.disabled, vis: r.width > 0 && r.right <= innerWidth }; });
+    if (!delBtn.on || !delBtn.vis) err(name, 'pulsante Elimina', JSON.stringify(delBtn));
+    await page.click('#edBarsDel'); await sleep(500);
+    const del = await doc();
+    const wantDel = after.filter(([t]) => t < 32).concat(after.filter(([t]) => t >= 64).map(([t, p]) => [t - 32, p]));
+    if (JSON.stringify(del) !== JSON.stringify(wantDel)) err(name, 'note dopo Elimina', JSON.stringify(del));
+    u = await ui();
+    console.log(name, 'eliminate', u.toast, '|', u.what);
+    if (!/^Eliminate le battute 3–4 \(5 note, 2 accordi\): la musica dopo è tornata indietro di 2 battute\. Annulla le rimette\.$/.test(u.toast)) err(name, 'messaggio dopo Elimina', u.toast);
+    if (u.a !== '3' || u.b !== '3') err(name, 'battute scelte dopo Elimina', u.a, u.b);
+    const lyDel = await page.evaluate(() => SATB.editor._state.doc.lyrics[0]);
+    if (!/se-con-da stro-fa can-ta-ta be-ne fi-ne$/.test(lyDel)) err(name, 'testo dopo Elimina', lyDel);
+    if (name === 'desktop') {
+      // Canc con il pannello aperto (anche con l'elenco attivo) elimina la battuta scelta
+      await page.selectOption('#edBarsA', '1'); await sleep(150);
+      await page.selectOption('#edBarsB', '1'); await sleep(150);
+      await page.keyboard.press('Delete'); await sleep(400);
+      const del2 = await doc();
+      if (del2.length !== wantDel.length - 4 || del2[0][0] !== 0) err(name, 'Canc elimina la battuta 1', JSON.stringify(del2.slice(0, 4)));
+      await page.click('#edBarsClose'); await sleep(200);
+      await page.click('#edUndo'); await sleep(300);
+    } else { await page.click('#edBarsClose'); await sleep(200); }
+    await page.click('#edUndo'); await sleep(300);
+    if (JSON.stringify(await doc()) !== JSON.stringify(after)) err(name, 'Annulla dopo Elimina', JSON.stringify((await doc()).slice(0, 6)));
     // tocco: prima la battuta d'inizio, poi quella di fine; Taglia la 8; Scegli le note
     await page.click('#edSel'); await sleep(200); await page.click('#edBarsBtn'); await sleep(400);
     await page.click('#edBarsA'); await page.keyboard.press('Escape').catch(() => {}); await sleep(100);

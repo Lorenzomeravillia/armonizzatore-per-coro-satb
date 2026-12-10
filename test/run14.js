@@ -146,4 +146,89 @@ assert.strictEqual(K.lyrSplice('a b', 4, 0, ['*', '*']), 'a b');
 assert.strictEqual(K.lyrSplice('glo- ri- a', 1, 1, ['*']), 'glo- * a');
 assert.strictEqual(K.lyrSplice('a b c', 1, 2, []), 'a');
 
+// ---------- elimina: le battute se ne vanno e la musica dopo torna indietro ----------
+const roundTrip = doc => { const r = K.fromSong(P.parseABC(K.toABC(doc).abc)); assert.deepStrictEqual(sounding(r), sounding(doc)); assert.deepStrictEqual(chords(r), chords(doc)); assert.deepStrictEqual(sylAt(r, 0), sylAt(doc, 0)); };
+// le quattro battute vuote del MIDI
+d = doc0();
+const o0 = { snd: sounding(d), ch: chords(d), syl: sylAt(d, 0) };
+let rd = K.deleteBars(d, 1, 4);
+assert.deepStrictEqual([rd.notes, rd.chords, rd.syl, rd.len, rd.after], [0, 4, 0, 64, true]);
+assert.strictEqual(K.total(d), 64);
+assert.deepStrictEqual(sounding(d), o0.snd.map(([t, p]) => [t - 64, p]));
+assert.deepStrictEqual(chords(d), o0.ch.filter(c => c[0] >= 64).map(([t, c]) => [t - 64, c]));
+assert.deepStrictEqual(sylAt(d, 0), o0.syl.map(([t, x]) => [t - 64, x]));
+roundTrip(d);
+// una battuta in mezzo: se ne vanno le sue note, i suoi accordi e le sue sillabe
+d = doc0();
+rd = K.deleteBars(d, 6, 6);
+assert.deepStrictEqual([rd.notes, rd.chords, rd.syl], [3, 2, 3]);
+assert.deepStrictEqual(sounding(d).map(x => x[1]), [67, 69, 71, 67, 66, 67, 69, 66, 67]);
+assert.deepStrictEqual(chords(d), [[0, 'G'], [16, 'C'], [32, 'D'], [48, 'G'], [64, 'G'], [80, 'D'], [96, 'G']]);
+assert.strictEqual(sylAt(d, 0).map(x => x[1]).join(' '), 'se con da stro ta be ne fi ne');
+roundTrip(d);
+// la battuta con la nota legata nella dopo: il pezzo che resta è una nota nuova, senza sillaba
+d = doc0();
+rd = K.deleteBars(d, 7, 7);
+assert.deepStrictEqual([rd.notes, rd.chords, rd.syl], [4, 1, 4]);
+assert.deepStrictEqual(sounding(d).slice(-2), [[96, 66], [104, 67]]);
+assert.deepStrictEqual(syl(d, 0).slice(-2), ['*', 'ne']);
+assert.deepStrictEqual(chords(d).slice(-2), [[88, 'Am'], [96, 'G']]);
+roundTrip(d);
+// l'accordo che suonava continua sulla musica che resta (se no cambierebbe)
+const CH = `X:1
+M:4/4
+L:1/4
+K:C
+"C"C D E F | "G"G A "Am"B c | d e f g |]
+w: a b c d e f g h i j k l`;
+d = K.fromSong(P.parseABC(CH));
+K.deleteBars(d, 2, 2);
+assert.deepStrictEqual(chords(d), [[0, 'C'], [16, 'Am']]);
+assert.strictEqual(sylAt(d, 0).map(x => x[1]).join(' '), 'a b c d i j k l');
+d = K.fromSong(P.parseABC(CH.replace('"Am"B', 'B').replace('"G"G', 'G')));
+K.deleteBars(d, 2, 2);
+assert.deepStrictEqual(chords(d), [[0, 'C']]);
+// una nota che passa la stanghetta
+const TIE = `X:1
+M:4/4
+L:1/4
+K:C
+C D E F2 G A B | c4 |]
+w: a b c d e f g h`;
+d = K.fromSong(P.parseABC(TIE));
+K.deleteBars(d, 1, 1);
+assert.deepStrictEqual(sounding(d), [[0, 65], [4, 67], [8, 69], [12, 71], [16, 72]]);
+assert.deepStrictEqual(syl(d, 0), ['*', 'e', 'f', 'g', 'h']);
+roundTrip(d);
+d = K.fromSong(P.parseABC(TIE));
+rd = K.deleteBars(d, 2, 2);
+assert.deepStrictEqual([rd.notes, rd.syl], [4, 3]);
+assert.deepStrictEqual(sounding(d), [[0, 60], [4, 62], [8, 64], [12, 65], [16, 72]]);
+assert.ok(!d.notes[3].tie);
+assert.strictEqual(sylAt(d, 0).map(x => x[1]).join(' '), 'a b c d h');
+roundTrip(d);
+// la levare: il brano comincia con una battuta intera; tutte e due le strofe perdono le loro sillabe
+d = K.fromSong(P.parseABC(PICK));
+K.deleteBars(d, 0, 0);
+assert.strictEqual(d.pickup, 0);
+assert.deepStrictEqual(sounding(d).map(x => x[0]), [0, 8, 12, 20, 24]);
+assert.deepStrictEqual(chords(d), [[0, 'F'], [12, 'C'], [24, 'F']]);
+assert.strictEqual(sylAt(d, 0).map(x => x[1]).join(' '), 'due tre quat tro cin');
+assert.strictEqual(sylAt(d, 1).map(x => x[1]).join(' '), 'no due tre quat tro');
+d = K.fromSong(P.parseABC(PICK));
+K.deleteBars(d, 2, 2);
+assert.strictEqual(d.pickup, 4);
+assert.deepStrictEqual(chords(d), [[4, 'F'], [16, 'F']]);
+// oltre la fine niente; tutto: melodia vuota
+d = doc0();
+assert.strictEqual(K.deleteBars(d, 12, 13), null);
+assert.strictEqual(K.total(d), 128);
+rd = K.deleteBars(d, 1, 8);
+assert.deepStrictEqual([d.notes.length, rd.notes, rd.after], [0, 12, false]);
+assert.strictEqual(d.lyrics[0], '');
+// togliendo la fine di una parola il trattino prima si toglie
+assert.strictEqual(K.lyrSplice('can-ta-ta be-ne', 2, 1, []), 'can-ta be-ne');
+assert.strictEqual(K.lyrSplice('can-ta-ta be-ne', 1, 1, []), 'can-ta be-ne');
+assert.strictEqual(K.lyrSplice('can-ta-ta', 2, 1, []), 'can-ta');
+
 console.log('run14 ok');

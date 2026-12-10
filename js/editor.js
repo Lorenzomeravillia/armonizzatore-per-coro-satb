@@ -1133,6 +1133,7 @@
       : B.focus === 'b' ? 'Tocca nella partitura l\'ultima battuta.' : 'Tocca nella partitura la prima battuta, poi l\'ultima.';
     $('edBarsCopy').disabled = $('edBarsCut').disabled = sp.a >= end;
     $('edBarsCut').disabled = sp.a >= end || !nn;
+    $('edBarsDel').disabled = sp.a >= end;
     $('edBarsPick').disabled = !d.notes.some((n, i) => st[i] >= sp.a && st[i] < sp.e);
     const c = clipGet();
     $('edBarsPasteBox').hidden = !c;
@@ -1225,9 +1226,18 @@
     clipSet(c);
     B.to = null; B.ch = null; B.focus = 'to'; B.scroll = true;
     const what = barsTxt(B.a, B.b) + ' (' + (c.count ? notesTxt(c.count) : 'solo pause') + ')';
-    if (cut) { edit(() => K.clearBars(ed.doc, B.a, B.b)); toast('Tagliate le ' + what.replace(/^battuta /, 'battuta ') + ': al loro posto ci sono pause. Ora scegli dove incollarle.'); }
+    if (cut) { edit(() => { const e = K.barsSpan(ed.doc, B.a, B.b).e; K.clearBars(ed.doc, B.a, B.b); barsCursor(e); }); toast('Tagliate le ' + what.replace(/^battuta /, 'battuta ') + ': al loro posto ci sono pause. Ora scegli dove incollarle.'); }
     else { renderAll(true); toast('Copiate le ' + what + '. Ora scegli la battuta da cui incollarle.'); }
     pasteInView();
+  }
+  // dopo un cambio per battute le note non sono più quelle di prima: il cursore va sull'ultima nota che comincia prima
+  // del punto t e le note scelte (in Seleziona) si lasciano
+  function barsCursor(t) {
+    const st = K.starts(ed.doc);
+    let i = -1;
+    for (let k = 0; k < st.length && st[k] < t; k++) i = k;
+    ed.sel = i;
+    if (ed.multi) { ed.multi = []; ed.mAnchor = ed.mFocus = Math.max(0, i); }
   }
   // sugli schermi bassi il pulsante per incollare (e l'avviso sopra) entra in vista nel pannello
   function pasteInView() {
@@ -1239,11 +1249,28 @@
     if (!B || !c || B.to == null) return;
     const ch = $('edBarsCh').checked, ly = $('edBarsLy').checked, to = B.to;
     let r = null;
-    edit(() => { r = K.pasteBars(ed.doc, c, to, { chords: ch, lyrics: ly }); });
+    edit(() => { r = K.pasteBars(ed.doc, c, to, { chords: ch, lyrics: ly }); barsCursor(r.e); });
     const lastB = K.barOf(ed.doc, r.e - 1);
     B.a = to; B.b = Math.max(to, Math.min(lastB, K.lastBar(ed.doc))); B.focus = 'a'; B.to = null; B.scroll = true;
     renderAll(true);
     toast('Incollate nelle ' + barsTxt(to, lastB) + (r.lost ? '; ' + r.lost + (r.lost === 1 ? ' sillaba non stava' : ' sillabe non stavano') + ' più sulle note ed è stata tolta' : '') + '. Annulla le toglie.');
+  }
+  // elimina le battute scelte: la musica dopo torna indietro (Annulla le rimette)
+  function barsDelete() {
+    const B = ed.bars;
+    if (!B) return;
+    const a = B.a, b = B.b;
+    if (K.barsSpan(ed.doc, a, b).a >= K.total(ed.doc)) { toast('Queste battute sono dopo la fine della melodia.'); return; }
+    let r = null;
+    edit(() => { r = K.deleteBars(ed.doc, a, b); barsCursor(r.a); });
+    const f = firstBar(), last = K.lastBar(ed.doc);
+    B.a = B.b = Math.max(f, Math.min(a, last)); B.focus = 'a'; B.to = null; B.scroll = true;
+    renderAll(true);
+    const lost = [r.notes ? notesTxt(r.notes) : 'solo pause'];
+    if (r.chords) lost.push(r.chords === 1 ? '1 accordo' : r.chords + ' accordi');
+    if (r.syl) lost.push(r.syl === 1 ? '1 sillaba' : r.syl + ' sillabe');
+    const n = b - a + 1, rest = r.after ? (a === 0 ? ': il brano ora comincia con una battuta intera' : ': la musica dopo è tornata indietro di ' + (n === 1 ? 'una battuta' : n + ' battute')) : '';
+    toast((a === b ? 'Eliminata la battuta ' + a : 'Eliminate le battute ' + a + '–' + b) + ' (' + lost.join(', ') + ')' + rest + '. Annulla ' + (a === b ? 'la rimette.' : 'le rimette.'));
   }
   function barsPick() {
     const B = ed.bars, sp = K.barsSpan(ed.doc, B.a, B.b), st = K.starts(ed.doc);
@@ -1471,7 +1498,7 @@
     on('edBarsBtn', () => { const [a, b] = barsFromSel(); barsOpen(a, b); });
     on('edBarsClose', closeSheet);
     on('edBarsCopy', () => barsCopy(false)); on('edBarsCut', () => barsCopy(true));
-    on('edBarsPick', barsPick); on('edBarsPaste', barsPaste);
+    on('edBarsPick', barsPick); on('edBarsPaste', barsPaste); on('edBarsDel', barsDelete);
     // scegliere un numero: quel campo diventa quello che si sceglie anche toccando la partitura
     const barsFocus = k => { if (!ed.bars) return; ed.bars.focus = k; for (const [id, x] of [['edBarsA', 'a'], ['edBarsB', 'b'], ['edBarsTo', 'to']]) $(id).classList.toggle('on', x === k); };
     for (const [id, k] of [['edBarsA', 'a'], ['edBarsB', 'b'], ['edBarsTo', 'to']]) {
@@ -1564,8 +1591,11 @@
     document.addEventListener('keydown', e => {
       if (!ed.open) return;
       if (e.key === 'Escape') { e.preventDefault(); if (ed.sheet) closeSheet(); else if (ed.pending) delTap(); else if (ed.multi) exitMulti(); return; }
-      if (e.target.closest && e.target.closest('input,textarea,select')) return;
       const k = e.key;
+      // Canc o Backspace con il pannello delle battute aperto: elimina le battute scelte (anche dagli elenchi)
+      if (ed.sheet === 'edBars' && (k === 'Delete' || k === 'Backspace') && !e.ctrlKey && !e.metaKey && !e.altKey
+        && !(e.target.closest && e.target.closest('input,textarea'))) { e.preventDefault(); barsDelete(); return; }
+      if (e.target.closest && e.target.closest('input,textarea,select')) return;
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       // Ctrl/Cmd + C, X, V: battute intere (quelle delle note scelte); incollare apre il pannello, che avvisa prima
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[cxv]$/i.test(k)) {
