@@ -68,7 +68,7 @@ const probe = f => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_ent
       await page.click('#tbMix'); await sleep(400);
       check(await page.isVisible('#pnMix'), 'la scheda Mixer non si apre');
       check(await page.evaluate(() => document.querySelectorAll('#mixer .mxrow').length) === 4, 'righe del mixer');
-      check(await page.evaluate(() => [...document.querySelectorAll('#mixer select')].every(s => s.options.length === 6)), 'timbri nella tendina');
+      check(await page.evaluate(() => [...document.querySelectorAll('#mixer select')].every(s => s.options.length === 7)), 'timbri nella tendina');
       let m = await mixState(page);
       check(m.vol.join() === '0.9,0.75,0.75,0.85' && m.tim.join() === '0,0,0,0' && m.out.join() === '100%,100%,100%,100%', 'mixer all\'inizio ' + JSON.stringify(m));
       // volume: arriva al sintetizzatore
@@ -193,6 +193,37 @@ const probe = f => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_ent
       await setChecks(page, [false, false, true], [true, false, false, false]);
       await make(page);
       check(await page.evaluate(() => document.querySelectorAll('#bOut .bfile').length) === 1 && !(await page.evaluate(() => document.getElementById('bOut').classList.contains('stale'))), 'una base dopo Annulla');
+
+      // ---------- le parole cantate ----------
+      check(await page.evaluate(() => document.getElementById('mxSing').hidden), 'la lingua si vede senza voci che cantano');
+      await page.selectOption('#mxt0', '6'); await sleep(300);
+      check(await page.isVisible('#mxSing') && await page.textContent('#mixLang option') === 'Automatica (inglese)', 'lingua riconosciuta: ' + await page.textContent('#mixLang option'));
+      check(/Cantano le parole: soprani\./.test(await page.textContent('#mxSingNote')), 'nota sul canto: ' + await page.textContent('#mxSingNote'));
+      const sung = () => page.evaluate(() => { const s = SATB._synth, tr = s.ready(SATB._synth.track.voices, SATB._synth.track.tempo); return { tim: tr.tim.join(), lang: tr.lang, stem: !!tr.stems[0] }; });
+      let sg = await sung();
+      check(sg.tim === '6,0,0,0' && sg.lang === 'en' && sg.stem, 'soprani che cantano in inglese ' + JSON.stringify(sg));
+      await page.click('#play'); await sleep(1500);
+      check(await page.evaluate(() => SATB._synth.playing), 'l\'ascolto con le parole non parte');
+      await page.selectOption('#mixLang', 'it'); await sleep(900);
+      check(await page.evaluate(() => SATB._synth.playing && SATB._synth.lang === 'it'), 'cambio di lingua durante l\'ascolto');
+      await page.click('#play'); await sleep(300);
+      sg = await sung();
+      check(sg.lang === 'it', 'lingua scelta a mano ' + JSON.stringify(sg));
+      await page.click('#mixSing'); await sleep(300);
+      m = await mixState(page);
+      check(m.tim.join() === '6,6,6,6' && m.sel.join() === '6,6,6,6', 'tutte cantano le parole ' + JSON.stringify(m));
+      check(/soprani, contralti, tenori, bassi/.test(await page.textContent('#mxSingNote')), 'nota con tutte le voci: ' + await page.textContent('#mxSingNote'));
+      await sleep(700);   // le preferenze si salvano poco dopo
+      await page.reload(); await sleep(1300);
+      await page.click('#tbMix'); await sleep(300);
+      check(await page.inputValue('#mixLang') === 'it' && (await mixState(page)).tim.join() === '6,6,6,6', 'parole e lingua dopo il ricaricamento');
+      // una base con le parole cantate
+      await setChecks(page, [true, false, false], [false, true, false, false]);
+      ms = await make(page);
+      check(await page.evaluate(() => document.querySelectorAll('#bOut .bfile').length) === 1, 'una base con le parole');
+      console.log('base con le parole in ' + ms + ' ms');
+      await page.click('#mixReset'); await sleep(300);
+      check(await page.evaluate(() => document.getElementById('mxSing').hidden && SATB._synth.tim.join() === '0,0,0,0'), 'come all\'inizio, senza parole');
       check(!errs.length, 'errori nella pagina (computer): ' + errs.join(' | '));
       await ctx.close();
     }
@@ -212,6 +243,11 @@ const probe = f => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_ent
       check(lay.rows.every(h => h <= 56) && lay.oneRow, 'righe del mixer su una riga al telefono: ' + lay.rows);
       check(lay.chips.every(w => w >= 16), 'caselle delle voci schiacciate: ' + lay.chips);
       check(lay.font >= 16, 'tendina del timbro sotto i 16 px (lo zoom di iOS): ' + lay.font);
+      await page.click('#mixSing'); await sleep(400);
+      const ls = await page.evaluate(() => ({ over: document.getElementById('pnMix').scrollWidth - document.getElementById('pnMix').clientWidth, font: parseFloat(getComputedStyle(document.getElementById('mixLang')).fontSize) }));
+      check(ls.over <= 1 && ls.font >= 16, 'lingua del testo al telefono ' + JSON.stringify(ls));
+      if (process.env.SHOT) await page.screenshot({ path: path.join(__dirname, 'shot-phone-parole.png') });
+      await page.click('#mixReset'); await sleep(300);
       await setChecks(page, [true, false, false], [true, false, false, false]);
       await page.evaluate(() => document.getElementById('bGo').scrollIntoView({ block: 'center' }));
       await make(page);

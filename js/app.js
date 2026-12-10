@@ -312,7 +312,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (st.at >= song.end) st.at = 0;
     render();
     if (resume != null && resume < song.end) play(onsetAt(resume));
-    basiCount();
+    basiCount(); singUi();
     save();
   }
   // le modifiche si applicano da sole poco dopo; "Aggiorna" (sempre in vista) le applica subito ed è evidenziato
@@ -1175,10 +1175,10 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // i volumi si rimescolano al volo; un timbro nuovo ricalcola solo la sua voce e, se si sta ascoltando,
   // riprende dallo stesso punto
   function applyMix() {
-    const m = mixOpts();
+    const m = mixOpts(), lang = m.lang || 'auto';
     synth.vol = m.pct.map((p, i) => S.Synth.VOL[i] * p / 100);
-    const timChanged = synth.tim.join() !== m.tim.join();
-    synth.tim = m.tim.slice();
+    const timChanged = synth.tim.join() !== m.tim.join() || synth.lang !== lang;
+    synth.tim = m.tim.slice(); synth.lang = lang;
     if (timChanged && st.res) {
       if (synth.playing) play(synth.position());
       else synth.prepare(st.res.voices, st.song.tempo);
@@ -1204,11 +1204,28 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       sel.setAttribute('aria-label', 'Timbro dei ' + n.toLowerCase());
       TIMBRI.forEach((t, k) => { const o = document.createElement('option'); o.value = String(k); o.textContent = t; sel.appendChild(o); });
       sel.value = String(m.tim[i]);
-      sel.addEventListener('change', () => { m.tim[i] = +sel.value; applyMix(); save(); });
+      sel.addEventListener('change', () => { m.tim[i] = +sel.value; applyMix(); singUi(); save(); });
       row.append(nm, r, out, sel);
       box.appendChild(row);
     });
+    singUi();
   }
+  // le voci che cantano le parole: la lingua (riconosciuta dal testo, o scelta) e due righe su cosa aspettarsi
+  const LINGUE = { it: 'italiano', en: 'inglese' };
+  function singUi() {
+    const m = mixOpts(), on = m.tim.includes(S.Synth.SING);
+    $('mxSing').hidden = !on;
+    if (!on) return;
+    const sel = $('mixLang'), auto = st.res ? synth.singLang.call({ lang: 'auto' }, st.res.voices) : 'it';
+    sel.options[0].textContent = 'Automatica (' + LINGUE[auto] + ')';
+    sel.value = m.lang || 'auto';
+    const txt = st.res && st.res.voices.some(vs => vs.some(e => e.lyric && e.lyric.text && /[a-zà-ú]/i.test(e.lyric.text)));
+    const vs = VN.filter((n, i) => m.tim[i] === S.Synth.SING).map(n => n.toLowerCase());
+    $('mxSingNote').textContent = (!txt ? 'Questo brano non ha testo: chi canta le parole canta «u».'
+      : 'Cantano le parole: ' + vs.join(', ') + '. È una voce sintetica, un po\' robotica: serve a sentire quale sillaba va su quale nota. Negli accordi tenuti le voci che accompagnano cantano la vocale scelta (Uh, Oh, Ah, Mm).');
+  }
+  $('mixLang').addEventListener('change', e => { mixOpts().lang = e.target.value; applyMix(); save(); });
+  $('mixSing').addEventListener('click', () => { mixOpts().tim = [0, 1, 2, 3].map(() => S.Synth.SING); buildMixPanel(); applyMix(); save(); });
   $('mixDistinct').addEventListener('click', () => { mixOpts().tim = DISTINCT.slice(); buildMixPanel(); applyMix(); save(); });
   $('mixReset').addEventListener('click', () => { st.view.mix = null; mixOpts(); buildMixPanel(); applyMix(); save(); });
 
@@ -1294,7 +1311,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const b = basiOpts(), m = mixOpts(), run = basiRun = { stopped: false };
     const title = safeName(st.song.title), tempo = st.song.tempo, voices = st.res.voices;
     const ci = b.count !== false ? countIn() : { clicks: [], lead: 0.3 };
-    synth.tim = m.tim.slice();
+    synth.tim = m.tim.slice(); synth.lang = m.lang || 'auto';
     for (const f of basiFiles) URL.revokeObjectURL(f.url);
     basiFiles = [];
     $('bOut').hidden = true; $('bOut').innerHTML = '';

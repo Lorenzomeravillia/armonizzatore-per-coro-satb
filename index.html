@@ -117,6 +117,7 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .mxrow output{font-size:13px;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
 .mxrow select{min-height:38px;padding:4px 6px;font-size:14px}
 .mxacts{display:flex;flex-wrap:wrap;gap:6px}
+.mxsing{display:grid;gap:4px}
 .basi{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
 .basi h3{font-size:17px}
 .btypes{display:grid;gap:6px}
@@ -613,8 +614,14 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
     <section class="sec" id="pnMix" role="tabpanel" aria-labelledby="tbMix" hidden>
       <h2 class="ph">Mixer</h2>
       <div class="mixer" id="mixer" role="group" aria-label="Volume e timbro di ogni voce"></div>
-      <div class="mxacts"><button type="button" class="btn small" id="mixDistinct">Un timbro diverso per voce</button><button type="button" class="btn small" id="mixReset">Come all'inizio</button></div>
-      <p class="hint">Volumi e timbri valgono per l'ascolto e per le basi. I timbri non imitano gli strumenti: servono a distinguere le voci a orecchio.</p>
+      <div class="mxacts"><button type="button" class="btn small" id="mixDistinct">Un timbro diverso per voce</button><button type="button" class="btn small" id="mixSing">Tutte cantano le parole</button><button type="button" class="btn small" id="mixReset">Come all'inizio</button></div>
+      <div class="mxsing" id="mxSing" hidden>
+        <label class="f" for="mixLang">Lingua del testo
+          <select id="mixLang"><option value="auto">Automatica</option><option value="it">Italiano</option><option value="en">Inglese</option></select>
+        </label>
+        <p class="hint" id="mxSingNote"></p>
+      </div>
+      <p class="hint">Volumi e timbri valgono per l'ascolto e per le basi. I timbri non imitano gli strumenti: servono a distinguere le voci a orecchio. «Parole» canta il testo sotto le note, con una voce sintetica.</p>
       <div class="basi" id="basi">
         <h3>Basi per provare a casa</h3>
         <p class="hint">Un file MP3 per ogni voce e per ogni tipo di base, leggero, da mandare ai coristi anche su WhatsApp.</p>
@@ -887,6 +894,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
 <script src="js/arrange.js"></script>
 <script src="js/sketch.js"></script>
 <script src="js/synth.js"></script>
+<script src="js/sing.js"></script>
 <script src="js/mp3.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/app.js"></script>

@@ -29,7 +29,7 @@
   // una nota nella traccia della voce v: due denti di sega appena scordati, vibrato che arriva piano,
   // due formanti della vocale e un passa-basso (Q come il Q=0.5 dB del passa-basso del browser), inviluppo con attacco morbido e coda breve
   function renderNote(buf, v, midi, t, dur, tim) {
-    if (tim) { renderInst(buf, tim, midi, t, dur); return; }
+    if (tim && tim !== SING) { renderInst(buf, tim, midi, t, dur); return; }
     const f = 440 * Math.pow(2, (midi - 69) / 12);
     const n0 = Math.max(0, Math.round(t * RATE));
     const nDur = Math.max(1, Math.round(dur * RATE)), nRel = Math.round(REL * RATE);
@@ -67,7 +67,8 @@
   // con un timbro diverso dalle altre). Ognuno è una forma d'onda (le armoniche) letta a velocità variabile,
   // con il suo inviluppo; il pianoforte passa da un suono brillante a uno scuro mentre si spegne.
   // I livelli (peak) danno a ogni timbro più o meno la stessa energia della voce "uh".
-  const TIMBRES = ['Voce', 'Organo', 'Flauto', 'Clarinetto', 'Archi', 'Pianoforte'];
+  // «Parole» non è uno strumento: è la voce che canta il testo (sing.js)
+  const TIMBRES = ['Voce', 'Organo', 'Flauto', 'Clarinetto', 'Archi', 'Pianoforte', 'Parole'], SING = 6;
   const tabCache = new Map();
   function waveTable(amps) {
     const N = 1024, t = new Float32Array(N + 1);
@@ -178,8 +179,9 @@
 
   // ---------- calcolo delle quattro tracce, a pezzi ----------
   // voices: array di 4 liste di eventi {start, dur, midi}; tempo in semiminime al minuto;
-  // tim: il timbro di ogni voce; reuse: le tracce già calcolate che non cambiano (stesso brano, stesso timbro)
-  function* job(voices, tempo, out, tim, reuse) {
+  // tim: il timbro di ogni voce; reuse: le tracce già calcolate che non cambiano (stesso brano, stesso timbro);
+  // lang: la lingua del testo per le voci che cantano le parole
+  function* job(voices, tempo, out, tim, reuse, lang) {
     tim = tim || [0, 0, 0, 0];
     const spu = 60 / tempo / 4;
     const end = voices.reduce((m, vs) => vs.length ? Math.max(m, vs[vs.length - 1].start + vs[vs.length - 1].dur) : m, 0);
@@ -190,9 +192,10 @@
       if (reuse && reuse[v]) { out.stems.push(reuse[v].stem); out.scale.push(reuse[v].scale); continue; }
       const buf = new Float32Array(N);
       let k = 0;
-      for (const n of voices[v] || []) {
+      if (tim[v] === SING && S.sing) k = yield* S.sing.render(buf, v, voices[v] || [], spu, lang || 'it');
+      else for (const n of voices[v] || []) {
         if (n.midi == null) continue;
-        renderNote(buf, v, n.midi, n.start * spu, Math.max(0.05, n.dur * spu - 0.03), tim[v]);
+        renderNote(buf, v, n.midi, n.start * spu, Math.max(0.05, n.dur * spu - 0.03), tim[v] === SING ? 0 : tim[v]);
         if (++k % 8 === 0) yield;
       }
       if (!k) { out.stems.push(null); out.scale.push(0); continue; }
@@ -210,6 +213,7 @@
 
   function Synth() {
     this.vol = Synth.VOL.slice(); this.mute = [false, false, false, false]; this.solo = -1; this.tim = [0, 0, 0, 0];
+    this.lang = 'auto';   // la lingua del testo cantato: 'it', 'en' o 'auto' (si riconosce dal testo)
     this.playing = false; this.spu = 0.16; this.from = 0;
     this.track = null; this.gen = null; this.timer = 0;
     this.el = null; this.bel = null; this.url = null; this.blips = new Map();
@@ -218,6 +222,20 @@
   Synth.RATE = RATE;
   Synth.VOL = [0.9, 0.75, 0.75, 0.85];
   Synth.TIMBRES = TIMBRES;
+  Synth.SING = SING;
+  // la lingua in cui si cantano le parole di questo brano
+  const langOf = new WeakMap();
+  Synth.prototype.singLang = function (voices) {
+    if (this.lang === 'it' || this.lang === 'en') return this.lang;
+    if (!S.sing || !voices) return 'it';
+    let l = langOf.get(voices);
+    if (!l) {
+      const t = [];
+      for (const vs of voices) for (const e of vs) if (e.mel && e.lyric && e.lyric.text) t.push(e.lyric.text);
+      langOf.set(voices, l = S.sing.detect(t));
+    }
+    return l;
+  };
   Synth.prototype.ensure = function () {
     if (this.el) return;
     const mk = () => { const a = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', ''); return a; };
@@ -247,13 +265,14 @@
   };
   // comincia a calcolare le tracce di un brano (a pezzi, senza bloccare la pagina); play() le aspetta
   Synth.prototype.prepare = function (voices, tempo) {
-    const old = this.track, tim = this.tim.slice();
-    if (old && old.voices === voices && old.tempo === tempo && old.tim.join() === tim.join()) return old;
+    const old = this.track, tim = this.tim.slice(), lang = tim.includes(SING) ? this.singLang(voices) : '';
+    if (old && old.voices === voices && old.tempo === tempo && old.tim.join() === tim.join() && old.lang === lang) return old;
     clearTimeout(this.timer);
-    // cambia solo il timbro di qualche voce: le altre tracce restano quelle già calcolate
-    const reuse = old && old.done && old.voices === voices && old.tempo === tempo ? tim.map((x, v) => old.tim[v] === x ? { stem: old.stems[v], scale: old.scale[v] } : null) : null;
-    const tr = this.track = { voices, tempo, tim, done: false, peak: 0 };
-    const g = this.gen = job(voices, tempo, tr, tim, reuse);
+    // cambia solo il timbro di qualche voce (o la lingua di quelle che cantano): le altre tracce restano
+    const same = (x, v) => old.tim[v] === x && (x !== SING || old.lang === lang);
+    const reuse = old && old.done && old.voices === voices && old.tempo === tempo ? tim.map((x, v) => same(x, v) ? { stem: old.stems[v], scale: old.scale[v] } : null) : null;
+    const tr = this.track = { voices, tempo, tim, lang, done: false, peak: 0 };
+    const g = this.gen = job(voices, tempo, tr, tim, reuse, lang);
     const slice = () => {
       if (this.gen !== g) return;
       const until = performance.now() + 8;
