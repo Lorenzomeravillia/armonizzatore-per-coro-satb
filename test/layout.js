@@ -21,8 +21,15 @@ w: an-co-ra u-na fra-se lun-ga che va fi-no al-la fi-ne di que-sto bra-no fat-to
     await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     await page.goto('file://' + path.resolve(__dirname, '../index.html'));
     await page.evaluate(() => localStorage.clear()); await page.reload(); await sleep(900);
+    // sul telefono la vista e lo zoom stanno nella barra che si apre con "Vista"
+    if (mobile) { await page.click('#viewBtn'); await sleep(200); }
     for (const [name, abc] of [['esempio', null], ['fitta', DENSE]]) {
-      if (abc) { await page.fill('#abc', abc); await page.click('#go'); await sleep(700); }
+      if (abc) {
+        // la melodia è nella scheda Melodia (sul telefono un pannello); Ctrl+Invio armonizza subito
+        if (mobile) { await page.click('#tbMel'); await sleep(300); }
+        await page.fill('#abc', abc); await page.keyboard.press('Control+Enter'); await sleep(700);
+        if (mobile) { await page.click('#sheetClose'); await sleep(300); }
+      }
       for (const view of ['full', 'short']) {
         await page.selectOption('#view', view); await sleep(400);
         for (const zoom of ['fit', 'out', 'out']) {

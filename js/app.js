@@ -2,8 +2,12 @@
 {
   const S = globalThis.SATB, T = S.theory, E = S.engine, P = S.parsers, X = S.exporters, A = S.arrange;
   const $ = id => document.getElementById(id);
+  // telefono e tablet: schede in fondo allo schermo, pannello a scomparsa
+  const narrow = () => window.matchMedia('(max-width: 999px)').matches;
   const VN = ['Soprani', 'Contralti', 'Tenori', 'Bassi'];
   const scoreEl = $('score');
+  // l'esito della scrittura sta in fondo al riepilogo, che si ricostruisce a ogni cambio: lo si tiene da parte
+  const qualEl = $('quality');
   const EXAMPLE = `X:1
 T:Amazing Grace
 C:Melodia tradizionale (New Britain), testo di J. Newton
@@ -58,17 +62,58 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     st.tab = t; pressed('tabAbc', 'tabFile', t === 'abc');
     $('paneAbc').hidden = t !== 'abc'; $('paneFile').hidden = t !== 'file';
   }
-  // menu a schede (melodia, accordi, coro, strofe): una scheda alla volta, l'ultima resta salvata
-  const PANELS = ['Mel', 'Acc', 'Coro', 'Str'];
+  // menu a schede, nell'ordine in cui si usano (melodia, accordi, strofe e colore, coro): una scheda alla volta,
+  // l'ultima resta salvata. Sul telefono le schede sono una barra in fondo e una scheda si apre come pannello
+  // sopra la barra: la partitura resta in vista e cambia mentre si sceglie.
+  const PANELS = ['Mel', 'Acc', 'Str', 'Coro'];
+  const PANEL_NAMES = { Mel: 'Melodia', Acc: 'Accordi', Str: 'Strofe e colore', Coro: 'Coro' };
   function setPanel(k, focus) {
     if (!PANELS.includes(k)) k = 'Mel';
+    const changed = st.view.panel !== k;
     st.view.panel = k;
     for (const p of PANELS) {
       const on = p === k, t = $('tb' + p);
       t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1;
       $('pn' + p).hidden = !on;
     }
+    $('sheetT').textContent = PANEL_NAMES[k];
+    if (changed) $('spanels').scrollTop = 0;
     if (focus) $('tb' + k).focus();
+  }
+  const sheetOn = () => document.documentElement.classList.contains('panel-on');
+  function setSheet(on) {
+    const h = document.documentElement, was = sheetOn();
+    on = !!on && narrow();
+    h.classList.toggle('panel-on', on);
+    if (!on) h.classList.remove('typing');
+    coverVars();
+    // aprendo dall'inizio della pagina: il riepilogo (tonalità, strofe, esito) sale sopra il pannello, così ogni
+    // scelta si vede subito; chi sta già leggendo la partitura resta dov'è
+    if (on && !was) {
+      const hd = document.querySelector('.head').getBoundingClientRect(), top = $('side').getBoundingClientRect().top;
+      if (hd.top > 0 && hd.bottom > top - 8) window.scrollBy({ top: hd.top - 8, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+    }
+  }
+  // apre una scheda (e sul telefono il pannello), eventualmente su un controllo
+  function openPanel(k, focusId) {
+    setPanel(k); save();
+    if (narrow()) setSheet(true);
+    const el = focusId && $(focusId);
+    if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); }
+  }
+  // quanto spazio coprono in basso la barra delle schede (--tb) e, se aperto, il pannello (--bb)
+  function coverVars() {
+    const h = document.documentElement.style;
+    if (!narrow()) { h.removeProperty('--tb'); h.removeProperty('--bb'); return; }
+    h.setProperty('--tb', $('stabs').offsetHeight + 'px');
+    h.setProperty('--bb', $('side').offsetHeight + 'px');
+  }
+  // scrivendo nel pannello (ABC, accordi) sul telefono: il pannello prende lo spazio sopra la tastiera
+  const TYPE_SEL = 'textarea, input[type=text], input[type=number]';
+  function vvSync() {
+    const vv = window.visualViewport, h = document.documentElement.style;
+    if (!vv) return;
+    h.setProperty('--vvt', vv.offsetTop + 'px'); h.setProperty('--vvh', vv.height + 'px');
   }
   const DIFF_HINT = [
     'Salti piccoli, niente note cromatiche raggiunte per salto, tensioni sempre preparate, pochi abbellimenti.',
@@ -102,6 +147,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         mkSelect('Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; run(); }),
         mkSelect('Stile' + w, STILI, x.mode, v => { x.mode = v; run(); }));
     });
+    $('padRow').hidden = !sf.some(x => x.mode === 'pad');
     const base = st.tab === 'abc' ? st.abcSong : st.fileSong, nv = (base && base.verses) || 1;
     $('strofeHint').textContent = nv > 1
       ? 'Il testo ha ' + nv + ' strofe' + (sf.length < nv ? ': scegli ' + nv + ' per cantarle tutte.' : '.') + (sf.length > nv ? ' Le strofe in più ripetono il testo della prima.' : '')
@@ -193,7 +239,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       const o = document.createElement('option');
       o.value = k;
       const key = song ? T.keyFromTonic(T.mod(T.keyTonic(song.key) + k, 12), song.key.mode) : null;
-      o.textContent = (k > 0 ? '+' + k : k === 0 ? '0' : String(k)) + (key ? ' · ' + T.keyName(key).replace(' maggiore', ' magg.').replace(' minore', ' min.') : '') + (k === 0 ? ' (originale)' : '');
+      o.textContent = (k > 0 ? '+' + k : k === 0 ? '0' : String(k)) + (key ? ' · ' + T.keyName(key) : '') + (k === 0 ? ' (originale)' : '');
       sel.appendChild(o);
     }
     sel.value = String(cur);
@@ -259,6 +305,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('score').appendChild(d);
     $('checks').innerHTML = ''; $('ladder').innerHTML = ''; $('facts').textContent = ''; $('abcOut').textContent = '';
     st.res = null; st.arr = null; st.map = []; st.systems = []; sysBoxes = null; st.fit = null;
+    qualEl.hidden = true;
     ideasUi(); fitUi(); storeUi();
   }
   const ZOOMS = [0.45, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.15, 1.3, 1.5];
@@ -437,7 +484,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     for (let k = 0; k < st.systems.length; k++) { const r = sysBox(k); if (r) maxH = Math.max(maxH, r.height); }
     if (!maxH) return null;
     const h1 = maxH / z; // altezza di un sistema allo zoom 100%
-    const avail = (stableH() - $('player').offsetHeight - 18) * 0.98;
+    const avail = (stableH() - $('player').offsetHeight - (narrow() ? $('stabs').offsetHeight : 0) - 18) * 0.98;
     for (let n = Math.max(2, Math.floor(avail / h1)); n >= 1; n--) {
       const zz = avail / (n * h1);
       // su schermi stretti non oltre l'85%: qualche battuta in più per sistema
@@ -565,18 +612,36 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const f = $('facts');
     f.innerHTML = '';
     const sf = st.opts.strofe, mvs = [...new Set(sf.map(x => x.mv))];
-    const parts = [['', s.title || 'Senza titolo'], ['', T.keyName(s.key)], ['', T.meterLabel(s.meter)], ['', bars + ' battute']];
-    if (sf.length > 1) parts.push(['', sf.length + ' strofe']);
-    parts.push(mvs.length === 1 ? ['melodia ai ', VN[mvs[0]].toLowerCase()] : ['melodia: ', sf.map(x => VN[x.mv][0]).join(' · ')]);
-    parts.forEach(([pre, val], i) => {
+    const items = [];
+    if (st.cloud && norm(st.cloud.titolo) !== norm(s.title)) items.push([s.title || 'Senza titolo']);
+    items.push([T.keyName(s.key), 'Cambia la tonalità (scheda Coro)', () => openPanel('Coro', 'transpose')]);
+    items.push([T.meterLabel(s.meter)], [bars + ' battute']);
+    const sv = (sf.length > 1 ? sf.length + ' strofe, ' : '') + (mvs.length === 1 ? 'melodia ai ' + VN[mvs[0]].toLowerCase() : 'melodia: ' + sf.map(x => VN[x.mv][0]).join(' · '));
+    items.push([sv, 'Strofe, colore e voce della melodia (scheda Strofe)', () => openPanel('Str')]);
+    items.forEach(([val, tip, fn], i) => {
       if (i) f.appendChild(document.createTextNode(' · '));
-      if (pre) f.appendChild(document.createTextNode(pre));
-      const b = document.createElement('b'); b.textContent = val; f.appendChild(b);
+      let el;
+      if (fn) { el = document.createElement('button'); el.type = 'button'; el.className = 'fl'; el.title = tip; el.addEventListener('click', fn); }
+      else el = document.createElement('b');
+      el.textContent = val; f.appendChild(el);
     });
+    f.append(' ', qualEl);
     $('first').hidden = !st.seed;
     $('variant').textContent = st.seed ? 'Un\'altra soluzione (' + (st.seed + 1) + ')' : 'Un\'altra soluzione';
   }
+  // esito in breve accanto al riepilogo: si vede subito dopo ogni cambio, e porta all'elenco
+  function quality() {
+    const q = qualEl, ws = st.res.warnings, seen = new Set();
+    let err = 0, warn = 0;
+    for (const w of ws) { const k = w.pos + w.msg; if (seen.has(k)) continue; seen.add(k); if (w.kind === 'err') err++; else if (w.kind === 'warn') warn++; }
+    const n = err + warn;
+    q.hidden = false;
+    q.className = 'qual' + (err ? ' err' : warn ? ' warn' : '');
+    q.textContent = !st.song.chords.length ? 'Senza accordi' : n ? '⚠ ' + n + (n === 1 ? ' punto da controllare' : ' punti da controllare') : '✓ Scrittura corretta';
+    q.title = 'Controllo della scrittura';
+  }
   function checks() {
+    quality();
     const ul = $('checks'); ul.innerHTML = '';
     const ws = st.res.warnings;
     const add = (kind, pos, text) => {
@@ -637,6 +702,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }
 
   // ---------- idee armoniche: quelle usate e le alternative, da accendere o spegnere ----------
+  // al computer aperte, sul telefono chiuse (sono una rifinitura); la scelta resta salvata
+  const ideasOpen = () => st.view.ideasOpen != null ? !!st.view.ideasOpen : !narrow();
   const fmtSym = x => String(x).replace(/(^|\/)([A-G])b/g, '$1$2♭').replace(/(^|\/)([A-G])#/g, '$1$2♯').replace(/b5/g, '♭5').replace(/b9/g, '♭9');
   function ideasUi() {
     const ul = $('ideas'), arr = st.arr;
@@ -644,6 +711,10 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('ideasFacts').textContent = '';
     if (!arr || !st.song) { $('ideasBox').hidden = !arr; return; }
     $('ideasBox').hidden = false;
+    const open = ideasOpen();
+    $('ideasBody').hidden = !open;
+    $('ideasToggle').textContent = open ? 'Nascondi' : 'Mostra';
+    $('ideasToggle').setAttribute('aria-expanded', String(open));
     const list = arr.ideas, used = arr.chosen.length, all = st.view.ideasAll;
     const custom = list.some(x => x.forced || x.refused);
     $('ideasReset').hidden = !custom;
@@ -674,11 +745,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         st.opts.choices[x.key] = cb.checked;
         save(); run();
       });
-      const txt = document.createElement('span');
-      const p1 = document.createElement('span'); p1.className = 'p'; p1.textContent = pos + (x.forced ? ' · scelta da te' : x.refused ? ' · tolta da te' : '');
-      const t1 = document.createElement('span'); t1.textContent = x.title + (x.detail ? ' (' + x.detail + ')' : '');
+      const txt = document.createElement('span'); txt.className = 'ix';
       const c1 = document.createElement('span'); c1.className = 'c'; c1.textContent = x.from.map(fmtSym).join(' ') + ' → ' + x.to.map(t => fmtSym(t.sym)).join(' ');
-      txt.append(p1, document.createElement('br'), t1, document.createElement('br'), c1);
+      const p1 = document.createElement('span'); p1.className = 'p'; p1.textContent = pos + (x.forced ? ' · scelta da te' : x.refused ? ' · tolta da te' : '');
+      const t1 = document.createElement('span'); t1.className = 't'; t1.textContent = x.title + (x.detail ? ' (' + x.detail + ')' : '');
+      txt.append(c1, p1, t1);
       lab.append(cb, txt);
       const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'btn small play1'; pb.textContent = '▶';
       pb.setAttribute('aria-label', 'Ascolta da ' + pos);
@@ -692,6 +763,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   const PLAY_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>';
   const PAUSE_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4" y="3.5" width="4.2" height="13" rx="1"/><rect x="11.8" y="3.5" width="4.2" height="13" rx="1"/></svg>';
   $('play').innerHTML = PLAY_ICON;
+  $('sheetPlay').innerHTML = PLAY_ICON + 'Ascolta';
   $('rew').innerHTML = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3.5" y="4" width="2.4" height="12" rx=".8"/><path d="M16.5 4v12L7 10z"/></svg>';
   const audible = v => synth.solo >= 0 ? synth.solo === v : !synth.mute[v];
   const coarse = matchMedia('(pointer: coarse)');
@@ -753,6 +825,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function setPlaying(on) {
     $('play').innerHTML = on ? PAUSE_ICON : PLAY_ICON;
     $('play').setAttribute('aria-label', on ? 'Pausa' : 'Ascolta');
+    $('sheetPlay').innerHTML = (on ? PAUSE_ICON : PLAY_ICON) + (on ? 'Pausa' : 'Ascolta');
   }
   let raf = 0;
   function play(from) {
@@ -842,7 +915,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // la parte di finestra in cui si vede la partitura: sotto la barra dell'ascolto
   function frame() {
     const bar = $('player').getBoundingClientRect();
-    return { top: Math.max(bar.bottom, 0) + 6, bottom: window.innerHeight - 6, stuck: bar.height + 6 };
+    const low = narrow() ? Math.min(window.innerHeight, $('side').getBoundingClientRect().top) : window.innerHeight;
+    return { top: Math.max(bar.bottom, 0) + 6, bottom: low - 6, stuck: bar.height + 6 };
   }
   // il riquadro da tenere in vista: il sistema; se è più alto dello schermo, le voci che si sentono
   function targetBox(k, f) {
@@ -947,8 +1021,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   });
 
   // ---------- vista della partitura ----------
+  const VIEW_SHORT = { full: '4 righi', melody: 'testo alla melodia', short: '2 righi' };
   function viewUi() {
     $('view').value = st.view.layout;
+    $('viewBtn').textContent = 'Vista: ' + (VIEW_SHORT[st.view.layout] || '4 righi');
+    $('viewBtn').setAttribute('aria-expanded', String(!!st.view.vbar));
+    $('viewbar').classList.toggle('open', !!st.view.vbar);
     const z = st.zoomNow || effZoom();
     $('zoomVal').textContent = Math.round(z * 100) + '%';
     $('zoomOut').disabled = z <= ZMIN + 0.005;
@@ -1020,6 +1098,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('fileName').textContent = 'File: ' + name;
     $('midiSel').hidden = true; $('partSel').hidden = true;
     try {
+      if (/\.(mid|midi|mxl|musicxml|xml)$/i.test(name)) setTab('file');
       if (/\.(mid|midi)$/i.test(name)) {
         st.mid = P.readMIDI(await f.arrayBuffer()); st.xml = null;
         const g = P.guessTracks(st.mid);
@@ -1089,20 +1168,34 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       }
       return;
     }
-    if (inClaudeNow()) { toast('Il salvataggio dei file non è disponibile in questa finestra: usa «Copia ABC» o «Copia MusicXML» in fondo alla pagina'); return; }
+    if (inClaudeNow()) { toast('Il salvataggio dei file non è disponibile in questa finestra: usa «Copia ABC» o «Copia MusicXML» in Esporta'); return; }
     const blob = new Blob([data]), url = URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
-  function dlButtons() {
-    const box = $('dlMore'); box.innerHTML = '';
-    const mk = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = label; b.addEventListener('click', fn); box.appendChild(b); };
-    const inClaude = inClaudeNow();
-    if (!inClaude) {
-      mk('MIDI', () => { if (!st.res) return; const f = files(); saveFile(f.name + '.mid', f.mid); });
-      mk('MusicXML', () => { if (!st.res) return; const f = files(); saveFile(f.name + '.musicxml', f.xml); });
+  function openExport() {
+    if (!st.res) return;
+    const inClaude = inClaudeNow(), box = $('expList');
+    const L = [['zip', 'Tutto in un file ZIP', 'MIDI, MusicXML e ABC insieme']];
+    if (!inClaude) L.push(['xml', 'MusicXML', 'per MuseScore, Finale, Sibelius, Dorico: da rifinire e stampare'], ['mid', 'MIDI', 'le quattro voci per un programma musicale o una tastiera']);
+    L.push(['abc', 'ABC', 'il testo della partitura, si riapre anche in questa pagina']);
+    box.innerHTML = '';
+    for (const [k, t, d] of L) {
+      const b = document.createElement('button'), bt = document.createElement('b'), sm = document.createElement('small');
+      b.type = 'button'; bt.textContent = t; sm.textContent = d; b.append(bt, sm);
+      b.addEventListener('click', () => { $('dlgExp').close(); doExport(k); });
+      box.appendChild(b);
     }
-    mk('ABC', () => { if (!st.res) return; const f = files(); saveFile(f.name + (inClaude ? '.abc.txt' : '.abc'), f.abc); });
+    note('expNote', inClaude ? 'Qui MIDI e MusicXML si salvano dentro lo ZIP.' : '');
+    $('dlgExp').showModal();
+  }
+  function doExport(k) {
+    if (!st.res) return;
+    const f = files();
+    if (k === 'zip') saveFile(f.name + '.zip', X.makeZip([{ name: f.name + '.mid', data: f.mid }, { name: f.name + '.musicxml', data: f.xml }, { name: f.name + '.abc', data: f.abc }]));
+    else if (k === 'xml') saveFile(f.name + '.musicxml', f.xml);
+    else if (k === 'mid') saveFile(f.name + '.mid', f.mid);
+    else saveFile(f.name + (inClaudeNow() ? '.abc.txt' : '.abc'), f.abc);
   }
   async function copy(text, what) {
     try { await navigator.clipboard.writeText(text); toast(what + ' copiato'); }
@@ -1140,7 +1233,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const song = P.parseABC(abc);
     $('chords').value = song.chords.length ? P.formatChordLine(song) : '';
     st.opts.transpose = 0; st.pendingNew = true; st.at = 0;
-    $('sample').textContent = '';
+    setSheet(false);
     run();
     $('score').scrollIntoView({ block: 'start' });
     return pageSig();
@@ -1168,20 +1261,23 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('padSyl').addEventListener('change', e => { st.opts.padSyl = e.target.value; run(); });
   $('inv').addEventListener('change', e => { st.opts.inv = e.target.checked; run(); });
   $('tempo').addEventListener('change', () => run());
-  for (const p of PANELS) $('tb' + p).addEventListener('click', () => { setPanel(p); save(); });
+  for (const p of PANELS) {
+    $('tb' + p).addEventListener('click', () => {
+      if (narrow() && st.view.panel === p && sheetOn()) setSheet(false);
+      else { setPanel(p); if (narrow()) setSheet(true); }
+      save();
+    });
+  }
   $('stabs').addEventListener('keydown', e => {
     const i = PANELS.indexOf(st.view.panel), n = PANELS.length;
     const j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
     if (j == null) return;
     e.preventDefault(); setPanel(PANELS[j], true); save();
   });
-  // sul telefono (menu sotto la partitura) Armonizza riporta alla partitura; ☰ Menu porta al menu
-  const narrow = () => window.matchMedia('(max-width: 999px)').matches;
-  $('go').addEventListener('click', () => { st.abcFor = st.tab === 'abc' ? st.abcFor : null; run(); if (narrow()) document.querySelector('.main').scrollIntoView({ block: 'start' }); });
-  $('toMenu').addEventListener('click', () => { document.querySelector('.side').scrollIntoView({ block: 'start' }); $('tb' + st.view.panel).focus({ preventScroll: true }); });
   $('variant').addEventListener('click', () => { st.seed++; run(); });
   $('first').addEventListener('click', () => { st.seed = 0; run(); });
   $('play').addEventListener('click', () => { if (synth.playing) pause(); else play(); });
+  $('sheetPlay').addEventListener('click', () => { if (synth.playing) pause(); else play(); });
   $('rew').addEventListener('click', () => { st.at = 0; if (synth.playing) play(0); else { showCue(); followTo(0, 'show'); } });
   $('view').addEventListener('change', e => { st.view.layout = e.target.value; save(); keepPlace(drawScore); });
   $('zoomOut').addEventListener('click', () => setZoom(-1));
@@ -1191,12 +1287,39 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     st.view.follow = e.target.checked; fol.paused = false; save();
     if (st.view.follow && synth.playing) { const k = sysAt(synth.position()); fol.sys = k; followTo(k, 'show'); }
   });
-  $('dlZip').addEventListener('click', () => {
-    if (!st.res) return;
-    const f = files();
-    const zip = X.makeZip([{ name: f.name + '.mid', data: f.mid }, { name: f.name + '.musicxml', data: f.xml }, { name: f.name + '.abc', data: f.abc }]);
-    saveFile(f.name + '.zip', zip);
+  $('expBtn').addEventListener('click', openExport);
+  $('expClose').addEventListener('click', () => $('dlgExp').close());
+  $('expCopyAbc').addEventListener('click', () => { if (st.res) copy(files().abc, 'ABC'); });
+  $('expCopyXml').addEventListener('click', () => { if (st.res) copy(files().xml, 'MusicXML'); });
+  $('viewBtn').addEventListener('click', () => { st.view.vbar = !st.view.vbar; save(); viewUi(); });
+  $('ideasToggle').addEventListener('click', () => { st.view.ideasOpen = !ideasOpen(); save(); ideasUi(); });
+  qualEl.addEventListener('click', () => { setSheet(false); $('checksBox').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' }); });
+  $('sheetClose').addEventListener('click', () => { setSheet(false); $('tb' + st.view.panel).focus({ preventScroll: true }); });
+  $('spanels').addEventListener('focusin', e => {
+    if (narrow() && coarse.matches && e.target.matches && e.target.matches(TYPE_SEL)) { vvSync(); document.documentElement.classList.add('typing'); }
   });
+  $('spanels').addEventListener('focusout', () => {
+    setTimeout(() => { const a = document.activeElement; if (!(a && $('spanels').contains(a) && a.matches(TYPE_SEL))) document.documentElement.classList.remove('typing'); }, 0);
+  });
+  if (window.visualViewport) { visualViewport.addEventListener('resize', vvSync); visualViewport.addEventListener('scroll', vvSync); }
+  new ResizeObserver(coverVars).observe($('side'));
+  addEventListener('resize', () => { if (!narrow() && sheetOn()) setSheet(false); coverVars(); });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !sheetOn() || document.querySelector('dialog[open]') || edOpen()) return;
+    setSheet(false); $('tb' + st.view.panel).focus();
+  });
+  // primo avvio con l'esempio: i quattro modi per cominciare in un posto solo
+  const START_X = 'satb-start-x';
+  function startUi() {
+    let off = false;
+    try { off = localStorage.getItem(START_X) === '1'; } catch (e) { /* niente memoria */ }
+    $('start').hidden = off || !(st.tab === 'abc' && $('abc').value === EXAMPLE && !st.cloud);
+  }
+  $('startNew').addEventListener('click', () => openEditor(true));
+  $('startFile').addEventListener('click', () => $('file').click());
+  $('startAbc').addEventListener('click', () => { setTab('abc'); openPanel('Mel'); const t = $('abc'); t.focus(); t.select(); });
+  $('startOpen').addEventListener('click', () => openDialog());
+  $('startX').addEventListener('click', () => { try { localStorage.setItem(START_X, '1'); } catch (e) { /* niente memoria */ } startUi(); });
   $('copyAbc').addEventListener('click', () => { if (st.res) copy(files().abc, 'ABC'); });
   $('copyXml').addEventListener('click', () => { if (st.res) copy(files().xml, 'MusicXML'); });
   document.addEventListener('keydown', e => {
@@ -1249,15 +1372,17 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }
   const cloudDirty = () => !!st.cloud && st.cloud.sig !== workSig();
   function storeUi() {
-    const c = st.cloud, box = $('store'), stt = $('storeState');
+    const c = st.cloud, stt = $('storeState');
     $('cloudSave').disabled = $('cloudSaveAs').disabled = !st.res || cloudBusy;
-    box.classList.remove('saved', 'dirty'); stt.className = '';
-    if (!c) { $('storeName').textContent = 'Non salvata nell\'archivio'; stt.textContent = ''; return; }
-    $('storeName').textContent = c.titolo;
-    const dirty = cloudDirty();
-    box.classList.add(dirty ? 'dirty' : 'saved');
-    if (dirty) { stt.textContent = 'modifiche non salvate'; stt.className = 'dirty'; }
-    else stt.textContent = 'salvata ' + when(c.updated_at) + (c.modificato_da ? ' da ' + c.modificato_da : '');
+    $('storeName').textContent = c ? c.titolo : (st.song && st.song.title) || 'Senza titolo';
+    stt.className = 'chip';
+    let pending = true;
+    if (!c) stt.textContent = 'non ancora nell\'archivio';
+    else if (cloudDirty()) { stt.textContent = 'modifiche non salvate'; stt.classList.add('dirty'); }
+    else { stt.textContent = 'salvata ' + when(c.updated_at) + (c.modificato_da ? ' da ' + c.modificato_da : ''); stt.classList.add('saved'); pending = false; }
+    // in evidenza solo quando un brano dell'archivio ha modifiche che gli altri non vedono ancora
+    $('cloudSave').classList.toggle('primary', !!c && pending && !!st.res);
+    startUi();
   }
   function linkTo(row, sig) {
     st.cloud = { id: row.id, titolo: row.titolo, versione: row.versione, autore: row.autore, modificato_da: row.modificato_da, updated_at: row.updated_at, sig };
@@ -1293,7 +1418,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (!st.res || cloudBusy) return;
     const c = st.cloud;
     if (!c) { saveAsDialog(); return; }
-    cloudBusy = true; storeUi(); $('storeState').textContent = 'salvataggio…'; $('storeState').className = '';
+    cloudBusy = true; storeUi(); $('storeState').textContent = 'salvataggio…'; $('storeState').className = 'chip';
     let conflictWith = null;
     try {
       const sig = workSig();
@@ -1407,7 +1532,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     } catch (e) { note('openNote', e.message, 'err'); }
   }
   function loadRecord(r) {
-    halt(); st.at = 0;
+    halt(); st.at = 0; setSheet(false);
     applySaved(r.dati);
     st.pendingNew = false;
     run();
@@ -1421,7 +1546,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('openClose').addEventListener('click', () => $('dlgOpen').close());
   $('openFind').addEventListener('input', listUi);
   // un tocco fuori dal riquadro lo chiude
-  for (const id of ['dlgSave', 'dlgOpen']) {
+  for (const id of ['dlgSave', 'dlgOpen', 'dlgExp']) {
     $(id).addEventListener('click', e => {
       const d = e.currentTarget, r = d.getBoundingClientRect();
       if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
@@ -1461,12 +1586,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       $('chords').value = saved.chords;
     }
     if (saved && saved.tempo) { st.baseTempoFor = st.tab === 'abc' ? st.abcSong : st.fileSong; $('tempo').value = saved.tempo; }
-    $('sample').textContent = $('abc').value === EXAMPLE && st.tab === 'abc' ? 'Esempio: Amazing Grace, melodia e testo di pubblico dominio. Sostituiscilo con il tuo brano.' : '';
   }
   function start(data) {
     let saved = data && Object.keys(data).length ? data : null;
     if (!saved) { try { saved = JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { saved = null; } }
-    buildMixer(); mixState(); dlButtons();
+    buildMixer(); mixState();
     if (saved && saved.view) {
       Object.assign(st.view, saved.view);
       if (saved.view.v !== 2) { st.view.zoom = 'auto'; st.view.v = 2; } // prima versione: zoom fisso al 100%
@@ -1477,10 +1601,10 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     applySaved(saved);
     if (!saved) st.pendingNew = true;
     st.cloud = saved && saved.cloud && saved.cloud.id ? saved.cloud : null;
-    $('abc').addEventListener('input', () => { $('sample').textContent = ''; });
+    $('abc').addEventListener('input', startUi);
+    setSheet(false);
     run();
     storeUi();
-    setTimeout(() => { dlButtons(); getDownloads().then(d => { if (!d && inClaudeNow()) $('dlZip').title = 'Il salvataggio dei file non è disponibile qui: usa Copia ABC / Copia MusicXML'; }); }, 300);
     if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(snapshot);
   }
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);

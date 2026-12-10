@@ -64,13 +64,13 @@ async function run(label, ctxOpts, tap) {
   await page.evaluate(() => localStorage.clear());
   await page.reload(); await sleep(900);
   const click = (sel) => tap ? page.tap(sel) : page.click(sel);
-  const strip = () => page.evaluate(() => ({ name: document.getElementById('storeName').textContent, state: document.getElementById('storeState').textContent, cls: document.getElementById('store').className }));
+  const strip = () => page.evaluate(() => ({ name: document.getElementById('storeName').textContent, state: document.getElementById('storeState').textContent, cls: document.getElementById('storeState').className, primary: document.getElementById('cloudSave').classList.contains('primary') }));
   const transpose = async (v) => { await page.click('#tbCoro'); await page.selectOption('#transpose', v); };
   const open = (id) => page.evaluate(id => document.getElementById(id).open, id);
 
-  // 1. "Salva" su una armonizzazione mai salvata chiede il nome
+  // 1. "Salva" su una armonizzazione mai salvata chiede il nome; la riga mostra il titolo del brano
   let s = await strip();
-  assert.strictEqual(s.name, 'Non salvata nell\'archivio');
+  assert.strictEqual(s.name, 'Amazing Grace'); assert.strictEqual(s.state, 'non ancora nell\'archivio'); assert.ok(!s.primary, 'Salva non in evidenza');
   await click('#cloudSave'); await sleep(200);
   assert.ok(await open('dlgSave'), 'Salva senza nome apre Salva con nome');
   assert.strictEqual(await page.inputValue('#saveName'), 'Amazing Grace');
@@ -87,14 +87,14 @@ async function run(label, ctxOpts, tap) {
   // 2. una modifica: "modifiche non salvate"; Salva scrive sopra con il controllo di versione
   await transpose('-2'); await sleep(900);
   s = await strip();
-  assert.strictEqual(s.state, 'modifiche non salvate'); assert.ok(/dirty/.test(s.cls));
+  assert.strictEqual(s.state, 'modifiche non salvate'); assert.ok(/dirty/.test(s.cls)); assert.ok(s.primary, 'Salva in evidenza con modifiche da salvare');
   if (tap) await click('#cloudSave'); else await page.keyboard.press('Control+s');
   await sleep(500);
   const patch1 = db.calls.filter(c => c.m === 'PATCH').pop();
   assert.ok(/versione=eq\.1/.test(patch1.q), 'Salva controlla la versione');
   assert.strictEqual(r1.versione, 2); assert.strictEqual(r1.dati.opts.transpose, -2); assert.strictEqual(r1.tonalita, 'Fa maggiore');
   assert.strictEqual(r1.modificato_da, 'Lorenzo');
-  s = await strip(); assert.ok(/^salvata/.test(s.state), s.state);
+  s = await strip(); assert.ok(/^salvata/.test(s.state), s.state); assert.ok(!s.primary);
 
   // 3. qualcun altro salva nel frattempo: avviso, poi "Sovrascrivi"
   Object.assign(r1, { versione: 3, modificato_da: 'Marta', updated_at: new Date().toISOString() });
@@ -161,7 +161,9 @@ async function run(label, ctxOpts, tap) {
   // 8. un brano nuovo (l'esempio ricaricato) non è più quello dell'archivio
   await page.click('#tbMel');
   await click('#example'); await sleep(900);
-  assert.strictEqual((await strip()).name, 'Non salvata nell\'archivio');
+  s = await strip();
+  assert.strictEqual(s.name, 'Amazing Grace'); assert.strictEqual(s.state, 'non ancora nell\'archivio');
+  assert.ok(await page.isVisible('#start'), 'di nuovo l\'esempio: il riquadro per cominciare');
 
   // 9. rete assente: avviso, niente errori
   db.offline = true;

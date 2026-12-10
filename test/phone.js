@@ -28,16 +28,21 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const voices = [...new Set(lit.map(e => (e.getAttribute('class').match(/abcjs-v(\d)/) || [])[1]))].sort().join('');
     let top = 1e9, bot = -1e9;
     lit.forEach(e => { const r = e.getBoundingClientRect(); top = Math.min(top, r.top); bot = Math.max(bot, r.bottom); });
-    return { pos: document.getElementById('pos').textContent, voices, lit: lit.length, litTop: Math.round(top), litBot: Math.round(bot), barBottom: Math.round(bar.bottom), barH: Math.round(bar.height), H: innerHeight, sy: Math.round(scrollY), pill: document.getElementById('pill').hidden ? '' : document.getElementById('pill').textContent };
+    // il fondo visibile è sopra la barra delle schede
+    const low = Math.min(innerHeight, document.getElementById('side').getBoundingClientRect().top);
+    return { pos: document.getElementById('pos').textContent, voices, lit: lit.length, litTop: Math.round(top), litBot: Math.round(bot), barBottom: Math.round(bar.bottom), barH: Math.round(bar.height), H: Math.round(low), sy: Math.round(scrollY), pill: document.getElementById('pill').hidden ? '' : document.getElementById('pill').textContent };
   });
   const systemsVisible = () => page.evaluate(() => {
     const bar = document.getElementById('player').getBoundingClientRect();
     const svg = document.querySelector('#score svg'); const hs = [];
     for (let i = 0; i < 40; i++) { const els = svg.querySelectorAll('.abcjs-l' + i); if (!els.length) continue; let t = 1e9, b = -1e9; els.forEach(e => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; t = Math.min(t, r.top); b = Math.max(b, r.bottom); }); hs.push(b - t); }
-    const avail = innerHeight - bar.height;
+    const avail = document.getElementById('side').getBoundingClientRect().top - bar.height;
     const avg = hs.slice(1).reduce((a, b) => a + b, 0) / Math.max(1, hs.length - 1);
     return { systems: hs.length, avgH: Math.round(avg), perScreen: +(avail / avg).toFixed(2) };
   });
+  // la barra delle schede in fondo è sempre in vista; la vista e lo zoom si aprono dal pulsante Vista
+  console.log('tab bar', await page.evaluate(() => document.getElementById('stabs').offsetHeight + 'px'), 'vista', await page.textContent('#viewBtn'));
+  await page.tap('#viewBtn'); await sleep(200);
   console.log('bar', await state().then(s => s.barH + 'px'), 'zoom', await page.textContent('#zoomVal'), 'adatta', await page.getAttribute('#zoomFit', 'aria-pressed'));
   // sistemi interi in vista quando un sistema è allineato sotto la barra (come dopo un giro di pagina)
   const wholeInView = () => page.evaluate(() => {
@@ -47,8 +52,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     for (let k = 0; k < 40; k++) {
       const r0 = box(k); if (!r0) break;
       scrollTo(0, scrollY + r0.t - bar.offsetHeight - 6);
-      const top = bar.getBoundingClientRect().bottom; let n = 0;
-      for (let j = k; j < 40; j++) { const r = box(j); if (!r) break; if (r.t >= top - 1 && r.b <= innerHeight + 1) n++; else break; }
+      const top = bar.getBoundingClientRect().bottom, low = document.getElementById('side').getBoundingClientRect().top; let n = 0;
+      for (let j = k; j < 40; j++) { const r = box(j); if (!r) break; if (r.t >= top - 1 && r.b <= low + 1) n++; else break; }
       res.push(n);
     }
     const bars = [];
@@ -117,7 +122,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await page.fill('#tempo', '90'); await page.dispatchEvent('#tempo', 'change'); await sleep(300);
   await page.tap('#rew'); await page.tap('#play'); await sleep(1500);
   const before = await state();
-  await swipe(200, 650, -420);
+  await swipe(200, 590, -420);
   await sleep(300);
   const after = await state();
   console.log('swipe: before', before.pos, 'sy', before.sy, '-> after', after.pos, 'sy', after.sy, 'pill:', after.pill);
@@ -131,7 +136,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // tocco su una nota: parte da lì
   const target = await page.evaluate(() => {
     const notes = [...document.querySelectorAll('#score .abcjs-note.abcjs-v2')];
-    const n = notes.find(e => { const r = e.getBoundingClientRect(); return r.top > 200 && r.bottom < innerHeight - 20; });
+    const low = document.getElementById('side').getBoundingClientRect().top;
+    const n = notes.find(e => { const r = e.getBoundingClientRect(); return r.top > 200 && r.bottom < low - 20; });
     if (!n) return null;
     const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom - 4, cls: n.getAttribute('class') };
   });
@@ -144,7 +150,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   // un tocco che ferma lo scorrimento non deve far partire l'audio
   if ((await state()).lit) await page.tap('#play');
   await page.tap('#rew'); await sleep(100);
-  await swipe(200, 650, -400, 6);
+  await swipe(200, 590, -400, 6);
   await sleep(60);
   await page.touchscreen.tap(200, 400); await sleep(300);
   console.log('tap to stop a fling while stopped -> pos', JSON.stringify((await state()).pos));

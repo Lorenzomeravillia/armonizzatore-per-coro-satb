@@ -48,12 +48,21 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
 - **Armonizzazione**
   - Estensioni da coro amatoriale o complete; trasposizione con quella consigliata
   - "Un'altra soluzione" propone una disposizione diversa con gli stessi accordi
-- **Menu a schede**
-  - Le impostazioni stanno in quattro schede: *Melodia* (editor, ABC o file), *Accordi* (riga degli accordi), *Coro* (estensioni, trasposizione, difficoltà, rivolti), *Strofe* (numero di strofe, colore, melodia e stile di ciascuna); "Armonizza" resta sempre in vista sotto le schede
-  - Al computer il menu resta fermo accanto alla partitura mentre si scorre; sul telefono sta sotto la partitura, "☰ Menu" in alto lo raggiunge e "Armonizza" riporta alla partitura
-  - Un pallino su "Accordi" segnala un avviso nella riga degli accordi; l'ultima scheda aperta resta salvata
+- **La pagina**
+  - In cima la riga del brano: il titolo, lo stato (non ancora nell'archivio, modifiche non salvate, salvata quando e da chi) e i pulsanti **Salva**, **Salva con nome**, **Apri** ed **Esporta…**; sotto la barra dell'ascolto e il riepilogo (tonalità, tempo, battute, strofe e voce della melodia) con l'esito della scrittura
+  - Ogni cambio si applica da solo, senza un pulsante da premere; Ctrl+Invio rifà subito l'armonizzazione mentre si scrive
+  - Nel riepilogo la tonalità e le strofe si toccano per aprire la scheda che le cambia; l'esito ("✓ Scrittura corretta" oppure "⚠ N punti da controllare", "Senza accordi") porta all'elenco del controllo della scrittura
+  - Al primo avvio, con l'esempio, un riquadro raccoglie i modi per cominciare: scrivere la melodia nell'editor, caricare un file, incollare l'ABC, aprire dall'archivio; ✕ lo nasconde
+  - **Esporta…** apre una finestra con tutto in uno ZIP oppure MusicXML, MIDI o ABC da soli, e i pulsanti per copiare il testo ABC o MusicXML
+  - Le idee armoniche stanno in righe compatte e si richiudono (aperte al computer, chiuse sul telefono)
+- **Schede**
+  - Quattro schede nell'ordine in cui si usano: *Melodia* (editor, ABC o file), *Accordi* (riga degli accordi), *Strofe* (numero di strofe, colore, voce e stile di ciascuna), *Coro* (tonalità, difficoltà, estensioni, rivolti)
+  - Al computer le schede restano ferme accanto alla partitura mentre si scorre
+  - Sul telefono e sul tablet in verticale le schede sono una barra in fondo allo schermo, sempre in vista; una scheda si apre come pannello sopra la barra e la partitura resta sopra il pannello. Aprendo dall'inizio della pagina il riepilogo sale sopra il pannello, così ogni scelta si vede subito; in alto nel pannello ci sono "Ascolta" e "Chiudi" (lo chiudono anche un altro tocco sulla scheda o Esc). Scrivendo l'ABC o gli accordi il pannello prende tutto lo spazio sopra la tastiera
+  - Sul telefono la vista e la dimensione delle note si aprono dal pulsante "Vista", che dice quella in uso
+  - Un pallino su "Accordi" segnala un avviso nella riga degli accordi, uno su "Strofe" una proposta di tonalità (anche per i lettori di schermo); l'ultima scheda aperta resta salvata
 - **Archivio condiviso** (Supabase, progetto Lorenzo Hub, schema `satb`)
-  - Sopra la partitura: il nome dell'armonizzazione aperta, se è salvata o ha modifiche non salvate, e i pulsanti **Salva**, **Salva con nome** e **Apri**
+  - In cima alla pagina: il titolo del brano, se è nell'archivio, salvato o con modifiche non salvate, e i pulsanti **Salva**, **Salva con nome** e **Apri**; Salva è in evidenza quando un brano dell'archivio ha modifiche che gli altri non vedono ancora
   - **Salva con nome** la mette nell'archivio con un nome e, se lo si vuole, il nome di chi la salva (resta ricordato nel browser). Se il nome è già usato lo dice, ma la aggiunge senza sostituire l'altra
   - **Salva** aggiorna quella aperta (Ctrl+S al computer, Ctrl+Maiusc+S per Salva con nome); se non è ancora nell'archivio chiede il nome. Se qualcun altro l'ha salvata dopo che l'hai aperta, non scrive sopra: dice chi e quando, e propone Salva con nome o Sovrascrivi
   - **Apri** mostra tutte le armonizzazioni dell'archivio, le più recenti prima, con tonalità, chi l'ha salvata e quando, e una ricerca per titolo o nome. Se nella pagina c'è qualcosa che andrebbe perso chiede prima conferma
@@ -78,7 +87,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - Uno scorrimento col dito non è mai preso per un tocco su una nota, nemmeno il tocco che ferma lo scorrimento per inerzia
   - "Segui l'ascolto" si può spegnere; vista, dimensione e questa scelta restano salvate
   - Elenco delle quinte e ottave parallele rimaste e delle note fuori estensione, battuta per battuta
-  - Esportazione MIDI, MusicXML e ABC (in uno ZIP)
+  - Esportazione dalla finestra **Esporta…**: tutto in uno ZIP, oppure MusicXML, MIDI o ABC da soli
 
 ## Come funziona il motore
 
@@ -127,7 +136,7 @@ python3 -m http.server 8000
 # poi http://localhost:8000
 ```
 
-Fuori da Claude i pulsanti scaricano direttamente i file `.mid`, `.musicxml` e `.abc`.
+Fuori da Claude la finestra Esporta… scarica anche i singoli file `.mid`, `.musicxml` e `.abc`.
 
 ## Test
 
@@ -145,7 +154,7 @@ Le prove nel browser usano Playwright con Chromium:
 node test/phone.js     # telefono 390×674 con tocco: sistemi interi, pizzico, evidenziazione, voci udibili, seguire, scorrimento col dito, tocco su una nota
 node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa, barra spaziatrice, vista salvata
 node test/layout.js    # impaginazione a varie larghezze e dimensioni: niente sillabe attaccate, niente fuori dal bordo
-node test/arrange-ui.js # strofe, difficoltà e idee armoniche, su computer e telefono
+node test/arrange-ui.js # strofe, difficoltà, idee armoniche e schede (pannello del telefono, Vista), su computer e telefono
 node test/cloud.js     # archivio condiviso con un finto Supabase: Salva, Salva con nome, Apri, conflitti, ricarica, rete assente, su computer e telefono
 node test/editor.js    # editor: trascinamento col dito, durate, accordi, testo, bozza salvata, Armonizza; foglio nuovo in 7/8 e chiave di basso con accordi a crome; tastiera al computer
 ```

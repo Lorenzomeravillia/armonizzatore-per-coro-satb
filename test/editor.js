@@ -107,10 +107,12 @@ const state = page => page.evaluate(() => {
     await page.click('#edLyrClose'); await sleep(250);
     await page.screenshot({ path: path.join(__dirname, 'shot-phone-editor-new.png') });
     await page.click('#edApply'); await sleep(1500);
-    const facts = await page.textContent('#facts');
-    console.log('nuova melodia nella pagina:', facts);
-    check(/^Prova/.test(facts) && /3 battute/.test(facts), 'nuova melodia armonizzata');
-    // foglio vuoto dalla pagina: 7/8 (3+2+2), chiave di basso; accordi a crome, più di uno per battuta
+    const facts = await page.textContent('#facts'), title = await page.textContent('#storeName');
+    console.log('nuova melodia nella pagina:', title, '·', facts);
+    check(title === 'Prova' && /3 battute/.test(facts), 'nuova melodia armonizzata');
+    check(!(await page.evaluate(() => document.documentElement.classList.contains('panel-on'))), 'dopo l\'editor il pannello è chiuso');
+    // foglio vuoto dalla pagina (scheda Melodia, sul telefono un pannello): 7/8 (3+2+2), chiave di basso; accordi a crome
+    await page.click('#tbMel'); await sleep(300);
     await page.click('#openEdNew'); await sleep(600);
     check(await page.isVisible('#edNew'), 'Melodia nuova apre il foglio nuovo');
     await page.fill('#edNewTitle', 'Danza'); await page.click('#edNewClef [data-clef="bass"]');
