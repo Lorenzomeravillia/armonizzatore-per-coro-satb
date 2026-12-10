@@ -240,7 +240,44 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       const re = A.proposeKey(base, st.opts.strofe, E.voiceSetup('esteso', st.opts.voci).ranges, st.opts.transpose);
       if (re.best.out === 0) prop = { t: re.now.out === 0 ? st.opts.transpose : re.best.t, key: re.now.out === 0 ? re.now.key : re.best.key, preset: 'esteso' };
     }
-    return { now: r.now, prop, base };
+    return { now: r.now, prop, base, sus: A.octaveSuspects(base.melody) };
+  }
+  // per ogni strofa con note fuori: le note più grave e più acuta della melodia (trasposta, nell'ottava scelta)
+  // e l'estensione di chi la canta
+  function fitSpan(f) {
+    const ranges = E.voiceSetup(st.opts.preset, st.opts.voci).ranges, ps = f.base.melody.filter(n => n.midi != null).map(n => n.midi + (st.opts.transpose || 0));
+    if (!ps.length) return [];
+    const lo = Math.min(...ps), hi = Math.max(...ps);
+    return f.now.verses.filter(v => v.low || v.high).map(v => ({ k: v.k, mv: v.mv, lo: lo + v.oct, hi: hi + v.oct, r: ranges[v.mv] }));
+  }
+  // «batt. 5» o «batt. 5–6» per un gruppo di note
+  const barSpan = (song, a, b) => {
+    const n = t => E.posLabel(song, t).replace(/ \(.*\)$/, '').replace('batt. ', '');
+    const x = n(a), y = n(Math.max(a, b - 1));
+    return 'batt. ' + (x === y ? x : x + '–' + y);
+  };
+  const OTT = ['', 'un\'ottava', 'due ottave', 'tre ottave', 'quattro ottave'];
+  const IVN = ['', 'un semitono', 'un tono', 'una terza minore', 'una terza maggiore', 'una quarta', 'un tritono', 'una quinta', 'una sesta minore', 'una sesta maggiore', 'una settima minore', 'una settima maggiore'];
+  const spanTxt = n => { const o = Math.floor(n / 12), r = n % 12; return !o ? IVN[r] : !r ? OTT[o] : OTT[o] + ' e ' + IVN[r]; };
+  // nome della nota con le alterazioni della tonalità del brano (trasposto)
+  const nmK = m => T.noteName(m, T.spellInKey(m, st.song ? st.song.key.fifths : 0));
+  // le note forse nell'ottava sbagliata, da aprire nell'editor già scelte (oct < 0: da abbassare)
+  function susOpen(dir) {
+    const f = st.fit, g = f && f.sus ? f.sus.filter(x => Math.sign(x.oct) === dir) : [];
+    if (!g.length) return;
+    const n = g.reduce((a, x) => a + x.n, 0), two = g.some(x => Math.abs(x.oct) > 1);
+    openEditor(false, null, {
+      select: g.map(x => [x.start, x.end]),
+      hint: (n === 1 ? '1 nota scelta' : n + ' note scelte') + ': ascoltale e, se sono nell\'ottava sbagliata, tocca 8ª' + (dir < 0 ? '↓' : '↑') + (two ? ' (anche due volte)' : '') + '.',
+    });
+  }
+  // allarga l'estensione di chi canta la melodia quanto basta per tutte le sue note
+  function fitWiden() {
+    const f = st.fit; if (!f) return;
+    const v = st.opts.voci;
+    for (const x of fitSpan(f)) v.ranges[x.mv] = [Math.max(NMIN, Math.min(x.r[0], x.lo)), Math.min(NMAX, Math.max(x.r[1], x.hi))];
+    vociChanged();
+    toast('Estensione allargata: la trovi nella scheda Coro, sotto «Voci che cantano».');
   }
   const VSEZ = ['soprani', 'contralti', 'tenori', 'bassi'];
   function semis(t) {
@@ -251,7 +288,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function fitUi() {
     const box = $('fit'), msg = $('fitMsg'), f = st.fit;
     msg.innerHTML = '';
-    $('strDot').hidden = !(f && f.prop);
+    $('strDot').hidden = !(f && (f.prop || f.now.out > 0 || (f.sus && f.sus.length)));
     $('transHint').textContent = '';
     if (!f) { box.hidden = true; return; }
     const many = f.now.verses.length > 1, lines = [];
@@ -274,15 +311,34 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         $('transHint').textContent = 'Consigliata: ' + (p.t > 0 ? '+' : '') + p.t + ' (' + k + '), perché la melodia stia nell\'estensione in tutte le strofe. La proposta è anche nella scheda Strofe.';
       }
     } else if (f.now.out > 0) {
-      lines.push('Nessuna tonalità fa entrare tutta la melodia in tutte le strofe: prova a darla a un\'altra sezione, o lascia qualche nota fuori.');
+      // perché nessuna tonalità basta: la melodia è più ampia dell'estensione di chi la canta
+      const wide = fitSpan(f).filter(x => x.hi - x.lo > x.r[1] - x.r[0]);
+      if (wide.length) {
+        const x = wide[0], nm = VSEZ[x.mv];
+        lines.push('Nessuna tonalità basta: la melodia va da ' + nmK(x.lo) + ' a ' + nmK(x.hi) + ' (' + spanTxt(x.hi - x.lo) + '), più dell\'estensione dei ' + nm + ' (' + nmK(x.r[0]) + '–' + nmK(x.r[1]) + ', ' + spanTxt(x.r[1] - x.r[0]) + ').');
+        lines.push(f.sus && f.sus.length ? 'Controlla prima le note segnalate qui sotto. Se la melodia è giusta così (la canta un solista che ci arriva), allarga l\'estensione dei ' + nm + ': l\'avviso sparisce e le altre voci non cambiano.'
+          : 'Se la melodia è giusta così (la canta un solista che ci arriva), allarga l\'estensione dei ' + nm + ': l\'avviso sparisce e le altre voci non cambiano. Altrimenti correggi la melodia nell\'editor.');
+      } else lines.push('Nessuna tonalità fa entrare tutta la melodia in tutte le strofe: prova a darla a un\'altra sezione, allarga l\'estensione nella scheda Coro o lascia qualche nota fuori.');
     } else if (cur) {
       lines.push('Brano trasposto ' + semis(cur) + ' (' + T.keyName(keyNow) + '): la melodia sta nell\'estensione in tutte le strofe.');
     }
+    // note forse nell'ottava sbagliata (salti di più di un'ottava)
+    const sus = f.sus || [], dn = sus.filter(x => x.oct < 0), up = sus.filter(x => x.oct > 0);
+    const cnt = g => g.reduce((a, x) => a + x.n, 0);
+    if (sus.length) {
+      const bars = [...new Set(sus.map(x => barSpan(f.base, x.start, x.end)))];
+      lines.push('Salti di più di un\'ottava nella melodia (' + bars.slice(0, 4).join(', ') + (bars.length > 4 ? '…' : '') + '): forse ' + (cnt(sus) === 1 ? 'una nota è scritta' : cnt(sus) + ' note sono scritte') + ' nell\'ottava sbagliata. Aprile nell\'editor già scelte, ascoltale e spostale di un\'ottava se serve.');
+    }
     for (const l of lines) { const q = document.createElement('p'); q.textContent = l; msg.appendChild(q); }
     box.hidden = !lines.length;
-    box.classList.toggle('ok', !f.prop && f.now.out === 0);
-    $('fitDo').hidden = !act;
-    $('fitApply').textContent = act;
+    box.classList.toggle('ok', !f.prop && f.now.out === 0 && !sus.length);
+    const wideBtn = !f.prop && f.now.out > 0 ? fitSpan(f)[0] : null;
+    $('fitApply').hidden = !act;
+    $('fitApply').textContent = act || '';
+    $('fitEdDn').hidden = !dn.length; $('fitEdDn').textContent = 'Nell\'editor: ' + (cnt(dn) === 1 ? '1 nota' : cnt(dn) + ' note') + ' forse troppo acut' + (cnt(dn) === 1 ? 'a' : 'e');
+    $('fitEdUp').hidden = !up.length; $('fitEdUp').textContent = 'Nell\'editor: ' + (cnt(up) === 1 ? '1 nota' : cnt(up) + ' note') + ' forse troppo grav' + (cnt(up) === 1 ? 'e' : 'i');
+    $('fitWide').hidden = !wideBtn; if (wideBtn) $('fitWide').textContent = 'Allarga l\'estensione dei ' + VSEZ[wideBtn.mv];
+    $('fitDo').hidden = !(act || dn.length || up.length || wideBtn);
   }
   function setStrofe(n) {
     const sf = st.opts.strofe;
@@ -916,8 +972,20 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('variant').textContent = st.seed ? 'Un\'altra soluzione (' + (st.seed + 1) + ')' : 'Un\'altra soluzione';
   }
   // esito in breve accanto al riepilogo: si vede subito dopo ogni cambio, e porta all'elenco
+  // le segnalazioni del motore più quelle sulla melodia scritta (salti di più di un'ottava); quelle sulla melodia
+  // hanno «Cosa fare», che porta alla spiegazione e alle proposte nella scheda Strofe
+  function allWarnings() {
+    const ws = st.res.warnings.map(w => /^La melodia (sale|scende)/.test(w.msg) ? Object.assign({ fit: true }, w) : w);
+    const sus = (st.fit && st.fit.sus) || [], tr = st.opts.transpose || 0;
+    for (const g of sus) {
+      const a = Math.abs(g.oct);
+      ws.push({ kind: 'warn', t: g.start, pos: E.posLabel(st.fit.base, g.start), fit: true,
+        msg: 'Salto di più di un\'ottava nella melodia' + (g.from != null ? ' (' + nmK(g.from + tr) + ' → ' + nmK(g.to + tr) + ')' : '') + ': forse ' + (g.n === 1 ? 'una nota scritta' : g.n + ' note scritte') + ' ' + (a > 1 ? 'due ottave ' : 'un\'ottava ') + (g.oct < 0 ? 'sopra' : 'sotto') });
+    }
+    return ws.sort((x, y) => x.t - y.t);
+  }
   function quality() {
-    const q = qualEl, ws = st.res.warnings, seen = new Set();
+    const q = qualEl, ws = allWarnings(), seen = new Set();
     let err = 0, warn = 0;
     for (const w of ws) { const k = w.pos + w.msg; if (seen.has(k)) continue; seen.add(k); if (w.kind === 'err') err++; else if (w.kind === 'warn') warn++; }
     const n = err + warn;
@@ -929,12 +997,17 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function checks() {
     quality();
     const ul = $('checks'); ul.innerHTML = '';
-    const ws = st.res.warnings;
-    const add = (kind, pos, text) => {
+    const ws = allWarnings();
+    const add = (kind, pos, text, fit) => {
       const li = document.createElement('li'); li.className = kind;
       const d = document.createElement('span'); d.className = 'd';
       const p = document.createElement('span'); p.className = 'p'; p.textContent = pos;
       const t = document.createElement('span'); t.textContent = text;
+      if (fit) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cosa'; b.textContent = 'Cosa fare ›';
+        b.addEventListener('click', () => openPanel('Str', 'fit'));
+        t.append(' ', b);
+      }
       li.append(d, p, t); ul.appendChild(li);
     };
     if (!st.song.chords.length) add('info', '', 'Nessun accordo: scrivili nella casella Accordi.');
@@ -945,14 +1018,18 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const seen = new Set();
     for (const w of ws.slice(0, 40)) {
       const k = w.pos + w.msg; if (seen.has(k)) continue; seen.add(k);
-      add(w.kind, w.pos, w.msg);
+      add(w.kind, w.pos, w.msg, w.fit);
     }
     if (ws.length > 40) add('info', '', 'e altre ' + (ws.length - 40) + ' segnalazioni');
   }
   function ladder() {
     const box = $('ladder'); box.innerHTML = '';
-    const LO = 36, HI = 84, pct = m => ((m - LO) / (HI - LO) * 100).toFixed(2) + '%';
+    // la scala va da Do2 a Do6, e si allarga (di ottava in ottava) se note o estensioni escono
     const sg = singing();
+    const all = [];
+    st.res.voices.forEach((evs, v) => { if (!sg[v]) return; all.push(...st.res.ranges[v]); for (const e of evs) if (e.midi != null) all.push(e.midi); });
+    const LO = Math.min(36, Math.floor((Math.min(...all) - 1) / 12) * 12), HI = Math.max(84, Math.ceil((Math.max(...all) + 1) / 12) * 12);
+    const pct = m => ((m - LO) / (HI - LO) * 100).toFixed(2) + '%';
     st.res.voices.forEach((evs, v) => {
       if (!sg[v]) return;
       const ps = evs.filter(e => e.midi != null);
@@ -967,9 +1044,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         const u = document.createElement('div'); u.className = 'u'; u.style.left = pct(lo); u.style.width = 'calc(' + pct(hi) + ' - ' + pct(lo) + ' + 4px)'; u.style.background = 'var(--v' + v + ')';
         tr.appendChild(u);
         const spl = ps.find(e => e.midi === lo).spell, sph = ps.find(e => e.midi === hi).spell;
-        const a = document.createElement('span'); a.className = 't'; a.style.left = pct(lo); a.textContent = T.noteName(lo, spl);
+        // le etichette vicino ai bordi restano dentro la fascia
+        const edge = (el, m) => { const x = (m - LO) / (HI - LO); if (x > 0.93) el.style.transform = 'translate(-100%,-50%)'; else if (x < 0.07) el.style.transform = 'translate(0,-50%)'; };
+        const a = document.createElement('span'); a.className = 't'; a.style.left = pct(lo); a.textContent = T.noteName(lo, spl); edge(a, lo);
         tr.appendChild(a);
-        if (hi - lo >= 5) { const b = document.createElement('span'); b.className = 't'; b.style.left = pct(hi); b.textContent = T.noteName(hi, sph); tr.appendChild(b); }
+        if (hi - lo >= 5) { const b = document.createElement('span'); b.className = 't'; b.style.left = pct(hi); b.textContent = T.noteName(hi, sph); edge(b, hi); tr.appendChild(b); }
         const out = ps.filter(e => e.midi < r[0] || e.midi > r[1]).length;
         if (out) nm.textContent += ' ⚠';
       }
@@ -977,7 +1056,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     });
     const sc = document.createElement('div'); sc.className = 'scale';
     const pad = document.createElement('div'); const line = document.createElement('div');
-    for (const m of [36, 48, 60, 72, 84]) { const s = document.createElement('span'); s.style.left = pct(m); s.textContent = 'Do' + (m / 12 - 1); line.appendChild(s); }
+    for (let m = LO; m <= HI; m += 12) { const s = document.createElement('span'); s.style.left = pct(m); s.textContent = 'Do' + (m / 12 - 1); line.appendChild(s); }
     sc.append(pad, line); box.appendChild(sc);
     const est = A.difficulty(st.song, st.res).filter(d => d.level >= 0), nh = st.res.voices.filter((e, v) => sg[v]).length;
     const LV = ['facile', 'media', 'impegnativa'];
@@ -1827,7 +1906,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     return (st.tab === 'abc' ? 'abc:' + $('abc').value : 'file:' + st.fileName + ':' + (st.fileSong ? st.fileSong.melody.length : 0)) + t;
   }
   // fresh: si apre sul foglio nuovo (chiave, tonalità, tempo); sheet: su un foglio dell'editor (il testo)
-  function openEditor(fresh, sheet) {
+  // more: altre scelte per l'editor (select: tratti di note da scegliere subito, hint: il messaggio)
+  function openEditor(fresh, sheet, more) {
     lyrClose();
     if (S.editor) S.editor.unlock();
     halt();
@@ -1840,7 +1920,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         doc = S.sketch.fromSong(src, src.chords.map(c => ({ start: c.start, sym: c.ch.sym })));
       }
     } catch (e) { doc = null; }
-    S.editor.open({ doc, from: pageSig(), onApply: applyFromEditor, fresh: fresh === true, sheet: doc ? sheet : null });
+    S.editor.open(Object.assign({ doc, from: pageSig(), onApply: applyFromEditor, fresh: fresh === true, sheet: doc ? sheet : null }, doc ? more : null));
   }
   function applyFromEditor(abc, doc, how) {
     if (how && how.nuovo) unlink();
@@ -1991,6 +2071,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     fitH = innerHeight; clearTimeout(rw); rw = setTimeout(() => { if (st.res) keepPlace(drawScore); }, 300);
   });
   ro.observe($('score'));
+  $('fitEdDn').addEventListener('click', () => susOpen(-1));
+  $('fitEdUp').addEventListener('click', () => susOpen(1));
+  $('fitWide').addEventListener('click', fitWiden);
   $('fitApply').addEventListener('click', () => {
     const p = st.fit && st.fit.prop;
     if (!p) return;

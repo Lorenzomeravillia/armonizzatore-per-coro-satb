@@ -135,6 +135,24 @@
     }
     setPending(ed.lastD);
   }
+  // un'ottava sopra o sotto: la nota scelta, le note scelte insieme o la nota ancora da inserire
+  function octTap(dir) {
+    const shift = sp => Object.assign({}, sp, { oct: sp.oct + dir });
+    if (ed.pending) { setPending(ed.pending.d + 7 * dir); return; }
+    if (ed.multi) {
+      if (!pitchMulti(n => shift(n.sp))) toast('Tocca prima nella partitura le note da spostare.');
+      else toast((ed.multi.length === 1 ? 'Nota spostata' : ed.multi.length + ' note spostate') + ' un\'ottava ' + (dir > 0 ? 'sopra' : 'sotto') + '.');
+      return;
+    }
+    const n = selNote();
+    if (n && n.p != null) {
+      const sp = shift(n.sp);
+      edit(() => { n.sp = sp; n.p = K.midiOf(sp); });
+      ed.lastD = K.dia(sp); keepInView(ed.lastD); blipMidi(n.p);
+      return;
+    }
+    toast('Scegli una nota (o più note con «Seleziona») da spostare di un\'ottava.');
+  }
   function delTap() {
     if (ed.pending) { ed.pending = null; renderPad(); renderUi(); return; }
     if (ed.multi) { delMulti(); return; }
@@ -673,6 +691,7 @@
     $('edOk').disabled = !ed.pending;
     $('edRepl').hidden = !(ed.pending && n);
     if (ed.pending && n) $('edRepl').textContent = 'Sostituisci con ' + K.nameOf(spOf(ed.pending));
+    $('edOct').hidden = !!ed.pending || !(n && n.p != null);
     $('edDel').disabled = !ed.pending && ed.sel < 0;
     $('edPrev').disabled = ed.sel < 0;
     $('edNext').disabled = ed.sel >= ns.length - 1;
@@ -703,6 +722,7 @@
     $('edOk').setAttribute('aria-label', 'Sostituisci le note scelte');
     $('edRepl').hidden = !(pend && N);
     if (pend && N) $('edRepl').textContent = 'Sostituisci ' + (N === 1 ? '' : N + ' note ') + 'con ' + pend;
+    $('edOct').hidden = !!pend || !sel.some(x => x.p != null);
     $('edSel').hidden = false; $('edSel').setAttribute('aria-pressed', 'true'); $('edSel').textContent = 'Fine';
     $('edDel').disabled = !ed.pending && !N;
     $('edPrev').disabled = false; $('edNext').disabled = false;
@@ -1129,12 +1149,25 @@
     requestAnimationFrame(() => {
       renderAll();
       if (ed.opts.fresh) openNew();
+      else if (ed.opts.select && ed.opts.select.length) preselect(ed.opts.select, ed.opts.hint);
       else if (ed.opts.sheet && SHEETS.includes(ed.opts.sheet) && notes().length) {
         openSheet(ed.opts.sheet);
         const ta = $('edLyrList').querySelector('textarea');
         if (ta && ed.opts.sheet === 'edLyr' && !matchMedia('(pointer: coarse)').matches) ta.focus();
       }
     });
+  }
+  // apertura con alcune note già scelte (per esempio quelle forse scritte nell'ottava sbagliata):
+  // spans [[inizio, fine], ...] in sedicesimi dall'inizio del brano
+  function preselect(spans, hint) {
+    const st0 = K.starts(ed.doc), ns = notes();
+    const list = ns.map((n, i) => i).filter(i => ns[i].p != null && spans.some(([a, b]) => st0[i] >= a && st0[i] < b));
+    if (!list.length) return;
+    ed.mAnchor = list[0]; ed.mFocus = list[list.length - 1];
+    enterMulti(list, 'kbd');
+    const el = $('edView').querySelector('.ed-sel');
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+    if (hint) toast(hint);
   }
   function close() {
     stopPlay();
@@ -1191,6 +1224,7 @@
     on('edUndo', undo); on('edRedo', redo);
     on('edPrev', () => move(-1)); on('edNext', () => move(1));
     on('edUp', () => stepTap(1)); on('edDown', () => stepTap(-1));
+    on('edOctUp', () => octTap(1)); on('edOctDn', () => octTap(-1));
     on('edFlat', () => accTap(-1)); on('edNat', () => accTap(0)); on('edSharp', () => accTap(1));
     on('edDel', delTap);
     on('edDot', dotTap); on('edRest', restTap); on('edOk', () => commit(ed.cur));
@@ -1269,6 +1303,8 @@
       if (e.target.closest && e.target.closest('input,textarea,select')) return;
       const k = e.key;
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      // Ctrl/Cmd + frecce su e giù: un'ottava
+      if ((e.ctrlKey || e.metaKey) && !ed.sheet && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); octTap(k === 'ArrowUp' ? 1 : -1); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || ed.sheet) return;
       const DK = { 3: 1, 4: 2, 5: 4, 6: 8, 7: 16 };
       let done = true;

@@ -55,6 +55,65 @@
     }
     return best;
   }
+  // ---------- note forse scritte nell'ottava sbagliata ----------
+  // Nelle melodie cantate i salti di più di un'ottava sono rarissimi: di solito è una nota (o un tratto) scritta
+  // un'ottava sopra o sotto, tipico di un MIDI ricavato da una registrazione. Si cerca, nota per nota, lo
+  // spostamento (0, ±1 o ±2 ottave) che toglie i salti di più di un'ottava spostando meno musica possibile,
+  // lasciando la linea più cantabile e le note vicine al registro del brano (programmazione dinamica): così torna
+  // anche una nota sola un'ottava sotto in una scala che scende, e un tratto un'ottava sopra viene riportato giù
+  // tutto insieme. Si segnalano solo i tratti che, con il resto già corretto, lascerebbero un salto di più di
+  // un'ottava: le ottave giuste (12 semitoni) non contano. Pesi tarati spostando di un'ottava tratti a caso dei brani
+  // di prova: nove volte su dieci torna proprio il tratto spostato, e nei brani giusti non si segnala niente.
+  // Restituisce i tratti consecutivi con lo stesso spostamento consigliato: { start, end (sedicesimi), n note,
+  // oct (-1: un'ottava sotto, +1 sopra…), from, to (midi del salto più grande che il tratto toglie) }.
+  function octaveSuspects(melody) {
+    const ns = (melody || []).filter(n => n.midi != null).slice().sort((a, b) => a.start - b.start);
+    if (ns.length < 3) return [];
+    // un salto di più di un'ottava costa tanto; oltre la quinta un poco, solo per scegliere la linea più cantabile
+    const big = d => { d = Math.abs(d); return (d > 12 ? 30 + 4 * (d - 12) : 0) + Math.max(0, d - 7); };
+    const huge = (a, b) => Math.abs(a.midi - b.midi) > 12;
+    if (!ns.some((n, i) => i && huge(n, ns[i - 1]))) return [];
+    const SH = [0, -12, 12, -24, 24];
+    // registro: la mediana delle altezze (pesata con le durate); oltre una sesta maggiore di distanza costa
+    const srt = ns.map(n => [n.midi, n.dur]).sort((a, b) => a[0] - b[0]), half = srt.reduce((t, x) => t + x[1], 0) / 2;
+    let acc = 0, med = srt[0][0];
+    for (const [m, d] of srt) { acc += d; if (acc >= half) { med = m; break; } }
+    const pen = (n, s) => (0.3 + 0.01 * Math.max(1, n.dur)) * Math.abs(s) / 12 + Math.max(0, Math.abs(n.midi + s - med) - 9);
+    let cost = SH.map(s => pen(ns[0], s));
+    const back = [];
+    for (let i = 1; i < ns.length; i++) {
+      const bk = [], nc = SH.map((s, j) => {
+        let best = Infinity, arg = 0;
+        SH.forEach((r, k) => {
+          const c = cost[k] + big(ns[i].midi + s - ns[i - 1].midi - r);
+          if (c < best - 1e-9) { best = c; arg = k; }
+        });
+        bk[j] = arg; return best + pen(ns[i], s);
+      });
+      back.push(bk); cost = nc;
+    }
+    let j = cost.indexOf(Math.min(...cost));
+    const sh = new Array(ns.length);
+    for (let i = ns.length - 1; i >= 0; i--) { sh[i] = SH[j]; if (i) j = back[i - 1][j]; }
+    const out = [];
+    ns.forEach((n, i) => {
+      if (!sh[i]) return;
+      const last = out[out.length - 1];
+      if (last && last.s === sh[i] && last.b === i - 1) { last.end = n.start + n.dur; last.n++; last.b = i; return; }
+      out.push({ start: n.start, end: n.start + n.dur, n: 1, oct: sh[i] / 12, s: sh[i], a: i, b: i });
+    });
+    // un tratto serve solo se, con il resto già corretto, senza spostarlo resterebbe un salto di più di un'ottava
+    const need = (g, i, j) => i >= 0 && j < ns.length && Math.abs(ns[j].midi + (j > g.b ? sh[j] : 0) - ns[i].midi - (i < g.a ? sh[i] : 0)) > 12;
+    const keep = out.filter(g => need(g, g.a - 1, g.a) || need(g, g.b, g.b + 1));
+    for (const g of keep) {
+      // il salto che il tratto toglie: quello d'ingresso se supera l'ottava, se no quello d'uscita
+      const pin = g.a > 0 ? [ns[g.a - 1].midi, ns[g.a].midi] : null, pout = g.b + 1 < ns.length ? [ns[g.b].midi, ns[g.b + 1].midi] : null;
+      const w = p => p ? Math.abs(p[1] - p[0]) : -1, p = w(pin) > 12 || w(pin) >= w(pout) ? pin : pout;
+      g.from = p ? p[0] : null; g.to = p ? p[1] : null;
+      delete g.s; delete g.a; delete g.b;
+    }
+    return keep;
+  }
   // ---------- la melodia nell'estensione della sezione che la canta ----------
   // con la trasposizione t (semitoni) e, per ogni strofa, l'ottava che expandVerses sceglierebbe:
   // quante note escono, troppo gravi o troppo acute, e di quanto
@@ -500,5 +559,5 @@
     });
   }
 
-  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, LINE, octaveFor, melodyFit, proposeKey };
+  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, LINE, octaveFor, melodyFit, proposeKey, octaveSuspects };
 })(globalThis.SATB = globalThis.SATB || {});
