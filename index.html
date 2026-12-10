@@ -205,6 +205,8 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .lyrhead span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lyrrow{display:flex;gap:8px;align-items:stretch}
 .lyrrow .btn{min-width:46px;font-size:22px;line-height:1}
+.lyrrow .key{min-width:40px;padding:0 6px}
+@media(max-width:380px){.lyrrow{gap:5px}.lyrrow .btn{min-width:38px}.lyrrow .key{min-width:34px}}
 .lyrrow input{flex:1;min-width:0;font:500 18px Inter,sans-serif;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink)}
 .lyrrow input:focus{outline:2px solid var(--v3);outline-offset:0}
 .lyrbar .hint{margin:6px 0 0;font-size:12.5px}
@@ -512,6 +514,11 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
 .edstart #openEdLyr{grid-column:1/-1}
 .edstart .btn{white-space:normal;padding:10px 8px;line-height:1.2}
 .lyrlist{display:grid;gap:10px}
+#edLyr .shead{position:sticky;top:-10px;z-index:2;margin-top:-10px;padding:10px 0 6px;background:var(--panel)}
+.lyrkeys{display:flex;gap:6px}
+.key{min-width:46px;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);font:600 22px/1 ui-monospace,Menlo,Consolas,monospace;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.key:active{background:var(--ink);color:var(--bg)}
+.sylrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
 .lyrlist .lh{display:flex;gap:8px;align-items:baseline}.lyrlist .lh span{font-weight:400;color:var(--mute);font-size:12.5px}
 .lyrlist textarea{font:16px/1.4 Inter,sans-serif}
 .edtoast{position:absolute;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 14px;border-radius:9px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:6;max-width:90%;text-align:center}
@@ -753,6 +760,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <p><b>Linee</b> (da Leggero): il passaggio cromatico e il basso walking non cambiano gli accordi, muovono una voce verso l'accordo dopo. Il basso walking cammina a semiminime nell'ultima battuta prima del cambio e arriva per grado; il walking cromatico ci mette almeno una nota fuori tonalità. Se con le voci della disposizione una linea creerebbe quinte o ottave parallele o striderebbe con la melodia, resta com'era e la riga dell'idea lo dice.</p>
         <p>Il risultato è una base corretta da rifinire: con melodie molto sincopate conviene aprire il MusicXML in MuseScore e sistemare ritmi e sillabe delle voci interne. Le terzine vengono arrotondate alla semicroma e i ritornelli non sono letti: il brano è trattato dall'inizio alla fine.</p>
         <p>Dal MIDI si prende una traccia per la melodia; gli accordi si leggono dagli eventi di testo con le sigle, da una traccia di accompagnamento oppure si scrivono nella casella. Dal MusicXML si leggono anche sigle e testo.</p>
+        <p><b>Dividi in sillabe</b> (nel foglio Testo dell'editor): incolla il testo italiano come lo scriveresti e un tocco lo divide in sillabe; con la spunta sulle vocali tra le parole, <i>gli ultimi</i> diventa <code>gli_ul-ti-mi</code> (una nota). È un primo passaggio: controlla le parole dubbie (<i>mi-o</i> o <i>mio</i>) e il conto delle note. I tasti <b>-</b> e <b>_</b> sopra il testo scrivono i due segni con un tocco.</p>
         <p><b>Testo dalla partitura</b>: un tocco su una sillaba della melodia apre in fondo una barra con quella sillaba da correggere. Invio, spazio o › passano alla nota dopo, il trattino in fondo (<code>fon-</code>) dice che la parola continua, <code>che_il</code> mette due sillabe sulla stessa nota, una casella vuota lascia la nota senza sillaba. La correzione va nella melodia della pagina (che diventa ABC, se veniva da un file), quindi la ritrovi anche nell'editor; accordi, strofe e scelte restano. Per ascoltare da un punto si tocca la nota, non la sillaba.</p>
         <p>Le modifiche si applicano da sole: la partitura si rifà appena cambi una scelta, o dopo un attimo di pausa mentre scrivi. Scorciatoie al computer: barra spaziatrice per ascoltare o fermare, Ctrl+S per salvare, Ctrl+Maiusc+S per salvare con nome, Ctrl+Invio per rifare subito l'armonizzazione.</p>
         <p>Partitura disegnata con abcjs (licenza MIT). Il motore di armonizzazione è scritto per questa pagina, sulla stessa impostazione dei progetti open source di armonizzazione a quattro parti (regole e programmazione dinamica).</p>
@@ -766,6 +774,8 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
   <div class="lyrrow">
     <button type="button" class="btn small" id="lyrPrev" aria-label="Nota prima">‹</button>
     <input type="text" id="lyrIn" aria-label="Sillaba" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
+    <button type="button" class="key" id="lyrKeyHy" aria-label="Trattino: la parola continua" title="Trattino: la parola continua">-</button>
+    <button type="button" class="key" id="lyrKeyUs" aria-label="Trattino basso: due sillabe sulla stessa nota" title="Trattino basso: due sillabe sulla stessa nota">_</button>
     <button type="button" class="btn small" id="lyrNext" aria-label="Nota dopo">›</button>
   </div>
   <p class="hint">Invio o spazio: nota dopo · <code>fon-</code> la parola continua · <code>che_il</code> due sillabe su una nota · vuota: nessuna sillaba</p>
@@ -864,8 +874,10 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <div class="chadv"><span>Dopo la scelta vai</span><div class="seg" id="edChAdv" role="group" aria-label="Dopo la scelta dell'accordo"><button type="button" data-adv="bar" aria-pressed="true">alla battuta dopo</button><button type="button" data-adv="beat" aria-pressed="false">al tempo dopo</button><button type="button" data-adv="stay" aria-pressed="false">resta qui</button></div></div>
     </div>
     <div class="edsh" id="edLyr" hidden role="region" aria-label="Testo">
-      <div class="shead"><h3>Testo</h3><span class="edsp"></span><button type="button" class="btn small" id="edLyrClose">Fatto</button><button type="button" class="btn small primary" id="edLyrGo">Armonizza</button></div>
+      <div class="shead"><h3>Testo</h3><span class="lyrkeys" role="group" aria-label="Segni del testo"><button type="button" class="key" id="edKeyHy" aria-label="Trattino: la parola continua" title="Trattino: la parola continua">-</button><button type="button" class="key" id="edKeyUs" aria-label="Trattino basso: due sillabe sulla stessa nota" title="Trattino basso: due sillabe sulla stessa nota">_</button></span><span class="edsp"></span><button type="button" class="btn small" id="edLyrClose">Fatto</button><button type="button" class="btn small primary" id="edLyrGo">Armonizza</button></div>
       <p class="hint">Una casella per strofa: scrivi o incolla il testo diviso in sillabe e ogni nota prende la sua, in ordine. Separa le sillabe di una parola con il trattino (<code>A-ma-zing</code>); due sillabe sulla stessa nota si uniscono con il trattino basso (<code>che_il</code>, <code>se_un</code>: nella partitura che‿il); un <code>_</code> staccato (<code>grace_ how</code>) tiene la sillaba anche sulla nota seguente, <code>*</code> lascia una nota senza sillaba.</p>
+      <div class="sylrow"><button type="button" class="btn small" id="edSyl">✂ Dividi in sillabe</button><label class="chk" for="edSylSin"><input type="checkbox" id="edSylSin" checked> Unisci le vocali tra le parole (<code>che_il</code>)</label></div>
+      <p class="hint">Incolla il testo come lo scriveresti (in italiano) e tocca <b>Dividi in sillabe</b>: le parole senza trattini si dividono da sole, poi correggi a mano i casi dubbi.</p>
       <div class="lyrlist" id="edLyrList"></div>
       <p><button type="button" class="btn small" id="edLyrAdd">+ Aggiungi una strofa</button></p>
     </div>
@@ -915,6 +927,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
 <script src="js/exporters.js"></script>
 <script src="js/arrange.js"></script>
 <script src="js/sketch.js"></script>
+<script src="js/sillabe.js"></script>
 <script src="js/synth.js"></script>
 <script src="js/sing.js"></script>
 <script src="js/mp3.js"></script>

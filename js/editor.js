@@ -24,7 +24,7 @@
   let saveT = 0;
   function persist(now) {
     clearTimeout(saveT);
-    const w = () => { try { localStorage.setItem(LS, JSON.stringify({ doc: ed.doc, sel: ed.sel, cur: ed.cur, fast: ed.fast, center: ed.center, from: ed.from, dirty: ed.dirty, chAdv: ed.chAdv })); } catch (e) { /* niente spazio */ } };
+    const w = () => { try { localStorage.setItem(LS, JSON.stringify({ doc: ed.doc, sel: ed.sel, cur: ed.cur, fast: ed.fast, center: ed.center, from: ed.from, dirty: ed.dirty, chAdv: ed.chAdv, sin: ed.sin })); } catch (e) { /* niente spazio */ } };
     if (now) w(); else saveT = setTimeout(w, 300);
   }
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
@@ -817,6 +817,7 @@
       head.className = 'lh';
       const ta = document.createElement('textarea');
       ta.rows = 3; ta.value = txt; ta.spellcheck = false; ta.setAttribute('autocapitalize', 'off');
+      ta.addEventListener('focus', () => { ed.lyrK = k; });
       const info = () => {
         const sl = K.lyricSlots(ta.value), n = sl.length;
         let tx = n + (n === 1 ? ' sillaba' : ' sillabe') + ' per ' + nb + ' note';
@@ -834,6 +835,41 @@
       lab.append(head, ta);
       box.appendChild(lab);
     });
+  }
+
+  // «Dividi in sillabe»: le parole scritte normalmente (senza trattini) diventano A-mo-re; con la sinalefe la vocale
+  // in fondo a una parola e quella all'inizio della seguente vanno sulla stessa nota (che_il). Si annulla con Annulla;
+  // cambiando la casella della sinalefe subito dopo, la divisione si rifà nell'altro modo.
+  function sylTap() {
+    const before = ed.doc.lyrics.slice();
+    const after = before.map(t => S.sillabe.testo(t, { sinalefe: $('edSylSin').checked }));
+    if (after.every((t, k) => t === before[k])) {
+      toast(before.some(t => t.trim()) ? 'Niente da dividere: le parole hanno già i trattini.' : 'Prima scrivi o incolla il testo, poi lo divido in sillabe.');
+      return;
+    }
+    ed.hist.push(snap()); ed.fut = [];
+    ed.doc.lyrics = after; ed.dirty = true;
+    ed.lastDiv = { before, after: after.slice() };
+    lyrUi(); renderScore(); renderUi(); persist();
+    toast('Diviso in sillabe: controlla le parole dubbie (mi-o o mio) e il conto delle note.');
+  }
+  function sylSin() {
+    ed.sin = $('edSylSin').checked; persist();
+    const d = ed.lastDiv;
+    if (!d || d.after.length !== ed.doc.lyrics.length || d.after.some((t, k) => t !== ed.doc.lyrics[k])) return;
+    ed.doc.lyrics = d.before.map(t => S.sillabe.testo(t, { sinalefe: ed.sin }));
+    d.after = ed.doc.lyrics.slice();
+    lyrUi(); renderScore(); persist();
+  }
+  // i tasti - e _ sopra il testo (sul telefono sono scomodi da trovare): il segno entra dove c'è il cursore
+  function lyrKey(ch) {
+    const tas = $('edLyrList').querySelectorAll('textarea');
+    const ta = tas[ed.lyrK] || tas[0];
+    if (!ta) return;
+    const a = ta.selectionStart, b = ta.selectionEnd;
+    if (document.activeElement !== ta) ta.focus({ preventScroll: true });
+    ta.setRangeText(ch, a, b, 'end');
+    ta.dispatchEvent(new Event('input'));
   }
 
   // ---------- impostazioni ----------
@@ -948,7 +984,7 @@
       buildPalette(); chordUi(); renderAll(true);
     }
     if (id === 'edNew') newUi();
-    if (id === 'edLyr') { ed.hist.push(snap()); ed.fut = []; if (!ed.doc.lyrics.length) ed.doc.lyrics = ['']; lyrUi(); renderUi(); $('edView').scrollTop = 0; }
+    if (id === 'edLyr') { ed.hist.push(snap()); ed.fut = []; if (!ed.doc.lyrics.length) ed.doc.lyrics = ['']; ed.lyrK = 0; $('edSylSin').checked = ed.sin !== false; lyrUi(); renderUi(); $('edView').scrollTop = 0; }
     if (id === 'edSet') setUi();
   }
   function closeSheet() {
@@ -1066,7 +1102,7 @@
     ed.opts = o || {};
     ed.newSheet = false; // foglio nuovo o melodia ripresa: un brano diverso da quello della pagina
     const saved = load();
-    if (saved) { ed.cur = saved.cur || 4; ed.fast = !!saved.fast; ed.chAdv = saved.chAdv || (saved.chAuto === false ? 'stay' : 'bar'); }
+    if (saved) { ed.cur = saved.cur || 4; ed.fast = !!saved.fast; ed.chAdv = saved.chAdv || (saved.chAuto === false ? 'stay' : 'bar'); ed.sin = saved.sin !== false; }
     $('edResume').hidden = true;
     ed.saved = null;
     if (saved && saved.doc && saved.from === ed.opts.from) {
@@ -1142,6 +1178,15 @@
     on('edChPlay', chPlay);
     on('edChordBtn', () => openSheet('edChords'));
     on('edLyrBtn', () => openSheet('edLyr'));
+    on('edSyl', sylTap);
+    $('edSylSin').addEventListener('change', sylSin);
+    for (const [id, ch] of [['edKeyHy', '-'], ['edKeyUs', '_']]) {
+      const b = $(id);
+      // il tocco non toglie il cursore (né la tastiera) dalla casella del testo
+      b.addEventListener('pointerdown', e => e.preventDefault());
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => lyrKey(ch));
+    }
     on('edTie', tieTap);
     on('edUndo', undo); on('edRedo', redo);
     on('edPrev', () => move(-1)); on('edNext', () => move(1));

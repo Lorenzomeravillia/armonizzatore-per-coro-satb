@@ -3,6 +3,7 @@
 // «Armonizza» torna alla pagina. Un MusicXML con <elision> si legge come una sillaba sola. «Legatura» su una nota
 // lunga che passa la stanghetta la divide in due note, e se ne abbassa una sola. Un tocco su una sillaba della
 // partitura della pagina apre la barra del testo: la correzione va nella melodia della pagina e nell'editor.
+// «Dividi in sillabe» divide un testo italiano scritto normalmente; i tasti - e _ scrivono i due segni con un tocco.
 const { chromium, devices } = require('playwright');
 const path = require('path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -171,6 +172,45 @@ const check = (ok, what) => { if (!ok) { bad++; console.log('ERRORE', what); } }
     const t3 = await page.evaluate(() => SATB.editor._state.doc.notes.map(x => x.d).join());
     check(t3 === '2,12,2,2,6', name + ' Annulla: ' + t3);
     await page.click('#edApply'); await sleep(1200);
+    // sillabazione automatica: il testo scritto normalmente si divide da solo, la sinalefe si toglie e si rimette
+    if (!(await page.isVisible('#abc'))) { await page.click('#tbMel'); await sleep(400); }
+    if (!(await page.isVisible('#abc'))) { await page.click('#tabAbc'); await sleep(200); }
+    await page.fill('#abc', 'X:1\nT:Sillabe\nM:4/4\nL:1/4\nK:C\n"C"C D E F | "G"G A B c | "C"c4 |]\n');
+    await sleep(1500);
+    if (name === 'phone' && !(await page.isVisible('#openEdLyr'))) { await page.click('#tbMel'); await sleep(400); }
+    await page.click('#openEdLyr'); await sleep(700);
+    const ta0 = '#edLyrList textarea >> nth=0';
+    await page.fill(ta0, 'Noi siamo gli ultimi del mondo'); await sleep(300);
+    const tapB = async sel => { if (name === 'phone') await page.tap(sel); else await page.click(sel); await sleep(350); };
+    await tapB('#edSyl');
+    const s1 = await page.inputValue(ta0), hs1 = await head();
+    check(s1 === 'Noi sia-mo gli_ul-ti-mi del mon-do' && /una per nota/.test(hs1), name + ' «Dividi in sillabe» ' + JSON.stringify([s1, hs1]));
+    await tapB('#edSylSin');
+    const s2 = await page.inputValue(ta0);
+    check(s2 === 'Noi sia-mo gli ul-ti-mi del mon-do', name + ' senza sinalefe: ' + s2);
+    await tapB('#edSylSin');
+    check(await page.inputValue(ta0) === s1, name + ' sinalefe rimessa');
+    if (name === 'phone') await page.screenshot({ path: path.join(__dirname, 'shot-phone-sillabe.png') });
+    // i tasti - e _: il segno entra dove c'è il cursore e il cursore resta nella casella
+    await page.fill(ta0, 'Noi sia-mo gli ul-ti-mi del mondo');
+    await page.focus(ta0);
+    await page.evaluate(() => { const t = document.querySelector('#edLyrList textarea'); const p = t.value.indexOf(' ul'); t.setSelectionRange(p, p + 1); });
+    await tapB('#edKeyUs');
+    await page.evaluate(() => { const t = document.querySelector('#edLyrList textarea'); t.setSelectionRange(t.value.length - 2, t.value.length - 2); });
+    await tapB('#edKeyHy');
+    const k1 = await page.evaluate(() => ({ v: document.querySelector('#edLyrList textarea').value, f: document.activeElement && document.activeElement.tagName, doc: SATB.editor._state.doc.lyrics[0] }));
+    check(k1.v === 'Noi sia-mo gli_ul-ti-mi del mon-do' && k1.f === 'TEXTAREA' && k1.doc === k1.v, name + ' tasti _ e - nel testo ' + JSON.stringify(k1));
+    await tapB('#edLyrGo'); await sleep(1500);
+    // nella barra sotto la partitura: - in fondo alla sillaba scelta e si passa alla nota dopo
+    check(await tapLyr('Noi'), name + ' sillaba "Noi" nella partitura');
+    await tapB('#lyrKeyHy');
+    const k2 = await bar();
+    check(k2.val === 'sia-' && /^Noi-sia-mo/.test(k2.w[0]) && k2.focus === 'lyrIn', name + ' tasto - nella barra: ' + JSON.stringify([k2.val, k2.w[0], k2.focus]));
+    await page.keyboard.type('se'); await tapB('#lyrKeyUs'); await page.keyboard.type('un'); await page.keyboard.press('Enter'); await sleep(250);
+    const k3 = await bar();
+    check(/Noi-se_un mo/.test(k3.w[0]), name + ' tasto _ nella barra: ' + k3.w[0]);
+    if (name === 'phone') await page.screenshot({ path: path.join(__dirname, 'shot-phone-tasti.png') });
+    await tapB('#lyrClose');
     check(!errs.length, name + ' errori: ' + errs.join(' | '));
     console.log(name, 'contatore:', h1, '· pagina:', (after.abc.match(/[^ ]* saved‿a[^ ]* [^ ]*/) || [''])[0]);
     await ctx.close();

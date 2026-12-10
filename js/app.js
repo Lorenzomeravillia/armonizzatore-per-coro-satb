@@ -795,7 +795,21 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       else if (/[^\s-]-$/.test(v)) lyrGo(1, lyrCommit(v));
     });
     // i pulsanti non tolgono la tastiera
-    for (const id of ['lyrPrev', 'lyrNext', 'lyrClose']) $(id).addEventListener('pointerdown', e => e.preventDefault());
+    for (const id of ['lyrPrev', 'lyrNext', 'lyrClose', 'lyrKeyHy', 'lyrKeyUs']) {
+      $(id).addEventListener('pointerdown', e => e.preventDefault());
+      $(id).addEventListener('mousedown', e => e.preventDefault());
+    }
+    // - e _ con un tocco: vanno dove c'è il cursore; con la sillaba tutta scelta (appena aperta) vanno in fondo
+    // (fon → fon- e si passa alla nota dopo; che → che_ e si continua a scrivere)
+    const key = ch => {
+      let a = inp.selectionStart, b = inp.selectionEnd;
+      if (a === 0 && b === inp.value.length && inp.value) a = b;
+      inp.focus({ preventScroll: true });
+      inp.setRangeText(ch, a, b, 'end');
+      inp.dispatchEvent(new Event('input'));
+    };
+    $('lyrKeyHy').addEventListener('click', () => key('-'));
+    $('lyrKeyUs').addEventListener('click', () => key('_'));
     $('lyrPrev').addEventListener('click', () => { lyrCommit(); lyrGo(-1); });
     $('lyrNext').addEventListener('click', () => lyrGo(1, lyrCommit()));
     $('lyrClose').addEventListener('click', lyrClose);
