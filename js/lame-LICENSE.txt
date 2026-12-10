@@ -1,5 +1,7 @@
 lamejs 1.2.1 (https://github.com/zhuker/lamejs), port in JavaScript di LAME (https://lame.sourceforge.io).
 Usato senza modifiche, come file separato (js/lame.min.js), secondo la licenza LGPL-3.0.
+Testo della licenza: https://www.gnu.org/licenses/lgpl-3.0.html — sorgenti di LAME: https://lame.sourceforge.io
+Qui sotto il file LICENSE distribuito con lamejs.
 
 Can I use LAME in my commercial program?  
 
