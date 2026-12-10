@@ -200,6 +200,16 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .zoom .btn.fit[aria-pressed=true]{background:color-mix(in srgb,var(--v3) 13%,var(--field));border-color:color-mix(in srgb,var(--v3) 45%,var(--line));color:var(--ink)}
 .viewbar .pinch{display:none;flex-basis:100%;margin-top:-2px}
 @media(pointer:coarse){.viewbar .pinch{display:block}}
+.lyrbar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;z-index:36;width:min(680px,100%);box-sizing:border-box;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;box-shadow:0 -12px 30px -16px rgba(0,0,0,.5);padding:8px max(12px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+.lyrhead{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:14px;color:var(--mute)}
+.lyrhead span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lyrrow{display:flex;gap:8px;align-items:stretch}
+.lyrrow .btn{min-width:46px;font-size:22px;line-height:1}
+.lyrrow input{flex:1;min-width:0;font:500 18px Inter,sans-serif;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink)}
+.lyrrow input:focus{outline:2px solid var(--v3);outline-offset:0}
+.lyrbar .hint{margin:6px 0 0;font-size:12.5px}
+.lyrmark{position:absolute;border:2px solid var(--v3);border-radius:7px;pointer-events:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--v3) 18%,transparent)}
+html.lyropen .pill{display:none}
 .pill{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:31;border:0;border-radius:999px;background:var(--hl);color:#15171c;font:600 15px Inter,sans-serif;padding:0 20px;min-height:46px;box-shadow:0 8px 24px -8px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}
 /* strofe */
 .strofe{display:grid;grid-template-columns:22px repeat(3,minmax(0,1fr));gap:6px;align-items:center}
@@ -535,7 +545,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
     <section class="sec" id="pnMel" role="tabpanel" aria-labelledby="tbMel">
       <h2 class="ph">Melodia</h2>
       <div class="edstart"><button type="button" class="btn primary" id="openEdNew">✎ Melodia nuova</button><button type="button" class="btn" id="openEd">✎ Correggi questa</button><button type="button" class="btn" id="openEdLyr">✎ Testo sillabato</button></div>
-      <p class="hint">Nell'editor tocchi il rigo all'altezza della nota, la senti e scegli la durata; le battute si sistemano da sole, accordi e testo si aggiungono dopo. <b>Testo sillabato</b>: scrivi o incolla il testo diviso in sillabe (<code>A-ma-zing grace</code>) e ogni nota prende la sua; due sillabe sulla stessa nota si uniscono con il trattino basso (<code>che_il</code>, nella partitura che‿il).</p>
+      <p class="hint">Nell'editor tocchi il rigo all'altezza della nota, la senti e scegli la durata; le battute si sistemano da sole, accordi e testo si aggiungono dopo. <b>Testo sillabato</b>: scrivi o incolla il testo diviso in sillabe (<code>A-ma-zing grace</code>) e ogni nota prende la sua; due sillabe sulla stessa nota si uniscono con il trattino basso (<code>che_il</code>, nella partitura che‿il). Per correggere una sillaba basta toccarla nella partitura qui sotto.</p>
       <div class="seg" role="group" aria-label="Origine della melodia">
         <button type="button" id="tabAbc" aria-pressed="true">Scrivi in ABC</button>
         <button type="button" id="tabFile" aria-pressed="false">Carica un file</button>
@@ -743,6 +753,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <p><b>Linee</b> (da Leggero): il passaggio cromatico e il basso walking non cambiano gli accordi, muovono una voce verso l'accordo dopo. Il basso walking cammina a semiminime nell'ultima battuta prima del cambio e arriva per grado; il walking cromatico ci mette almeno una nota fuori tonalità. Se con le voci della disposizione una linea creerebbe quinte o ottave parallele o striderebbe con la melodia, resta com'era e la riga dell'idea lo dice.</p>
         <p>Il risultato è una base corretta da rifinire: con melodie molto sincopate conviene aprire il MusicXML in MuseScore e sistemare ritmi e sillabe delle voci interne. Le terzine vengono arrotondate alla semicroma e i ritornelli non sono letti: il brano è trattato dall'inizio alla fine.</p>
         <p>Dal MIDI si prende una traccia per la melodia; gli accordi si leggono dagli eventi di testo con le sigle, da una traccia di accompagnamento oppure si scrivono nella casella. Dal MusicXML si leggono anche sigle e testo.</p>
+        <p><b>Testo dalla partitura</b>: un tocco su una sillaba della melodia apre in fondo una barra con quella sillaba da correggere. Invio, spazio o › passano alla nota dopo, il trattino in fondo (<code>fon-</code>) dice che la parola continua, <code>che_il</code> mette due sillabe sulla stessa nota, una casella vuota lascia la nota senza sillaba. La correzione va nella melodia della pagina (che diventa ABC, se veniva da un file), quindi la ritrovi anche nell'editor; accordi, strofe e scelte restano. Per ascoltare da un punto si tocca la nota, non la sillaba.</p>
         <p>Le modifiche si applicano da sole: la partitura si rifà appena cambi una scelta, o dopo un attimo di pausa mentre scrivi. Scorciatoie al computer: barra spaziatrice per ascoltare o fermare, Ctrl+S per salvare, Ctrl+Maiusc+S per salvare con nome, Ctrl+Invio per rifare subito l'armonizzazione.</p>
         <p>Partitura disegnata con abcjs (licenza MIT). Il motore di armonizzazione è scritto per questa pagina, sulla stessa impostazione dei progetti open source di armonizzazione a quattro parti (regole e programmazione dinamica).</p>
       </div>
@@ -750,6 +761,15 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
   </main>
 </div>
 <button type="button" class="pill" id="pill" hidden></button>
+<div class="lyrbar" id="lyrBar" hidden role="group" aria-label="Correggi il testo">
+  <div class="lyrhead"><span id="lyrPos" aria-live="polite"></span><button type="button" class="btn small primary" id="lyrClose">Fatto</button></div>
+  <div class="lyrrow">
+    <button type="button" class="btn small" id="lyrPrev" aria-label="Nota prima">‹</button>
+    <input type="text" id="lyrIn" aria-label="Sillaba" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
+    <button type="button" class="btn small" id="lyrNext" aria-label="Nota dopo">›</button>
+  </div>
+  <p class="hint">Invio o spazio: nota dopo · <code>fon-</code> la parola continua · <code>che_il</code> due sillabe su una nota · vuota: nessuna sillaba</p>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <dialog class="dlg" id="dlgSave" aria-labelledby="dlgSaveT">
   <form method="dialog" id="saveForm">

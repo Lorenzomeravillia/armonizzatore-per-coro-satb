@@ -435,6 +435,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     }
     st.zoomNow = z; viewUi();
     sysBoxes = null; fol.sys = -1;
+    if (lyr.open) lyrMark(false);
     if (!synth.playing) showCue();
   }
   // disegna; se un sistema esce dal bordo o ha le sillabe attaccate, le sue battute contano di più e si reimpagina
@@ -633,8 +634,172 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (!tp || e.pointerId !== tp.id || !st.res) return;
     if (performance.now() - tp.t > 700 || Math.abs(window.scrollY - tp.sy) > 3 || Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) return;
     const it = itemAt(e.clientX, e.clientY, e.target);
+    // una sillaba del testo: si corregge lì (le note si toccano per ascoltare da lì)
+    const hit = lyrHit(e.target, it);
+    if (hit) { lyrOpen(hit.k, hit.j); return; }
     if (it) play(it.t);
   });
+  scoreEl.addEventListener('click', () => { if (lyr.open && performance.now() - lyr.at < 600) $('lyrIn').focus(); });
+
+  // ---------- testo dalla partitura ----------
+  // Un tocco su una sillaba apre una barra con la sillaba da correggere; Invio, spazio o › passano alla nota dopo,
+  // il trattino in fondo dice che la parola continua. Il testo nuovo va nella melodia della pagina (diventa ABC,
+  // come quando si torna dall'editor), quindi anche l'editor e la casella del testo lo ritrovano. Le scelte,
+  // le strofe e la soluzione restano.
+  const lyr = { open: false, k: 0, j: 0, at: 0, shown: '', w: null };
+  // la nota j della melodia di partenza nella strofa k, con la sua sillaba (le strofe senza testo ripetono la prima)
+  function lyrInfo(k, j) {
+    const base = baseSong(), sec = st.arr && st.arr.sections[k];
+    const n = base && sec && base.melody[j];
+    if (!n) return null;
+    const nv = base.verses || 1, vk = k < nv ? k : 0;
+    const ly = n.lyrics ? n.lyrics[vk] : (vk === 0 ? n.lyric : null);
+    return { base, sec, n, vk, ly: ly && ly.text ? ly : null, t: sec.start + n.start };
+  }
+  const lyrShown = ly => ly ? String(ly.text).replace(/‿/g, '_') + (ly.syl === 'begin' || ly.syl === 'middle' ? '-' : '') : '';
+  // la sillaba toccata è quella della melodia in quel punto? (non le vocali delle voci che tengono l'accordo)
+  function lyrHit(target, it) {
+    const el = target && target.closest ? target.closest('.abcjs-lyric') : null;
+    if (!el || !it || !st.arr) return null;
+    const norm = x => String(x).replace(/[_*|‿~\s]+/g, ' ').replace(/[-\s]+$/, '').trim();
+    const txt = norm(el.textContent);
+    if (!txt) return null;
+    const k = st.arr.sections.findIndex(s => it.t >= s.start - 1e-6 && it.t < s.end);
+    const base = baseSong();
+    if (k < 0 || !base) return null;
+    const tb = it.t - st.arr.sections[k].start;
+    const j = base.melody.findIndex(n => n.start <= tb + 1e-6 && tb < n.start + n.dur - 1e-6);
+    const inf = j >= 0 ? lyrInfo(k, j) : null;
+    if (!inf || !inf.ly || norm(inf.ly.text) !== txt) return null;
+    return { k, j };
+  }
+  function lyrBar(t) {
+    const bars = E.allBars(st.song).filter(b => b < st.song.end);
+    let b = 0;
+    while (b + 1 < bars.length && bars[b + 1] <= t + 1e-6) b++;
+    return 'batt. ' + (E.hasPickup(st.song) ? b : b + 1);
+  }
+  function lyrOpen(k, j) {
+    if (lyr.open) lyrCommit();
+    // si corregge a musica ferma: riparte dal punto in cui era
+    if (synth.playing) pause();
+    lyr.open = true; lyr.k = k; lyr.j = j; lyr.at = performance.now();
+    if (!lyr.w) lyr.w = closer(() => { lyr.w = null; lyrClose(); });
+    $('lyrBar').hidden = false;
+    document.documentElement.classList.add('lyropen');
+    lyrShow(true); lyrPlace();
+    const inp = $('lyrIn');
+    inp.focus({ preventScroll: true }); inp.select();
+  }
+  function lyrShow(scroll) {
+    const inf = lyrInfo(lyr.k, lyr.j);
+    if (!inf) { lyrClose(); return; }
+    lyr.shown = lyrShown(inf.ly);
+    const inp = $('lyrIn');
+    inp.value = lyr.shown;
+    const n = st.arr.sections.length;
+    $('lyrPos').textContent = (n > 1 ? 'Strofa ' + (lyr.k + 1) + (inf.vk !== lyr.k ? ' (testo della 1ª)' : '') + ' · ' : '') + lyrBar(inf.t);
+    $('lyrPrev').disabled = lyr.k === 0 && lyr.j === 0;
+    $('lyrNext').disabled = lyr.k === n - 1 && lyr.j === inf.base.melody.length - 1;
+    lyrMark(scroll);
+  }
+  // scrive nella melodia della pagina le sillabe della casella (una o più, dalla nota scelta in poi);
+  // restituisce quante note ha usato
+  function lyrCommit(val) {
+    const inf = lyrInfo(lyr.k, lyr.j);
+    if (!inf) return 1;
+    val = val == null ? $('lyrIn').value : val;
+    if (val === lyr.shown) return 1;
+    const K = S.sketch, sl = K.lyricSlots(val);
+    let toks = sl.map(K.lyrTok);
+    if (!toks.length) { if (!lyr.shown) return 1; toks = [lyr.j > 0 ? '_' : '*']; }
+    if (toks.length === 1 && toks[0] === lyr.shown) return 1;
+    // la melodia di partenza (tonalità originale, accordi della riga) nel modello dell'editor, con il testo nuovo
+    const base = inf.base, cl = P.parseChordLine($('chords').value, base);
+    const src = Object.assign({}, base, { chords: cl.chords.length ? cl.chords : base.chords });
+    const doc = K.fromSong(src, src.chords.map(c => ({ start: c.start, sym: c.ch.sym })));
+    const tempo = +$('tempo').value;
+    if (tempo) doc.tempo = tempo;
+    while (doc.lyrics.length <= inf.vk) doc.lyrics.push('');
+    doc.lyrics[inf.vk] = K.lyrSetSlots(doc.lyrics[inf.vk], lyr.j, toks);
+    if (st.tab !== 'abc') { setTab('abc'); st.fileSong = null; st.fileName = ''; }
+    $('abc').value = K.toABC(doc).abc;
+    st.abcFor = null; st.abcChordSig = null;
+    startUi();
+    lyr.shown = toks.length === 1 ? toks[0] : lyr.shown;
+    runSoon(400);
+    return toks.length;
+  }
+  function lyrGo(dir, used) {
+    const base = baseSong(), m = base ? base.melody.length : 0, n = st.arr ? st.arr.sections.length : 0;
+    let k = lyr.k, j = lyr.j + (dir > 0 ? (used || 1) : -1);
+    while (j >= m && k + 1 < n) { j -= m; k++; }
+    if (j >= m) j = m - 1;
+    if (j < 0) { if (k > 0) { k--; j = m - 1; } else j = 0; }
+    lyr.k = k; lyr.j = j;
+    lyrShow(true);
+    const inp = $('lyrIn'); inp.focus({ preventScroll: true }); inp.select();
+  }
+  function lyrClose() {
+    if (!lyr.open) return;
+    lyrCommit();
+    lyr.open = false;
+    if (lyr.w) { const w = lyr.w; lyr.w = null; w.destroy(); }
+    $('lyrBar').hidden = true;
+    document.documentElement.classList.remove('lyropen');
+    $('lyrIn').blur();
+    lyrMark(false);
+  }
+  // il riquadro sulla nota e la sillaba che si stanno correggendo (nella voce con la melodia)
+  function lyrMark(scroll) {
+    const old = wrapEl.querySelector('.lyrmark');
+    if (old) old.remove();
+    if (!lyr.open || !st.map) return;
+    const inf = lyrInfo(lyr.k, lyr.j);
+    if (!inf) return;
+    const it = st.map.find(m => m.v === inf.sec.mv && !m.rest && Math.abs(m.t - inf.t) < 0.01);
+    if (!it) return;
+    const rs = markRects(it);
+    if (!rs.length) return;
+    const base = wrapEl.getBoundingClientRect();
+    const l = Math.min(...rs.map(q => q.l)), t = Math.min(...rs.map(q => q.t)), r = Math.max(...rs.map(q => q.r)), b = Math.max(...rs.map(q => q.b));
+    const d = document.createElement('i');
+    d.className = 'lyrmark';
+    d.style.left = (l - base.left - 6).toFixed(1) + 'px'; d.style.top = (t - base.top - 5).toFixed(1) + 'px';
+    d.style.width = (r - l + 12).toFixed(1) + 'px'; d.style.height = (b - t + 10).toFixed(1) + 'px';
+    wrapEl.appendChild(d);
+    if (scroll) {
+      const vv = window.visualViewport, top = (vv ? vv.offsetTop : 0) + playerH() + 8;
+      const bot = (vv ? vv.offsetTop + vv.height : window.innerHeight) - $('lyrBar').offsetHeight - 12;
+      if (t - 5 < top || b + 5 > bot) window.scrollBy({ top: (t + b) / 2 - (top + bot) / 2, behavior: 'instant' });
+    }
+  }
+  // con la tastiera del telefono aperta la barra sta subito sopra
+  function lyrPlace() {
+    if (!lyr.open) return;
+    const vv = window.visualViewport;
+    $('lyrBar').style.bottom = (vv ? Math.max(0, window.innerHeight - (vv.offsetTop + vv.height)) : 0) + 'px';
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', lyrPlace); visualViewport.addEventListener('scroll', lyrPlace); }
+  {
+    const inp = $('lyrIn');
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); lyrGo(1, lyrCommit()); }
+      else if (e.key === 'Escape') { e.preventDefault(); lyrClose(); }
+      else if (e.key === 'Tab') { e.preventDefault(); if (e.shiftKey) { lyrCommit(); lyrGo(-1); } else lyrGo(1, lyrCommit()); }
+    });
+    // spazio in fondo: nota dopo (su una casella vuota, senza cambiare niente); trattino in fondo: la parola continua
+    inp.addEventListener('input', () => {
+      const v = inp.value;
+      if (/\s$/.test(v)) { if (v.trim()) lyrGo(1, lyrCommit(v.trim())); else lyrGo(1); }
+      else if (/[^\s-]-$/.test(v)) lyrGo(1, lyrCommit(v));
+    });
+    // i pulsanti non tolgono la tastiera
+    for (const id of ['lyrPrev', 'lyrNext', 'lyrClose']) $(id).addEventListener('pointerdown', e => e.preventDefault());
+    $('lyrPrev').addEventListener('click', () => { lyrCommit(); lyrGo(-1); });
+    $('lyrNext').addEventListener('click', () => lyrGo(1, lyrCommit()));
+    $('lyrClose').addEventListener('click', lyrClose);
+  }
 
   // ---------- riepilogo, controlli, tessiture ----------
   function facts() {
@@ -811,7 +976,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('rew').innerHTML = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3.5" y="4" width="2.4" height="12" rx=".8"/><path d="M16.5 4v12L7 10z"/></svg>';
   const audible = v => synth.solo >= 0 ? synth.solo === v : !synth.mute[v];
   const coarse = matchMedia('(pointer: coarse)');
-  const idleHint = () => (coarse.matches ? 'Tocca' : 'Clicca') + (compact() ? ' una nota: parte da lì' : ' una nota per ascoltare da lì');
+  const idleHint = () => (coarse.matches ? 'Tocca' : 'Clicca') + (compact() ? ' una nota: parte da lì' : ' una nota per ascoltare da lì, una sillaba per correggerla');
   // note accese: solo quelle delle voci che si sentono davvero. Le note sono già colorate per voce,
   // quindi si accendono con un segno giallo da evidenziatore dietro testa, gambo e sillaba.
   let litItems = [], litCls = 'on';
@@ -1559,6 +1724,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }
   // fresh: si apre sul foglio nuovo (chiave, tonalità, tempo); sheet: su un foglio dell'editor (il testo)
   function openEditor(fresh, sheet) {
+    lyrClose();
     if (S.editor) S.editor.unlock();
     halt();
     let doc = null;

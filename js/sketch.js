@@ -110,6 +110,23 @@
       return t.slice(0, p) + '_' + (SYLCH(t[p]) ? ' ' : '') + t.slice(p);
     });
   }
+  // la sillaba di un posto come si scrive nella casella del testo (che_il, fon-, _ o *)
+  const lyrTok = s => s.hold ? '_' : s.skip ? '*' : s.t.replace(/‿/g, '_') + (s.h ? '-' : '');
+  // scrive le sillabe toks (come nella casella) dal posto j in poi, al posto di quelle che c'erano: il resto del
+  // testo (a capo, spazi, le altre sillabe) non cambia. Oltre la fine del testo le note in mezzo restano senza (*)
+  function lyrSetSlots(text, j, toks) {
+    text = String(text || '');
+    let sl = lyricSlots(text);
+    while (sl.length < j + toks.length) { text = text.replace(/\s+$/, '') + (text.trim() ? ' ' : '') + '*'; sl = lyricSlots(text); }
+    for (let q = toks.length - 1; q >= 0; q--) {
+      const s = sl[j + q], tk = toks[q];
+      let rep = tk;
+      if (!/-$/.test(tk) && SYLCH(text[s.e]) || tk === '_' && text[s.e] === '_') rep += ' ';
+      if (s.a > 0 && SYLCH(text[s.a - 1])) rep = ' ' + rep;
+      text = text.slice(0, s.a) + rep + text.slice(s.e);
+    }
+    return text;
+  }
   // una nota in meno che riceve una sillaba, al posto k: se lì c'era solo un _ o un *, si toglie
   function lyrDropHold(doc, k) {
     doc.lyrics = (doc.lyrics || []).map(t => {
@@ -473,5 +490,5 @@
     }
     return out;
   }
-  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, lyrInsertHold, lyrDropHold, splitAt, splitNote, bearers, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
+  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, lyrTok, lyrSetSlots, lyrInsertHold, lyrDropHold, splitAt, splitNote, bearers, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
 })(globalThis.SATB = globalThis.SATB || {});

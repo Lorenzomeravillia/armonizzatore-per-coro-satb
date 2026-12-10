@@ -141,7 +141,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const low = document.getElementById('side').getBoundingClientRect().top;
     const n = notes.find(e => { const r = e.getBoundingClientRect(); return r.top > 200 && r.bottom < low - 20; });
     if (!n) return null;
-    const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom - 4, cls: n.getAttribute('class') };
+    // sulla testa della nota: un tocco sulla sillaba apre la correzione del testo
+    const h = n.querySelector('.abcjs-notehead') || n;
+    const r = h.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, cls: n.getAttribute('class') };
   });
   if (target) {
     await page.touchscreen.tap(target.x, target.y); await sleep(500);

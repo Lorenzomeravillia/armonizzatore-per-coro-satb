@@ -72,5 +72,22 @@ const en = S.sing.word(['of‿the'], 'en')[0].join(' ');
 if (en !== 'V v D @') fail('pronuncia of‿the', en);
 if (S.sing.detect(['che‿il', 'mio', 'a', 'mo', 're']) !== 'it') fail('lingua con le sillabe unite');
 
+// 6. una sillaba corretta dalla partitura: cambia solo quella (o quelle incollate), il resto del testo resta com'è
+const set = (t, j, toks) => K.lyrSetSlots(t, j, toks);
+eq('una sillaba', set('A-ma-zing_ grace how\nsweet the', 4, ['dolce']), 'A-ma-zing_ dolce how\nsweet the');
+eq('dentro una parola', set('A-ma-zing_ grace how', 1, ['mmm-']), 'A-mmm-zing_ grace how');
+eq('la parola finisce', set('A-ma-zing_ grace how', 1, ['ma']), 'A-ma zing_ grace how');
+eq('al posto della tenuta', set('A-ma-zing_ grace how', 3, ['ah']), 'A-ma-zing ah grace how');
+eq('nessuna sillaba', set('a-mo-re', 1, ['_']), 'a-_ re');
+eq('nessuna sillaba prima di una tenuta', set('gior-no_ ah', 1, ['_']), 'gior-_ _ ah');
+eq('unite', set('che_il mio', 0, ['se_un']), 'se_un mio');
+eq('più sillabe', set('la la', 1, ['li-', 'lo']), 'la li- lo');
+eq('oltre la fine', set('a b', 4, ['x-', 'y']), 'a b * * x- y');
+eq('ritorno', slots(set('fon-do spez-ze', 2, ['rot-'])), ['fon-', 'do', 'rot-', 'ze']);
+for (const [t, k] of [['A-ma-zing_ grace how', 2], ['che_il mio a-mo-re', 0], ['se_un gior-no_ ah', 3]]) {
+  const sl = K.lyricSlots(t);
+  eq('stesso testo ' + k, slots(set(t, k, [K.lyrTok(sl[k])])), slots(t));
+}
+
 console.log(fails ? fails + ' errori' : 'testo sillabato ok');
 process.exit(fails ? 1 : 0);

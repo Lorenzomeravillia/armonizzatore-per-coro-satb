@@ -1,7 +1,8 @@
 // Prova del testo sillabato nella pagina (telefono e computer): «Testo sillabato» apre l'editor sul testo,
 // il contatore dice quante sillabe mancano, saved_a mette due sillabe sulla stessa nota (saved‿a nella partitura),
 // «Armonizza» torna alla pagina. Un MusicXML con <elision> si legge come una sillaba sola. «Legatura» su una nota
-// lunga che passa la stanghetta la divide in due note, e se ne abbassa una sola.
+// lunga che passa la stanghetta la divide in due note, e se ne abbassa una sola. Un tocco su una sillaba della
+// partitura della pagina apre la barra del testo: la correzione va nella melodia della pagina e nell'editor.
 const { chromium, devices } = require('playwright');
 const path = require('path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -55,6 +56,78 @@ const check = (ok, what) => { if (!ok) { bad++; console.log('ERRORE', what); } }
     check(after.lyr.filter(t => t === 'saved‿a').length >= 1, name + ' partitura della pagina: ' + after.lyr.slice(0, 14).join(' '));
     // dopo saved‿a la sillaba tenuta e wretch restano al loro posto: "a" non scivola sulla nota dopo
     check(!after.lyr.includes('a'), name + ' nessuna "a" staccata dopo saved‿a');
+    // il testo si corregge anche dalla partitura della pagina: un tocco su una sillaba apre la barra
+    const tapLyr = async (txt, nth) => {
+      const q = await page.evaluate(([txt, nth]) => {
+        const els = [...document.querySelectorAll('#score .abcjs-lyric')].filter(e => e.textContent.replace(/[-\s]+$/, '') === txt);
+        const e = els[nth || 0];
+        if (!e) return null;
+        e.scrollIntoView({ block: 'center' });
+        const r = e.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, [txt, nth]);
+      if (!q) return false;
+      await sleep(250);
+      if (name === 'phone') await page.touchscreen.tap(q.x, q.y); else await page.mouse.click(q.x, q.y);
+      await sleep(450);
+      return true;
+    };
+    const bar = () => page.evaluate(() => ({
+      open: !document.getElementById('lyrBar').hidden, val: document.getElementById('lyrIn').value,
+      pos: document.getElementById('lyrPos').textContent, focus: document.activeElement && document.activeElement.id,
+      mark: !!document.querySelector('.lyrmark'),
+      // il testo delle strofe della melodia della pagina, come lo scrive l'editor
+      w: SATB.sketch.fromSong(SATB.parsers.parseABC(document.getElementById('abc').value), []).lyrics,
+      lyr: [...document.querySelectorAll('#score .abcjs-lyric')].map(e => e.textContent),
+    }));
+    check(await tapLyr('sweet'), name + ' sillaba "sweet" nella partitura');
+    const b0 = await bar();
+    check(b0.open && b0.val === 'sweet' && b0.focus === 'lyrIn' && b0.mark, name + ' barra del testo aperta su "sweet" ' + JSON.stringify(b0).slice(0, 200));
+    await page.keyboard.type('dolce'); await page.keyboard.press('Enter'); await sleep(250);
+    const b1 = await bar();
+    check(b1.val === 'the' && /sweet/.test(b1.w.join()) === false && /how dolce the sound/.test(b1.w[0]), name + ' Invio scrive "dolce" e passa a "the" ' + JSON.stringify(b1.w));
+    // trattino in fondo: la parola continua e si passa da soli alla nota dopo; spazio su una sillaba scelta: la si lascia
+    await page.keyboard.type('a-'); await sleep(250);
+    const b2 = await bar();
+    check(b2.val === 'sound' && /dolce a-sound that/.test(b2.w[0]), name + ' "a-" passa alla nota dopo ' + JSON.stringify([b2.val, b2.w[0]]));
+    await page.keyboard.type(' '); await sleep(250);
+    const b3 = await bar();
+    check(b3.val === 'that' && b3.w[0] === b2.w[0], name + ' spazio: nota dopo senza cambiare ' + JSON.stringify([b3.val, b3.w[0]]));
+    await sleep(900);
+    const b4 = await bar();
+    check(b4.lyr.includes('dolce') && b4.lyr.some(t => /^a-?$/.test(t.trim())) && b4.open && b4.mark, name + ' la partitura ridisegnata con "dolce" e la barra ancora aperta ' + b4.lyr.slice(0, 12).join(' '));
+    if (name === 'phone') await page.screenshot({ path: path.join(__dirname, 'shot-phone-testo-partitura.png') });
+    // seconda strofa (la seconda riga w:)
+    if (await tapLyr('taught')) {
+      const b5 = await bar();
+      check(b5.val === 'taught' && /^Strofa 2/.test(b5.pos), name + ' sillaba della strofa 2 ' + JSON.stringify([b5.val, b5.pos]));
+      await page.keyboard.type('told'); await page.keyboard.press('Enter'); await sleep(250);
+      const b6 = await bar();
+      check(/that told my/.test(b6.w[1]) && /dolce a-sound/.test(b6.w[0]), name + ' strofa 2 corretta ' + JSON.stringify(b6.w));
+    } else check(false, name + ' nessun "taught" nella partitura');
+    await page.click('#lyrClose'); await sleep(300);
+    const b7 = await bar();
+    check(!b7.open && !b7.mark, name + ' «Fatto» chiude la barra');
+    // una nota (non la sillaba) parte ancora da lì
+    const nh = await page.evaluate(() => {
+      const e = [...document.querySelectorAll('#score .abcjs-note .abcjs-notehead')].find(x => { const r = x.getBoundingClientRect(); return r.top > 120 && r.bottom < innerHeight - 160; });
+      if (!e) return null;
+      const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    });
+    if (nh) {
+      if (name === 'phone') await page.touchscreen.tap(nh.x, nh.y); else await page.mouse.click(nh.x, nh.y);
+      await sleep(500);
+      const pl = await page.evaluate(() => ({ lab: document.getElementById('play').getAttribute('aria-label'), bar: !document.getElementById('lyrBar').hidden }));
+      check(pl.lab === 'Pausa' && !pl.bar, name + ' tocco su una nota: si ascolta da lì ' + JSON.stringify(pl));
+      if (pl.lab === 'Pausa') await page.click('#play');
+    } else check(false, name + ' nessuna testa di nota in vista');
+    // l'editor ritrova il testo corretto
+    if (name === 'phone' && !(await page.isVisible('#openEdLyr'))) { await page.click('#tbMel'); await sleep(400); }
+    await page.click('#openEdLyr'); await sleep(700);
+    const tx = await page.evaluate(() => [...document.querySelectorAll('#edLyrList textarea')].map(t => t.value));
+    check(/dolce a-sound/.test(tx[0]) && /that told my/.test(tx[1] || ''), name + ' l\'editor ha il testo corretto ' + JSON.stringify(tx));
+    await page.click('#edClose'); await sleep(400);
+    if (name === 'phone' && await page.isVisible('#sheet')) { /* il pannello resta com'era */ }
     // MusicXML con due sillabe sulla stessa nota
     const xmlText = await page.evaluate(() => {
       const xml = '<?xml version="1.0"?><score-partwise version="3.1"><part-list><score-part id="P1"><part-name>S</part-name></score-part></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time></attributes>'
