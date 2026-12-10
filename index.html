@@ -139,7 +139,17 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .vc .so[aria-pressed=true]{background:var(--hl);color:#15171c}
 .pos{margin-left:auto;font-size:13px;color:#b9bdc8;text-align:right;flex:1 1 0;min-width:0;line-height:1.25;max-height:2.5em;overflow:hidden}
 .vbtn{display:none}
-@media(max-width:1399px){.player{row-gap:6px;padding-top:8px;padding-bottom:8px}.pos{order:2}.mix{order:3;width:100%}.vc button{min-height:34px}}
+/* Aggiorna: sempre in vista; acceso finché c'è una modifica da applicare */
+.upd{display:flex;align-items:center;gap:6px;min-height:38px;padding:0 12px;border:1px solid #3a3f4b;border-radius:9px;background:#23262e;color:#fff;font:600 13px Inter,sans-serif;cursor:pointer;flex:none}
+.upd svg{width:15px;height:15px;flex:none}
+.upd.due{background:var(--hl);border-color:var(--hl);color:#15171c}
+.supd{display:inline-flex;align-items:center;gap:5px}
+.supd svg{width:14px;height:14px;flex:none}
+.supd.due{background:var(--hl);border-color:var(--hl);color:#15171c}
+.upd.done svg,.supd.done svg{animation:updspin .5s ease-out}
+@keyframes updspin{from{transform:rotate(-300deg)}}
+@media(prefers-reduced-motion:reduce){.upd.done svg,.supd.done svg{animation:none}}
+@media(max-width:1399px){.player{row-gap:6px;padding-top:8px;padding-bottom:8px}.pos{order:2}.player .upd{order:2}.mix{order:3;width:100%}.vc button{min-height:34px}}
 /* vista della partitura */
 .viewbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:0 max(3vw,16px) 12px}
 .vsel{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500}
@@ -321,6 +331,8 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 .tempo .eq{display:none}
 .tempo input{width:50px;padding:6px 5px}
 .pos{font-size:12px}
+.player .upd{padding:0 10px}.player .upd span{display:none}
+.supd span{display:none}.supd{padding:7px 10px}
 /* intestazione bassa anche col telefono in orizzontale */
 .top{padding:10px 14px;flex-wrap:nowrap;gap:10px}
 .top h1{font-size:19px}
@@ -469,7 +481,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <button type="button" role="tab" id="tbCoro" aria-controls="pnCoro" aria-selected="false" tabindex="-1">Coro</button>
     </div>
     <div class="spanels" id="spanels">
-      <div class="shead"><span class="grab" aria-hidden="true"></span><span id="sheetT" aria-hidden="true">Melodia</span><span class="acts"><button type="button" class="btn small" id="sheetPlay"></button><button type="button" class="btn small" id="sheetClose">Chiudi</button></span></div>
+      <div class="shead"><span class="grab" aria-hidden="true"></span><span id="sheetT" aria-hidden="true">Melodia</span><span class="acts"><button type="button" class="btn small supd" id="sheetUpd" title="Applica subito le modifiche e riscrivi le voci" aria-label="Aggiorna l'armonizzazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20.5 3.5v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Aggiorna</span></button><button type="button" class="btn small" id="sheetPlay"></button><button type="button" class="btn small" id="sheetClose">Chiudi</button></span></div>
     <section class="sec" id="pnMel" role="tabpanel" aria-labelledby="tbMel">
       <h2 class="ph">Melodia</h2>
       <div class="edstart"><button type="button" class="btn primary" id="openEdNew">✎ Melodia nuova</button><button type="button" class="btn" id="openEd">✎ Correggi questa</button></div>
@@ -525,7 +537,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p><button type="button" class="btn small" id="plan">Proponi un piano per le strofe</button></p>
       <details class="legend">
         <summary>Che cosa cambia tra i colori e gli stili</summary>
-        <p class="hint"><b>Semplice</b>: gli accordi come li hai scritti. <b>Colorito</b>: seste, none e settime, quarta e sesta e ritardi alle cadenze, la voce vicina alla melodia a terze parallele, note di passaggio nel basso. <b>Ricco</b>: in più una idea armonica ogni quattro battute (dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno) e ritardi nelle voci. <b>Audace</b>: due idee ogni quattro battute, anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni.</p>
+        <p class="hint"><b>Semplice</b>: gli accordi come li hai scritti, nessuna idea armonica. <b>Leggero</b>: note di passaggio, la voce vicina alla melodia a terze parallele e al più un tocco di colore ogni otto battute (sesta o nona, quarta e sesta o ritardo alla cadenza). <b>Colorito</b>: i tocchi di colore ogni quattro battute. <b>Ricco</b>: in più dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno, e ritardi nelle voci. <b>Molto ricco</b>: due idee ogni quattro battute. <b>Audace</b>: anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni, cromatismi nelle voci. Ogni colore propone solo le idee adatte a sé; le puoi togliere tutte o una per una, e quelle tolte non vengono rimpiazzate.</p>
         <p class="hint"><b>Insieme</b>: tutte le voci cantano le sillabe con la melodia. <b>Tenuti</b>: le altre voci tengono l'accordo su una vocale finché cambia.</p>
       </details>
     </section>
@@ -580,6 +592,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <button type="button" class="vbtn" id="voicesBtn" aria-expanded="false" aria-controls="mix"></button>
       <div class="mix" id="mix"></div>
       <span class="pos" id="pos" aria-live="off"></span>
+      <button type="button" class="upd" id="upd" title="Applica subito le modifiche (accordi, colori, idee) e riscrivi le voci" aria-label="Aggiorna l'armonizzazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20.5 3.5v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Aggiorna</span></button>
     </div>
     <div class="head">
       <p class="facts" id="facts"><button type="button" class="qual" id="quality" hidden></button></p>
@@ -619,6 +632,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
           <p class="hint" id="ideasHint">Spunta un'idea per usarla, togli la spunta per tornare all'accordo scritto; ▶ fa sentire quel punto.</p>
           <span class="acts">
             <button type="button" class="btn small" id="ideasAll" aria-pressed="false">Mostra le alternative</button>
+            <button type="button" class="btn small" id="ideasNone" hidden>Togli tutte</button>
             <button type="button" class="btn small" id="ideasReset" hidden>Torna alle scelte automatiche</button>
           </span>
         </div>

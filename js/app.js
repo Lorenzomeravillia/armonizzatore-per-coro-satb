@@ -33,7 +33,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     tab: 'abc', abcFor: null, abcSong: null, abcChordSig: null, fileSong: null, fileName: '', mid: null, xml: null,
     baseTempoFor: null, song: null, res: null, seed: 0, map: [], systems: [], visual: null, at: 0,
     view: { v: 2, layout: 'full', zoom: 'auto', follow: true, ideasAll: false }, fitZoom: 0, zoomNow: 1, arr: null,
-    opts: { preset: 'amatoriale', inv: true, transpose: 0, padSyl: 'Uh', diff: 1, strofe: [{ colore: 1, mv: 0, mode: 'homo' }], choices: {} },
+    opts: { preset: 'amatoriale', inv: true, transpose: 0, padSyl: 'Uh', diff: 1, strofe: [{ colore: 0, mv: 0, mode: 'homo' }], choices: {}, cv: 2 },
     cloud: null, // armonizzazione dell'archivio condiviso a cui va "Salva": { id, titolo, versione, autore, modificato_da, updated_at, sig }
   };
   const OPTS0 = JSON.stringify(st.opts);
@@ -230,17 +230,20 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function plan() { planSet(); strofeUi(); run(); }
   function planSet() {
     const n = st.opts.strofe.length;
-    const P = n === 1 ? [[2, 0, 'homo']] : n === 2 ? [[1, 0, 'homo'], [2, 0, 'homo']]
-      : [[1, 0, 'homo']].concat(Array.from({ length: n - 2 }, (_, i) => i % 2 === 0 ? [2, 2, 'homo'] : [1, 0, 'pad']), [[2, 0, 'homo']]);
+    // colori: 2 Colorito, 3 Ricco
+    const P = n === 1 ? [[3, 0, 'homo']] : n === 2 ? [[2, 0, 'homo'], [3, 0, 'homo']]
+      : [[2, 0, 'homo']].concat(Array.from({ length: n - 2 }, (_, i) => i % 2 === 0 ? [3, 2, 'homo'] : [2, 0, 'pad']), [[3, 0, 'homo']]);
     st.opts.strofe = P.map(([colore, mv, mode]) => ({ colore, mv, mode }));
     if (P.some(p => p[2] === 'pad') && !st.opts.padSyl) st.opts.padSyl = 'Mm';
     st.opts.choices = {};
   }
-  // brano nuovo: tante strofe quante ne ha il testo, con un piano tipico; scelte a mano azzerate
+  // brano nuovo: tante strofe quante ne ha il testo, tutte semplici (gli accordi scritti, senza idee armoniche):
+  // colori e voci si scelgono nella scheda Strofe o con "Proponi un piano"; scelte a mano azzerate
   function newSongStrofe(base) {
     const n = Math.max(1, Math.min(6, (base && base.verses) || 1));
     st.opts.choices = {};
-    if (n !== st.opts.strofe.length) { setStrofe(n); if (n > 1) planSet(); }
+    st.opts.strofe = Array.from({ length: n }, () => ({ colore: 0, mv: 0, mode: 'homo' }));
+    strofeUi();
   }
   function fillTranspose(song) {
     const sel = $('transpose'), cur = st.opts.transpose;
@@ -272,6 +275,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
 
   let lastKeyFor = null;
   function run() {
+    clearTimeout(runT); setDue(false);
     const resume = synth.playing ? synth.position() : null;
     const msg = $('chordMsg');
     msg.textContent = ''; msg.className = 'msg';
@@ -309,8 +313,17 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (resume != null && resume < song.end) play(onsetAt(resume));
     save();
   }
-  let runT = 0;
-  const runSoon = (ms) => { clearTimeout(runT); runT = setTimeout(run, ms == null ? 650 : ms); };
+  // le modifiche si applicano da sole poco dopo; "Aggiorna" (sempre in vista) le applica subito ed è evidenziato
+  // finché ce n'è una in attesa
+  let runT = 0, updT = 0;
+  function setDue(on) { for (const id of ['upd', 'sheetUpd']) { const b = $(id); if (b) b.classList.toggle('due', on); } }
+  const runSoon = (ms) => { clearTimeout(runT); setDue(true); runT = setTimeout(run, ms == null ? 650 : ms); };
+  function updNow() {
+    run();
+    for (const id of ['upd', 'sheetUpd']) { const b = $(id); b.classList.add('done'); b.querySelector('span').textContent = 'Aggiornata'; }
+    clearTimeout(updT);
+    updT = setTimeout(() => { for (const id of ['upd', 'sheetUpd']) { const b = $(id); b.classList.remove('done'); b.querySelector('span').textContent = 'Aggiorna'; } }, 1400);
+  }
 
   // ---------- partitura ----------
   function showEmpty(t) {
@@ -733,15 +746,20 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const list = arr.ideas, used = arr.chosen.length, all = st.view.ideasAll;
     const custom = list.some(x => x.forced || x.refused);
     $('ideasReset').hidden = !custom;
+    $('ideasNone').hidden = !used;
     $('ideasAll').setAttribute('aria-pressed', String(all));
     $('ideasAll').textContent = all ? 'Solo quelle usate' : 'Mostra le alternative (' + (list.length - used) + ')';
     $('ideasAll').hidden = !list.length;
     $('ideasFacts').textContent = list.length ? used + (used === 1 ? ' usata' : ' usate') + ' su ' + list.length : '';
     const note = t => { const li = document.createElement('li'); li.className = 'none'; li.textContent = t; ul.appendChild(li); };
     if (!st.song.chords.length) { note('Scrivi gli accordi: le idee partono da quelli.'); return; }
-    if (!list.length) { note('Con questa melodia non ho trovato accordi alternativi che non stridano con le note lunghe.'); return; }
+    if (!list.length) {
+      note(st.opts.strofe.every(x => !x.colore) ? 'Con il colore «Semplice» restano gli accordi scritti, senza idee armoniche. Per averne scegli un colore più ricco nella scheda Strofe: Leggero, Colorito, Ricco, Molto ricco o Audace.'
+        : 'Con questa melodia e questo colore non ho trovato accordi alternativi che non stridano con le note lunghe.');
+      return;
+    }
     const show = all ? list : list.filter(x => x.on || x.refused);
-    if (!show.length) note(st.opts.strofe.every(x => !x.colore) ? 'Con il colore «Semplice» restano gli accordi scritti: alza il colore di una strofa, o mostra le alternative e scegline qualcuna.' : 'Nessuna idea usata.');
+    if (!show.length) note('Nessuna idea usata: «Mostra le alternative» fa vedere quelle adatte a questo colore.');
     const multi = arr.sections.length > 1;
     let lastSec = -1;
     for (const x of show) {
@@ -749,7 +767,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         lastSec = x.sec;
         const g = document.createElement('li'); g.className = 'grp';
         const sc = arr.sections[x.sec];
-        g.textContent = 'Strofa ' + (x.sec + 1) + ' · ' + COLORI[sc.colore] + ' · melodia ai ' + VN[sc.mv].toLowerCase();
+        g.textContent = 'Strofa ' + (x.sec + 1) + ' · ' + COLORI[sc.level] + ' · melodia ai ' + VN[sc.mv].toLowerCase();
         ul.appendChild(g);
       }
       const li = document.createElement('li'); li.className = x.on ? 'on' : 'off';
@@ -1316,6 +1334,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('plan').addEventListener('click', plan);
   $('ideasAll').addEventListener('click', () => { st.view.ideasAll = !st.view.ideasAll; save(); ideasUi(); });
   $('ideasReset').addEventListener('click', () => { st.opts.choices = {}; save(); run(); });
+  // togliere tutte le idee usate: restano gli accordi scritti (le idee tolte non vengono sostituite da altre)
+  $('ideasNone').addEventListener('click', () => { if (!st.arr) return; for (const x of st.arr.chosen) st.opts.choices[x.key] = false; save(); run(); });
   $('preset').addEventListener('change', e => { st.opts.preset = e.target.value; run(); });
   $('transpose').addEventListener('change', e => { st.opts.transpose = +e.target.value; run(); });
   $('padSyl').addEventListener('change', e => { st.opts.padSyl = e.target.value; run(); });
@@ -1378,6 +1398,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     };
     head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
   }
+  $('upd').addEventListener('click', updNow);
+  $('sheetUpd').addEventListener('click', updNow);
   $('ideasToggle').addEventListener('click', () => { st.view.ideasOpen = !ideasOpen(); save(); ideasUi(); });
   qualEl.addEventListener('click', () => { setSheet(false); $('checksBox').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' }); });
   $('sheetClose').addEventListener('click', () => { setSheet(false); $('tb' + st.view.panel).focus({ preventScroll: true }); });
@@ -1650,6 +1672,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       Object.assign(st.opts, o);
       // versione precedente: una sola strofa con melodia e stile
       if (!Array.isArray(o.strofe) || !o.strofe.length) st.opts.strofe = [{ colore: 1, mv: o.melVoice || 0, mode: o.mode === 'pad' ? 'pad' : 'homo' }];
+      // colori salvati prima di Leggero e Molto ricco (Semplice, Colorito, Ricco, Audace)
+      if (o.cv !== 2) st.opts.strofe = st.opts.strofe.map(x => Object.assign({}, x, { colore: A.FROM_OLD[Math.max(0, Math.min(3, x.colore | 0))] }));
+      st.opts.cv = 2;
       if (!(o.diff >= 0 && o.diff <= 2)) st.opts.diff = 1;
       if (!o.choices || typeof o.choices !== 'object') st.opts.choices = {};
       delete st.opts.melVoice; delete st.opts.mode; delete st.opts.ext;

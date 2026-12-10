@@ -63,13 +63,15 @@ const ranges = E.PRESETS.amatoriale.ranges;
 for (const [name, abc] of Object.entries(SONGS)) {
   const song = S.parsers.parseABC(abc);
   if (name === 'amazing' && song.verses !== 2) fail(name, 'strofe lette', song.verses);
-  for (const diff of [0, 1, 2]) for (const lvl of [0, 1, 2, 3]) {
+  for (const diff of [0, 1, 2]) for (const lvl of [0, 1, 2, 3, 4, 5]) {
     const strofe = [{ colore: lvl, mv: 0, mode: 'homo' }, { colore: lvl, mv: 2, mode: 'homo' }, { colore: lvl, mv: 0, mode: 'pad' }];
     const arr = A.arrange(song, { strofe, ranges, choices: {}, seed: 0 });
     const res = E.harmonize(arr.song, { sections: arr.sections, preset: 'amatoriale', diff, padSyl: 'Uh' });
     const tag = name + ' diff ' + diff + ' colore ' + lvl;
     if (arr.sections.length !== 3) fail(tag, 'sezioni', arr.sections.length);
-    if (lvl === 0 && arr.chosen.length) fail(tag, 'idee al colore Semplice', arr.chosen.length);
+    if (lvl === 0 && (arr.chosen.length || arr.ideas.length)) fail(tag, 'idee al colore Semplice', arr.chosen.length, arr.ideas.length);
+    const tooBold = arr.ideas.filter(x => x.lvl > A.LV[lvl].max);
+    if (tooBold.length) fail(tag, 'idee oltre il colore', tooBold.map(x => x.type + x.lvl).join(' '));
     const par = parallels(res, arr.song);
     if (par.length) fail(tag, 'parallele', par.slice(0, 4).join(', '));
     if (res.voices.some(v => v.some(e => !(e.dur > 0)))) fail(tag, 'durata non valida');
@@ -81,7 +83,7 @@ for (const [name, abc] of Object.entries(SONGS)) {
     console.log(tag.padEnd(28), 'idee', String(arr.chosen.length).padStart(2), 'su', String(arr.ideas.length).padStart(3), '|', d.map(x => 'SCTB'[x.v] + x.level).join(' '));
   }
   // una scelta forzata entra, una rifiutata resta fuori
-  const strofe = [{ colore: 2, mv: 0, mode: 'homo' }];
+  const strofe = [{ colore: 3, mv: 0, mode: 'homo' }];
   const base = A.arrange(song, { strofe, ranges, choices: {}, seed: 0 });
   const off = base.ideas.find(x => !x.on), on = base.ideas.find(x => x.on);
   if (off) {
@@ -91,6 +93,21 @@ for (const [name, abc] of Object.entries(SONGS)) {
   if (on) {
     const r = A.arrange(song, { strofe, ranges, choices: { [on.key]: false }, seed: 0 });
     if (r.ideas.find(x => x.key === on.key).on) fail(name, 'idea rifiutata ancora usata', on.key);
+  }
+  // togliere idee una per una (in ogni colore e con altre soluzioni) non ne fa entrare di nuove
+  for (const lvl of [1, 2, 3, 4, 5]) for (const seed of [0, 3]) {
+    const sf = [{ colore: lvl, mv: 0, mode: 'homo' }, { colore: lvl, mv: 2, mode: 'homo' }];
+    const choices = {};
+    let prev = A.arrange(song, { strofe: sf, ranges, choices, seed }).chosen.map(x => x.key);
+    const n0 = prev.length;
+    while (prev.length) {
+      choices[prev[0]] = false;
+      const now = A.arrange(song, { strofe: sf, ranges, choices, seed }).chosen.map(x => x.key);
+      const extra = now.filter(k => !prev.includes(k));
+      if (extra.length || now.length !== prev.length - 1) { fail(name, 'colore ' + lvl + ' seme ' + seed + ': togliendo ' + prev[0] + ' entrano', extra.join(' ') || '(nessuna)', now.length, prev.length); break; }
+      prev = now;
+    }
+    if (lvl === 5 && seed === 0) console.log(name.padEnd(12), 'tolte una per una:', n0, 'idee');
   }
 }
 console.log(fails ? fails + ' errori' : 'arrange ok');

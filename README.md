@@ -30,17 +30,24 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
 - **Strofe**
   - Da 1 a 6 strofe: la melodia si ripete una volta per strofa, ciascuna con il suo testo (se il testo ha meno strofe, si ripete la prima)
   - Per ogni strofa si scelgono il **colore** armonico, la voce che ha la **melodia** (soprani, contralti o tenori, che la cantano un'ottava sotto) e lo **stile**: *insieme* (omoritmico: tutte le voci cantano il testo con la melodia) o *accordi tenuti* (le altre voci tengono l'accordo su una vocale)
-  - "Proponi un piano per le strofe": prima strofa semplice ai soprani, strofe centrali alternate tra melodia ai tenori e accordi tenuti, ultima strofa ricca
+  - Un brano nuovo parte con tutte le strofe *Semplice*: gli accordi scritti, senza idee armoniche
+  - "Proponi un piano per le strofe": prima strofa colorita ai soprani, strofe centrali alternate tra melodia ai tenori e accordi tenuti, ultima strofa ricca
   - **Melodia nell'estensione di chi la canta**: per ogni strofa la melodia si sposta da sola di un'ottava se serve (ai tenori di solito un'ottava sotto), e il riquadro sotto le strofe lo dice. Se l'ottava non basta (tipico con la melodia ai contralti), il programma propone la trasposizione più piccola che fa entrare la melodia in tutte le strofe, con una tonalità sola per tutto il brano; a parità di semitoni sceglie la tonalità con meno alterazioni. Un tocco su "Trasporta in…" la applica. Se nessuna tonalità basta ma con le estensioni complete la melodia entra, propone quelle; la melodia non viene mai cambiata nota per nota. Un pallino sulla scheda Strofe segnala che c'è una proposta
-- **Colore armonico**, per strofa
-  - *Semplice*: gli accordi come sono scritti
-  - *Colorito*: seste, none e settime aggiunte, quarta e sesta e ritardi 4–3 alle cadenze, II al posto del IV, pedale di tonica, terza piccarda nei brani in minore, la voce vicina alla melodia a terze parallele, note di passaggio nel basso
+- **Colore armonico**, per strofa, in sei gradi (`LV` in `js/arrange.js`: fino a quale livello di idea, quante ogni quante battute, quanti abbellimenti nelle voci)
+  - *Semplice* (predefinito): gli accordi come sono scritti, nessuna idea armonica e nessuna alternativa proposta
+  - *Leggero*: al più un tocco di colore ogni otto battute (seste, none e settime aggiunte, quarta e sesta e ritardi 4–3 alle cadenze, II al posto del IV, pedale di tonica, terza piccarda nei brani in minore); la voce vicina alla melodia a terze parallele, note di passaggio nel basso
+  - *Colorito*: gli stessi tocchi, fino a due ogni quattro battute
   - *Ricco*: in più un'idea armonica ogni quattro battute (dominanti secondarie, II–V alla cadenza, sottodominante minore, diminuite di passaggio, linee cromatiche sull'accordo, cadenza d'inganno, pedale di dominante) e ritardi e note di passaggio nelle voci interne
-  - *Audace*: due idee ogni quattro battute, anche ♭VI–♭VII, sostituzione di tritono e tonicizzazioni (II–V verso un altro grado)
+  - *Molto ricco*: due idee armoniche e due tocchi di colore ogni quattro battute
+  - *Audace*: anche ♭VI–♭VII, sostituzione di tritono e tonicizzazioni (II–V verso un altro grado), ritardi in ogni battuta e cromatismi nelle voci
+  - Ogni colore propone solo le idee del suo livello: in *Semplice* nessuna, in *Leggero* e *Colorito* solo i tocchi di colore, le idee audaci solo in *Audace*
   - Le idee si propongono solo dove la melodia le permette (la nota della melodia deve stare nell'accordo nuovo o esserne una tensione possibile)
+  - Le impostazioni salvate con i quattro colori di prima (Semplice, Colorito, Ricco, Audace) si leggono con lo stesso nome
 - **Idee armoniche**
   - Elenco di tutte le idee possibili, strofa per strofa, con battuta, nome e accordi prima → dopo; ▶ fa sentire quel punto
   - Si spunta un'idea per usarla e si toglie la spunta per tornare all'accordo scritto; le scelte restano anche con "Un'altra soluzione", che cambia disposizione e idee proposte
+  - Un'idea tolta non viene rimpiazzata: resta al suo posto come segnaposto (occupa la sua battuta e il suo turno nel conto delle idee) e non si usa, così le altre non cambiano. "Togli tutte" lascia gli accordi scritti; "Torna alle scelte automatiche" annulla le scelte a mano
+  - Spuntare un'alternativa può invece farne uscire un'altra che cade sulle stesse note (due idee non si sovrappongono)
 - **Difficoltà delle parti**
   - *Facile*: salti piccoli, niente note cromatiche raggiunte per salto, tensioni sempre preparate, pochi abbellimenti
   - *Media*: salti di quarta e quinta normali, cromatismi per grado o per terza
@@ -49,6 +56,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
 - **Armonizzazione**
   - Estensioni da coro amatoriale o complete; trasposizione con quella consigliata
   - "Un'altra soluzione" propone una disposizione diversa con gli stessi accordi
+  - Le modifiche (melodia, accordi, colori, idee) si applicano da sole poco dopo; il pulsante **Aggiorna** ↻, sempre in vista nella barra dell'ascolto e in cima al pannello delle schede, le applica subito ed è acceso finché ce n'è una in attesa
 - **La pagina**
   - In cima la riga del brano: il titolo, lo stato (non ancora nell'archivio, modifiche non salvate, salvata quando e da chi) e i pulsanti **Salva**, **Salva con nome**, **Apri** ed **Esporta…**; sotto la barra dell'ascolto e il riepilogo (tonalità, tempo, battute, strofe e voce della melodia) con l'esito della scrittura
   - Ogni cambio si applica da solo, senza un pulsante da premere; Ctrl+Invio rifà subito l'armonizzazione mentre si scrive
@@ -154,7 +162,7 @@ Servono solo Node.js 18 o più recente:
 npm test
 ```
 
-I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e colore: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, idee scelte o tolte a mano rispettate. La melodia non si scrive mai diversa per colpa degli accordi: nella partitura, nel MusicXML (sigle con `<offset>`) e nell'editor un accordo che cambia a metà di una nota non la divide. `test/run5.js` lo controlla su più brani e tempi, con e senza idee armoniche, e verifica che tante prove di armonizzazione non tocchino la melodia di partenza. `test/run7.js` prova la proposta di tonalità: niente proposte quando la melodia entra, un tono sotto per Amazing Grace ai contralti, ottava e un tono ai tenori, nessuna tonalità unica quando le strofe non lo permettono, nessun avviso di melodia fuori estensione dopo averla applicata. `test/run6.js` prova il motore audio: tracce complete e non mute, nota con attacco morbido e coda che finisce, file WAV corretto. `test/run8.js` prova la tonalità: gli accordi proposti dall'editor in sette tonalità maggiori e minori, la tonalità dei file MIDI (armatura giusta, Do maggiore scritto per abitudine, modo minore non scritto, nessuna armatura) e il brano trasportato che arriva all'editor con note e accordi nella nuova tonalità. `test/run4.js` prova il modello dell'editor: giro completo brano → editor → ABC su cinque brani (note, accordi, testo, strofe, levare), battute automatiche in uno schizzo, legature, trasposizione, accordi a crome e a metà di una nota, 7/8 per gruppi, chiavi, riga degli accordi a crome, tenori un'ottava sopra.
+I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e nei sei colori: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, nessuna idea né alternativa in *Semplice*, solo idee del livello del colore, idee scelte o tolte a mano rispettate, e togliendo le idee una per una (in ogni colore e con altre soluzioni) non ne entra mai una nuova. La melodia non si scrive mai diversa per colpa degli accordi: nella partitura, nel MusicXML (sigle con `<offset>`) e nell'editor un accordo che cambia a metà di una nota non la divide. `test/run5.js` lo controlla su più brani e tempi, con e senza idee armoniche, e verifica che tante prove di armonizzazione non tocchino la melodia di partenza. `test/run7.js` prova la proposta di tonalità: niente proposte quando la melodia entra, un tono sotto per Amazing Grace ai contralti, ottava e un tono ai tenori, nessuna tonalità unica quando le strofe non lo permettono, nessun avviso di melodia fuori estensione dopo averla applicata. `test/run6.js` prova il motore audio: tracce complete e non mute, nota con attacco morbido e coda che finisce, file WAV corretto. `test/run8.js` prova la tonalità: gli accordi proposti dall'editor in sette tonalità maggiori e minori, la tonalità dei file MIDI (armatura giusta, Do maggiore scritto per abitudine, modo minore non scritto, nessuna armatura) e il brano trasportato che arriva all'editor con note e accordi nella nuova tonalità. `test/run4.js` prova il modello dell'editor: giro completo brano → editor → ABC su cinque brani (note, accordi, testo, strofe, levare), battute automatiche in uno schizzo, legature, trasposizione, accordi a crome e a metà di una nota, 7/8 per gruppi, chiavi, riga degli accordi a crome, tenori un'ottava sopra.
 
 Le prove nel browser usano Playwright con Chromium:
 
@@ -163,7 +171,7 @@ node test/mobile.js    # telefono: barra dell'ascolto in una riga e pulsante del
 node test/phone.js     # telefono 390×674 con tocco: sistemi interi, pizzico, evidenziazione, voci udibili, seguire, scorrimento col dito, tocco su una nota
 node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa, barra spaziatrice, vista salvata
 node test/layout.js    # impaginazione a varie larghezze e dimensioni: niente sillabe attaccate, niente fuori dal bordo
-node test/arrange-ui.js # strofe, difficoltà, idee armoniche e schede (pannello del telefono, Vista), su computer e telefono
+node test/arrange-ui.js # avvio in Semplice, Aggiorna, idee con Ricco (tolta una: nessuna nuova; Togli tutte), strofe, difficoltà, schede, su computer e telefono
 node test/cloud.js     # archivio condiviso con un finto Supabase: Salva, Salva con nome, Apri, conflitti, ricarica, rete assente, su computer e telefono
 node test/transpose.js # brano trasportato: editor nella nuova tonalità con i suoi accordi, "Armonizza" la tiene; MusicXML senza modo
 node test/editor.js    # editor: trascinamento col dito, durate, accordi, testo, bozza salvata, Armonizza; foglio nuovo in 7/8 e chiave di basso con accordi a crome; tastiera al computer

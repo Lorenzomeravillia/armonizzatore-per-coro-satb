@@ -58,7 +58,7 @@ const sLine = X.toABC(r.song, r.res, {}).split('\n').filter(l => l.startsWith('[
 if (!/d16 & x8 "Em"x4 "G"x4 \|\]/.test(sLine)) fail('prova: semibreve intera e sigle sulla voce invisibile', sLine);
 if (!/<offset>8<\/offset>/.test(r.xml)) fail('prova: MusicXML con <offset>');
 check('esempio', EXAMPLE, null, 0);
-check('esempio colore 3', EXAMPLE, null, 3);
+check('esempio colore 5', EXAMPLE, null, 5);
 check('accordi a crome', 'X:1\nM:4/4\nL:1/8\nK:C\nc4 d4 | e8 | g4- g2 f2 | e8 |]', '| C . . F . G . . | C . . . . . Am . | F . G7 . . . C . | C |', 0);
 check('sette ottavi', 'X:1\nM:2+2+3/8\nL:1/8\nK:G\nG2 B2 d3 | c4 B3 | A7 |]', '| G C D | C . G | D . . D7 |', 0);
 check('levare', 'X:1\nM:3/4\nL:1/4\nK:F\nC | F3 | A2 c | f3 |]', '| C | F Bb | F C | F |', 0);
@@ -84,7 +84,7 @@ check('levare', 'X:1\nM:3/4\nL:1/4\nK:F\nC | F3 | A2 c | f3 |]', '| C | F Bb | F
 {
   const base = P.parseABC(EXAMPLE), before = JSON.stringify(base);
   for (let seed = 0; seed < 12; seed++) {
-    const strofe = [{ colore: seed % 4, mv: 0, mode: 'homo' }, { colore: 3, mv: seed % 3, mode: seed % 2 ? 'pad' : 'homo' }];
+    const strofe = [{ colore: seed % 6, mv: 0, mode: 'homo' }, { colore: 5, mv: seed % 3, mode: seed % 2 ? 'pad' : 'homo' }];
     const arr = A.arrange(Object.assign({}, base, { chords: base.chords }), { strofe, choices: {}, seed });
     const res = E.harmonize(arr.song, { sections: arr.sections, seed, diff: seed % 3 });
     X.toABC(arr.song, res, { staves: seed % 2 ? 2 : 4, lyricsFor: seed % 3 ? 'mel' : null }); X.toMusicXML(arr.song, res); X.toMIDI(arr.song, res);

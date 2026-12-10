@@ -9,7 +9,7 @@ const fail = (...a) => { fails++; console.log('ERRORE', ...a); };
 const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
 const EXAMPLE = eval(app.match(/const EXAMPLE = (`[\s\S]*?`);/)[1]);
 const base = P.parseABC(EXAMPLE);
-const arr = A.arrange(base, { strofe: [{ colore: 1 }, { colore: 3, mv: 1 }], choices: {}, seed: 0 });
+const arr = A.arrange(base, { strofe: [{ colore: 2 }, { colore: 5, mv: 1 }], choices: {}, seed: 0 });
 const res = E.harmonize(arr.song, { sections: arr.sections });
 const tempo = 96, out = {};
 const t0 = Date.now();

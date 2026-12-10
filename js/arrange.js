@@ -4,7 +4,21 @@
   'use strict';
   const T = S.theory, E = S.engine, mod = T.mod;
   const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10];
-  const LEVELS = ['Semplice', 'Colorito', 'Ricco', 'Audace'];
+  // livelli di colore di una strofa: fino a quale livello di idea (1 colorano, 2 cambiano l'armonia, 3 audaci),
+  // quante idee per gruppo ogni `per` battute (t note aggiunte, c cadenze e pedali, h armonia) e il colore
+  // delle voci nel motore (0–3: estensioni, terze parallele, note di passaggio, ritardi)
+  const LEVELS = ['Semplice', 'Leggero', 'Colorito', 'Ricco', 'Molto ricco', 'Audace'];
+  const LV = [
+    { max: 0, per: 4, t: 0, c: 0, h: 0, voice: 0 },
+    { max: 1, per: 8, t: 1, c: 1, h: 0, voice: 1 },
+    { max: 1, per: 4, t: 1, c: 1, h: 0, voice: 1 },
+    { max: 2, per: 4, t: 2, c: 1, h: 1, voice: 2 },
+    { max: 2, per: 4, t: 2, c: 2, h: 2, voice: 2 },
+    { max: 3, per: 4, t: 2, c: 2, h: 2, voice: 3 },
+  ];
+  const lvOf = c => LV[Math.max(0, Math.min(LV.length - 1, c | 0))];
+  // i livelli prima di Leggero e Molto ricco: Semplice, Colorito, Ricco, Audace
+  const FROM_OLD = [0, 2, 3, 5];
   // idee che colorano senza cambiare la funzione dell'accordo / idee che cambiano l'armonia
   const COLOR = new Set(['tens', 'sus', 'cad64', 'picardy', 'ped', 'sub2']);
   const groupOf = type => type === 'tens' ? 't' : COLOR.has(type) ? 'c' : 'h';
@@ -97,7 +111,7 @@
         out.melody.push(m);
       }
       for (const c of song.chords) out.chords.push({ start: c.start + off, ch: c.ch });
-      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, colore: cfg.colore, shift, idx: k });
+      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, shift, idx: k });
     }
     return { song: out, sections: secs };
   }
@@ -333,9 +347,7 @@
   }
 
   // ---------- scelta delle idee ----------
-  // quante idee ogni 4 battute, per colore della strofa: note aggiunte, cadenze e pedali, armonia
-  // (con il colore 1 solo idee che colorano; dal 2 anche quelle che cambiano l'armonia, poche per frase)
-  const LIM = { t: [0, 1, 2, 2], c: [0, 1, 1, 2], h: [0, 0, 1, 2] };
+  // quante idee e di che livello per ogni colore: vedi LV
   const bassAt = (x, t) => { let c = x.to[0]; for (const y of x.to) if (y.start <= t) c = y; return c.ch.bass != null ? c.ch.bass : c.ch.root; };
   function conflict(x, y) {
     if (x.s < y.e && y.s < x.e) return true;
@@ -348,13 +360,15 @@
     const bars = E.allBars(song);
     const barIdx = t => { let b = 0; while (b + 1 < bars.length && bars[b + 1] <= t) b++; return b; };
     const first = secs.map(sc => { let i = 0; while (i < bars.length && bars[i] < sc.start) i++; return i; });
-    const win = x => x.sec + ':' + Math.max(0, Math.floor((barIdx(x.s) - first[x.sec]) / 4)) + groupOf(x.type);
+    const win = x => x.sec + ':' + Math.max(0, Math.floor((barIdx(x.s) - first[x.sec]) / lvOf(secs[x.sec].level).per)) + groupOf(x.type);
     const chosen = [], counts = {}, same = {};
     const sameKey = x => x.sec + ':' + x.type + ':' + x.variant;
     const take = x => { x.on = true; chosen.push(x); counts[win(x)] = (counts[win(x)] || 0) + 1; same[sameKey(x)] = (same[sameKey(x)] || 0) + 1; };
     for (const x of list) { x.on = false; x.forced = choices[x.key] === true; x.refused = choices[x.key] === false; }
     for (const x of list) if (x.forced && !chosen.some(y => conflict(x, y))) take(x);
-    let pool = list.filter(x => !x.forced && !x.refused && x.lvl <= secs[x.sec].colore);
+    // le idee tolte a mano restano nella scelta come segnaposto: occupano il loro posto e poi non si usano,
+    // così togliere un'idea non ne fa entrare un'altra al suo posto
+    let pool = list.filter(x => !x.forced);
     for (const x of pool) x.score = x.value + (seed ? hash(seed + '|' + x.key) * 3 : 0);
     // la migliore rimasta, ogni volta: chi ripete la stessa nota aggiunta nella strofa perde un po'
     while (pool.length) {
@@ -362,13 +376,14 @@
       pool.forEach((x, i) => { const sc = x.score - 1.2 * (same[sameKey(x)] || 0); if (sc > bs || (sc === bs && x.s < pool[bi].s)) { bs = sc; bi = i; } });
       const x = pool[bi];
       pool.splice(bi, 1);
-      const lim = LIM[groupOf(x.type)][secs[x.sec].colore];
+      const lim = lvOf(secs[x.sec].level)[groupOf(x.type)];
       if ((counts[win(x)] || 0) >= lim) continue;
       if (chosen.some(y => conflict(x, y))) continue;
       take(x);
       pool = pool.filter(y => !conflict(x, y));
     }
-    return chosen.sort((a, b) => a.s - b.s);
+    for (const x of chosen) if (x.refused) x.on = false;
+    return chosen.filter(x => x.on).sort((a, b) => a.s - b.s);
   }
   function applyIdeas(chords, chosen, end) {
     let out = chords.slice();
@@ -388,7 +403,8 @@
     cfg = cfg || {};
     const ex = expandVerses(song, cfg.strofe, cfg.ranges);
     const s2 = ex.song, secs = ex.sections;
-    const list = s2.chords.length ? ideas(s2, secs) : [];
+    // solo le idee adatte al colore della strofa: in Semplice nessuna, in Audace tutte
+    const list = s2.chords.length ? ideas(s2, secs).filter(x => x.lvl <= lvOf(secs[x.sec].level).max) : [];
     const chosen = select(list, secs, s2, cfg.choices || {}, cfg.seed || 0);
     const chords = applyIdeas(s2.chords, chosen, s2.end);
     return { song: Object.assign({}, s2, { chords }), sections: secs, ideas: list, chosen };
@@ -420,5 +436,5 @@
     });
   }
 
-  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, TITLES, octaveFor, melodyFit, proposeKey };
+  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, octaveFor, melodyFit, proposeKey };
 })(globalThis.SATB = globalThis.SATB || {});
