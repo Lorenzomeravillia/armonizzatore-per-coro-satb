@@ -33,12 +33,13 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     tab: 'abc', abcFor: null, abcSong: null, abcChordSig: null, fileSong: null, fileName: '', mid: null, xml: null,
     baseTempoFor: null, song: null, res: null, seed: 0, map: [], systems: [], visual: null, at: 0,
     view: { v: 2, layout: 'full', zoom: 'auto', follow: true, ideasAll: false }, fitZoom: 0, zoomNow: 1, arr: null,
-    opts: { preset: 'amatoriale', inv: true, transpose: 0, padSyl: 'Uh', diff: 1, strofe: [{ colore: 0, mv: 0, mode: 'homo' }], choices: {}, cv: 2 },
+    opts: { preset: 'amatoriale', inv: true, transpose: 0, padSyl: 'Uh', diff: 1, strofe: [{ colore: 0, mv: 0, mode: 'homo' }], choices: {}, cv: 2,
+      voci: { on: [true, true, true, true], ranges: [null, null, null, null] } }, // voci che cantano ed estensioni scelte a mano
     cloud: null, // armonizzazione dell'archivio condiviso a cui va "Salva": { id, titolo, versione, autore, modificato_da, updated_at, sig }
   };
   const OPTS0 = JSON.stringify(st.opts);
   const synth = new S.Synth();
-  S._synth = synth;   // per le prove automatiche
+  S._synth = synth; S._st = st;   // per le prove automatiche
   let downloads; // undefined: non ancora chiesto
   const inClaudeNow = () => !!(window.claude && window.claude.use);
   async function getDownloads() {
@@ -136,7 +137,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     for (let i = 0; i < 3; i++) $('diff' + i).setAttribute('aria-pressed', String(i === d));
     $('diffHint').textContent = DIFF_HINT[d];
   }
-  const COLORI = A.LEVELS, MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']];
+  const COLORI = A.LEVELS, MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']], POSIZ = [['sotto', 'Sotto'], ['sopra', 'Sopra']];
   function mkSelect(label, opts, val, on) {
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', label);
@@ -149,6 +150,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const sf = st.opts.strofe, box = $('strofe');
     $('nStrofe').value = String(sf.length);
     box.innerHTML = '';
+    // con meno voci: per ogni strofa le voci armonizzano sotto o sopra la melodia
+    const red = E.voiceSetup(st.opts.preset, st.opts.voci).red;
     for (const t of ['', 'Colore', 'Melodia ai', 'Stile']) { const h = document.createElement('span'); h.className = 'sh'; h.textContent = t; box.appendChild(h); }
     sf.forEach((x, k) => {
       const n = document.createElement('span'); n.className = 'sn'; n.textContent = String(k + 1);
@@ -157,6 +160,20 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         mkSelect('Colore' + w, COLORI.map((c, i) => [i, c]), x.colore, v => { x.colore = +v; run(); }),
         mkSelect('Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; run(); }),
         mkSelect('Stile' + w, STILI, x.mode, v => { x.mode = v; run(); }));
+      if (red) {
+        // riga sotto la strofa: le voci armonizzano sotto o sopra la melodia
+        const row = document.createElement('div'); row.className = 'spos';
+        const lb = document.createElement('span'); lb.textContent = 'Armonia'; lb.id = 'sposL' + k;
+        const seg = document.createElement('div'); seg.className = 'seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-labelledby', 'sposL' + k);
+        seg.setAttribute('aria-label', 'Voci sotto o sopra la melodia' + w);
+        for (const [val, txt] of POSIZ) {
+          const b = document.createElement('button'); b.type = 'button'; b.textContent = txt + ' la melodia';
+          b.setAttribute('aria-pressed', String((x.pos === 'sopra' ? 'sopra' : 'sotto') === val));
+          b.addEventListener('click', () => { if ((x.pos || 'sotto') === val) return; x.pos = val; strofeUi(); run(); });
+          seg.appendChild(b);
+        }
+        row.append(lb, seg); box.appendChild(row);
+      }
     });
     $('padRow').hidden = !sf.some(x => x.mode === 'pad');
     const base = st.tab === 'abc' ? st.abcSong : st.fileSong, nv = (base && base.verses) || 1;
@@ -164,16 +181,63 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       ? 'Il testo ha ' + nv + ' strofe' + (sf.length < nv ? ': scegli ' + nv + ' per cantarle tutte.' : '.') + (sf.length > nv ? ' Le strofe in più ripetono il testo della prima.' : '')
       : (sf.length > 1 ? 'Il testo ha una strofa sola: le altre la ripetono. Per testi diversi aggiungi altre righe w: sotto la musica.' : 'La melodia si può ripetere per più strofe, ognuna con il suo colore e la melodia a una sezione diversa.');
   }
+  // ---------- voci che cantano ed estensioni ----------
+  // si possono togliere voci (per esempio solo una seconda voce sotto la melodia di un brano pop) e dare a ogni voce
+  // la propria estensione; la voce della melodia canta sempre, nelle strofe in cui ha la melodia
+  const NMIN = 33, NMAX = 88, VSPAN = 5;
+  const DUO = [41, 65]; // basso-baritono: Fa2–Fa4
+  function vociUi() {
+    const v = st.opts.voci, box = $('voci'), vs = E.voiceSetup(st.opts.preset, v), sf = st.opts.strofe;
+    box.innerHTML = '';
+    for (const t of ['', 'Da', 'A']) { const h = document.createElement('span'); h.className = 'vh'; h.textContent = t; box.appendChild(h); }
+    for (let i = 0; i < 4; i++) {
+      const melK = sf.map((x, k) => x.mv === i ? k + 1 : 0).filter(Boolean), allMel = melK.length === sf.length;
+      const lab = document.createElement('label'); lab.className = 'chk';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = 'voce' + i;
+      cb.checked = allMel || v.on[i]; cb.disabled = allMel;
+      cb.addEventListener('change', () => { v.on[i] = cb.checked; vociChanged(); });
+      const tx = document.createElement('span'); tx.textContent = VN[i];
+      const note = allMel ? 'canta la melodia' : melK.length ? 'melodia nella strofa ' + melK.join(', ') : '';
+      if (note) { const sm = document.createElement('small'); sm.textContent = note; tx.appendChild(sm); }
+      lab.append(cb, tx);
+      const r = vs.ranges[i], sings = allMel || v.on[i] || melK.length > 0;
+      const opts = (a, b) => { const o = []; for (let m = a; m <= b; m++) o.push([m, T.noteName(m)]); return o; };
+      const setR = (lo, hi) => {
+        const pr = vs.preset.ranges[i];
+        v.ranges[i] = lo === pr[0] && hi === pr[1] ? null : [lo, hi];
+        vociChanged();
+      };
+      const lo = mkSelect('Nota più grave dei ' + VN[i].toLowerCase(), opts(NMIN, NMAX - VSPAN), r[0], x => setR(+x, Math.max(r[1], +x + VSPAN)));
+      const hi = mkSelect('Nota più acuta dei ' + VN[i].toLowerCase(), opts(NMIN + VSPAN, NMAX), r[1], x => setR(Math.min(r[0], +x - VSPAN), +x));
+      lo.disabled = hi.disabled = !sings;
+      if (v.ranges[i]) lo.classList.add('own'), hi.classList.add('own');
+      box.append(lab, lo, hi);
+    }
+    $('vociStd').hidden = !v.ranges.some(Boolean);
+    $('vociAll').hidden = !vs.red;
+    const harm = [0, 1, 2, 3].filter(i => v.on[i] && !sf.every(x => x.mv === i));
+    $('vociHint').textContent = !vs.red
+      ? 'Canta tutto il coro. Togli le voci che non servono per scrivere solo una seconda o una terza voce, sopra o sotto la melodia; l\'estensione di ogni voce si può cambiare qui.'
+      : !harm.length ? 'Nessuna voce armonizza: si sente solo la melodia.'
+        : 'Con meno voci ogni nota deve far sentire l\'accordo: le voci prendono la terza e la settima o la nota di colore (quarta sospesa, nona, sesta), quasi mai la fondamentale, che di solito suona l\'accompagnamento. Sotto o sopra la melodia si sceglie per ogni strofa nella scheda Strofe. Niente basso walking né passaggi cromatici: sono pensati per il coro a quattro voci.';
+  }
+  function vociChanged() { st.opts.choices = {}; vociUi(); strofeUi(); run(); }
+  function vociDuo() {
+    const v = st.opts.voci;
+    v.on = [false, false, false, true];
+    if (!v.ranges[3]) v.ranges[3] = DUO.slice();
+    vociChanged();
+  }
   // ---------- la melodia nell'estensione della sezione che la canta ----------
   // l'ottava di ogni strofa è automatica; se non basta si propone una tonalità sola per tutto il brano,
   // la più vicina (meno semitoni, poi meno alterazioni), oppure le estensioni complete
   function fitCheck(base) {
     const preset = E.PRESETS[st.opts.preset] ? st.opts.preset : 'amatoriale';
-    const r = A.proposeKey(base, st.opts.strofe, E.PRESETS[preset].ranges, st.opts.transpose);
+    const r = A.proposeKey(base, st.opts.strofe, E.voiceSetup(preset, st.opts.voci).ranges, st.opts.transpose);
     let prop = null;
     if (r.better && r.best.out === 0) prop = { t: r.best.t, key: r.best.key };
     else if (r.now.out > 0 && preset !== 'esteso') {
-      const re = A.proposeKey(base, st.opts.strofe, E.PRESETS.esteso.ranges, st.opts.transpose);
+      const re = A.proposeKey(base, st.opts.strofe, E.voiceSetup('esteso', st.opts.voci).ranges, st.opts.transpose);
       if (re.best.out === 0) prop = { t: re.now.out === 0 ? st.opts.transpose : re.best.t, key: re.now.out === 0 ? re.now.key : re.best.key, preset: 'esteso' };
     }
     return { now: r.now, prop, base };
@@ -234,7 +298,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     // colori: 2 Colorito, 3 Ricco
     const P = n === 1 ? [[3, 0, 'homo']] : n === 2 ? [[2, 0, 'homo'], [3, 0, 'homo']]
       : [[2, 0, 'homo']].concat(Array.from({ length: n - 2 }, (_, i) => i % 2 === 0 ? [3, 2, 'homo'] : [2, 0, 'pad']), [[3, 0, 'homo']]);
-    st.opts.strofe = P.map(([colore, mv, mode]) => ({ colore, mv, mode }));
+    // con meno voci la melodia resta a chi la canta e le voci restano sotto o sopra com'erano
+    const old = st.opts.strofe, red = E.voiceSetup(st.opts.preset, st.opts.voci).red;
+    st.opts.strofe = P.map(([colore, mv, mode], k) => {
+      const o = old[Math.min(k, old.length - 1)];
+      return { colore, mv: red ? old[0].mv : mv, mode, pos: o.pos === 'sopra' ? 'sopra' : 'sotto' };
+    });
     if (P.some(p => p[2] === 'pad') && !st.opts.padSyl) st.opts.padSyl = 'Mm';
     st.opts.choices = {};
   }
@@ -243,7 +312,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function newSongStrofe(base) {
     const n = Math.max(1, Math.min(6, (base && base.verses) || 1));
     st.opts.choices = {};
-    st.opts.strofe = Array.from({ length: n }, () => ({ colore: 0, mv: 0, mode: 'homo' }));
+    const pos = st.opts.strofe[0] && st.opts.strofe[0].pos === 'sopra' ? 'sopra' : 'sotto';
+    st.opts.strofe = Array.from({ length: n }, () => ({ colore: 0, mv: 0, mode: 'homo', pos }));
     strofeUi();
   }
   function fillTranspose(song) {
@@ -302,11 +372,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       msg.className = 'msg info';
       msg.textContent = 'Accordi scritti nella tonalità originale (' + T.keyName(base.key) + '): nella partitura e nell\'editor sono trasportati in ' + T.keyName(song.key) + '.';
     }
-    const preset = E.PRESETS[st.opts.preset] || E.PRESETS.amatoriale;
-    const arr = A.arrange(song, { strofe: st.opts.strofe, ranges: preset.ranges, choices: st.opts.choices, seed: st.seed });
+    const vs = E.voiceSetup(st.opts.preset, st.opts.voci);
+    const arr = A.arrange(song, { strofe: st.opts.strofe, ranges: vs.ranges, red: vs.red, choices: st.opts.choices, seed: st.seed });
     song = arr.song;
     st.song = song; st.arr = arr;
-    st.res = E.harmonize(song, { sections: arr.sections, preset: st.opts.preset, inv: st.opts.inv, seed: st.seed, padSyl: st.opts.padSyl, diff: st.opts.diff });
+    st.res = E.harmonize(song, { sections: arr.sections, preset: st.opts.preset, inv: st.opts.inv, seed: st.seed, padSyl: st.opts.padSyl, diff: st.opts.diff, voci: st.opts.voci });
     // l'audio del brano si calcola subito, a pezzi: quando si tocca ▶ è già pronto
     synth.prepare(st.res.voices, song.tempo);
     if (st.at >= song.end) st.at = 0;
@@ -357,10 +427,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const key = st.res && st.res.voices;
     if (widthsKey === key && widths.layout === st.view.layout) return widths;
     const song = st.song, vo = viewOpts();
-    const M = st.res.voices.map(ev => X.measures(song, ev));
+    const M = st.res.voices.map(ev => X.measures(song, ev)), sing = X.sings(st.res);
     widths = M[0].out.map((_, b) => {
       const on = new Map();
       M.forEach((m, v) => {
+        if (!sing[v]) return;
         for (const p of m.out[b]) {
           const showLy = p.lyric && !p.cont && p.midi != null && (vo.lyricsFor == null || (vo.lyricsFor === 'mel' ? p.mel : vo.lyricsFor === v));
           const lyW = showLy ? String(p.lyric.text).length * 6.6 + 10 : 0;
@@ -413,7 +484,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (!st.song || !st.res) return;
     $('abcOut').textContent = X.toABC(st.song, st.res, { barsPerLine: 4 });
     drawScore();
-    facts(); checks(); ladder(); ideasUi(); strofeUi(); fitUi();
+    facts(); checks(); ladder(); ideasUi(); strofeUi(); vociUi(); fitUi(); voiceVis();
   }
   // ridisegna solo la partitura (cambio di larghezza, zoom o vista): l'ascolto continua.
   // Con "Adatta" lo zoom si sceglie perché nello schermo stiano sistemi interi, almeno due.
@@ -527,15 +598,16 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   let elItem = new WeakMap();
   function mapScore(vis) {
     st.map = []; st.systems = []; elItem = new WeakMap();
-    const short = viewOpts().staves === 2;
+    const lay = X.staffLayout(st.res, viewOpts().staves);
     const tpos = [0, 0, 0, 0];
     (vis.lines || []).forEach((line, li) => {
       if (!line.staff) return;
       const sys = { line: li, t0: Infinity, t1: 0, items: [] };
       line.staff.forEach((staff, s) => {
         (staff.voices || []).forEach((voice, vi) => {
-          // la voce sovrapposta con le sigle (pause invisibili) viene dopo quelle vere e non si conta
-          const v = short ? (vi < 2 ? s * 2 + vi : -1) : (vi === 0 ? s : -1);
+          // la voce sovrapposta con le sigle (pause invisibili) viene dopo quelle vere e non si conta;
+          // i righi delle voci che tacciono non sono disegnati
+          const v = lay[s] && vi < lay[s].length ? lay[s][vi] : -1;
           if (v < 0 || v > 3) return;
           for (const el of voice) {
             if (el.el_type !== 'note') continue;
@@ -827,6 +899,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     items.push([T.meterLabel(s.meter)], [bars + ' battute']);
     const sv = (sf.length > 1 ? sf.length + ' strofe, ' : '') + (mvs.length === 1 ? 'melodia ai ' + VN[mvs[0]].toLowerCase() : 'melodia: ' + sf.map(x => VN[x.mv][0]).join(' · '));
     items.push([sv, 'Strofe, colore e voce della melodia (scheda Strofe)', () => openPanel('Str')]);
+    const vs = E.voiceSetup(st.opts.preset, st.opts.voci);
+    if (vs.red) {
+      const harm = [0, 1, 2, 3].filter(i => vs.on[i] && !sf.every(x => x.mv === i));
+      items.push([harm.length ? 'armonia: ' + harm.map(i => VN[i].toLowerCase()).join(', ') : 'solo la melodia', 'Voci che cantano ed estensioni (scheda Coro)', () => openPanel('Coro', 'voci')]);
+    }
     items.forEach(([val, tip, fn], i) => {
       if (i) f.appendChild(document.createTextNode(' · '));
       let el;
@@ -875,7 +952,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function ladder() {
     const box = $('ladder'); box.innerHTML = '';
     const LO = 36, HI = 84, pct = m => ((m - LO) / (HI - LO) * 100).toFixed(2) + '%';
+    const sg = singing();
     st.res.voices.forEach((evs, v) => {
+      if (!sg[v]) return;
       const ps = evs.filter(e => e.midi != null);
       const row = document.createElement('div'); row.className = 'lrow';
       const nm = document.createElement('span'); nm.textContent = VN[v]; nm.style.fontWeight = 600; nm.style.color = 'var(--v' + v + ')';
@@ -900,13 +979,13 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const pad = document.createElement('div'); const line = document.createElement('div');
     for (const m of [36, 48, 60, 72, 84]) { const s = document.createElement('span'); s.style.left = pct(m); s.textContent = 'Do' + (m / 12 - 1); line.appendChild(s); }
     sc.append(pad, line); box.appendChild(sc);
-    const est = A.difficulty(st.song, st.res).filter(d => d.level >= 0);
+    const est = A.difficulty(st.song, st.res).filter(d => d.level >= 0), nh = st.res.voices.filter((e, v) => sg[v]).length;
     const LV = ['facile', 'media', 'impegnativa'];
     const de = $('diffEst'); de.textContent = '';
     if (est.length) {
       const b = document.createElement('b'); b.textContent = 'Difficoltà stimata delle parti: ';
       de.appendChild(b);
-      de.appendChild(document.createTextNode(est.map(d => VN[d.v] + ' ' + LV[d.level]).join(' · ') + (est.length < 4 ? ' (la melodia resta com\'è)' : '') + '.'));
+      de.appendChild(document.createTextNode(est.map(d => VN[d.v] + ' ' + LV[d.level]).join(' · ') + (est.length < nh ? ' (la melodia resta com\'è)' : '') + '.'));
     }
   }
 
@@ -1330,19 +1409,29 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       w.append(a, b); box.appendChild(w);
     });
   }
+  // le voci che cantano nel brano (con meno voci le altre tacciono e non si mostrano)
+  const singing = () => st.res ? X.sings(st.res) : [true, true, true, true];
+  function voiceVis() {
+    const sg = singing();
+    if (synth.solo >= 0 && !sg[synth.solo]) synth.solo = -1;
+    for (let i = 0; i < 4; i++) {
+      for (const id of ['vc', 'mxr', 'bvl']) { const el = $(id + i); if (el) el.hidden = !sg[i]; }
+    }
+    mixState();
+  }
   function mixState() {
-    const vb = $('voicesBtn'), heard = [];
+    const vb = $('voicesBtn'), heard = [], sg = singing();
     vb.innerHTML = '';
     for (let i = 0; i < 4; i++) {
       const on = synth.solo >= 0 ? synth.solo === i : !synth.mute[i];
-      heard.push(on);
+      heard.push(on || !sg[i]);
       $('vc' + i).classList.toggle('off', !on);
       $('vc' + i).querySelector('.nm').setAttribute('aria-pressed', String(!synth.mute[i]));
       $('vc' + i).querySelector('.so').setAttribute('aria-pressed', String(synth.solo === i));
       // telefono: il pulsante delle voci le mostra tutte, barrate quelle spente, in giallo il solo
       const b = document.createElement('b'); b.textContent = VN[i][0]; b.style.setProperty('--c', 'var(--p' + i + ')');
       if (synth.solo === i) b.className = 'solo'; else if (!on) b.className = 'off';
-      vb.appendChild(b);
+      if (sg[i]) vb.appendChild(b);
     }
     const what = synth.solo >= 0 ? 'solo ' + VN[synth.solo].toLowerCase() : heard.every(Boolean) ? 'tutte' : 'senza ' + VN.filter((n, i) => !heard[i]).map(n => n.toLowerCase()).join(' e ');
     vb.setAttribute('aria-label', 'Voci: ' + what); vb.title = 'Voci: ' + what + ' (tocca per sceglierle)';
@@ -1377,7 +1466,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const box = $('mixer'), m = mixOpts();
     box.innerHTML = '';
     VN.forEach((n, i) => {
-      const row = document.createElement('div'); row.className = 'mxrow';
+      const row = document.createElement('div'); row.className = 'mxrow'; row.id = 'mxr' + i; row.hidden = !singing()[i];
       const nm = document.createElement('span'); nm.className = 'mxn';
       const dot = document.createElement('i'); dot.style.background = 'var(--p' + i + ')';
       nm.append(dot, document.createTextNode(n));
@@ -1408,7 +1497,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     sel.options[0].textContent = 'Automatica (' + LINGUE[auto] + ')';
     sel.value = m.lang || 'auto';
     const txt = st.res && st.res.voices.some(vs => vs.some(e => e.lyric && e.lyric.text && /[a-zà-ú]/i.test(e.lyric.text)));
-    const vs = VN.filter((n, i) => m.tim[i] === S.Synth.SING).map(n => n.toLowerCase());
+    const sg = singing(), vs = VN.filter((n, i) => sg[i] && m.tim[i] === S.Synth.SING).map(n => n.toLowerCase());
     $('mxSingNote').textContent = (!txt ? 'Questo brano non ha testo: chi canta le parole canta «u».'
       : 'Cantano le parole: ' + vs.join(', ') + '. È una voce sintetica, un po\' robotica: serve a sentire quale sillaba va su quale nota. Negli accordi tenuti le voci che accompagnano cantano la vocale scelta (Uh, Oh, Ah, Mm).');
   }
@@ -1443,6 +1532,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     });
     VN.forEach((n, v) => {
       const l = document.createElement('label'), c = document.createElement('input'), dot = document.createElement('i');
+      l.id = 'bvl' + v; l.hidden = !singing()[v];
       c.type = 'checkbox'; c.checked = !!b.voices[v]; c.id = 'bv' + v;
       dot.style.background = 'var(--p' + v + ')';
       c.addEventListener('change', () => { b.voices[v] = c.checked; basiCount(); save(); });
@@ -1787,6 +1877,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // togliere tutte le idee usate: restano gli accordi scritti (le idee tolte non vengono sostituite da altre)
   $('ideasNone').addEventListener('click', () => { if (!st.arr) return; for (const x of st.arr.chosen) st.opts.choices[x.key] = false; save(); run(); });
   $('preset').addEventListener('change', e => { st.opts.preset = e.target.value; run(); });
+  $('vociDuo').addEventListener('click', vociDuo);
+  $('vociAll').addEventListener('click', () => { st.opts.voci.on = [true, true, true, true]; vociChanged(); });
+  $('vociStd').addEventListener('click', () => { st.opts.voci.ranges = [null, null, null, null]; vociChanged(); });
   $('transpose').addEventListener('change', e => { st.opts.transpose = +e.target.value; run(); });
   $('padSyl').addEventListener('change', e => { st.opts.padSyl = e.target.value; run(); });
   $('inv').addEventListener('change', e => { st.opts.inv = e.target.checked; run(); });
@@ -2113,6 +2206,15 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
 
   // ---------- avvio ----------
   // melodia, accordi e impostazioni salvati (in questo browser o nell'archivio condiviso)
+  // voci salvate (o nessuna, nelle versioni precedenti): quattro sì/no e quattro estensioni [grave, acuta] o null
+  function normVoci(x) {
+    const on = [0, 1, 2, 3].map(i => !(x && Array.isArray(x.on) && x.on[i] === false));
+    const ranges = [0, 1, 2, 3].map(i => {
+      const r = x && Array.isArray(x.ranges) && x.ranges[i];
+      return Array.isArray(r) && r[0] >= NMIN && r[1] <= NMAX && r[1] - r[0] >= VSPAN ? [r[0] | 0, r[1] | 0] : null;
+    });
+    return { on, ranges };
+  }
   function applySaved(saved) {
     $('abc').value = saved && saved.abc ? saved.abc : EXAMPLE;
     for (const k of Object.keys(st.opts)) delete st.opts[k];
@@ -2127,6 +2229,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       st.opts.cv = 2;
       if (!(o.diff >= 0 && o.diff <= 2)) st.opts.diff = 1;
       if (!o.choices || typeof o.choices !== 'object') st.opts.choices = {};
+      st.opts.voci = normVoci(o.voci);
       delete st.opts.melVoice; delete st.opts.mode; delete st.opts.ext;
     }
     st.seed = saved && saved.seed ? saved.seed : 0;

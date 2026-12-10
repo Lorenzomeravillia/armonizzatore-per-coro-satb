@@ -115,7 +115,7 @@
         out.melody.push(m);
       }
       for (const c of song.chords) out.chords.push({ start: c.start + off, ch: c.ch });
-      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, shift, idx: k });
+      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, pos: cfg.pos === 'sopra' ? 'sopra' : 'sotto', level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, shift, idx: k });
     }
     return { song: out, sections: secs };
   }
@@ -465,7 +465,8 @@
     const ex = expandVerses(song, cfg.strofe, cfg.ranges);
     const s2 = ex.song, secs = ex.sections;
     // solo le idee adatte al colore della strofa: in Semplice nessuna, in Audace tutte
-    const list = s2.chords.length ? ideas(s2, secs, cfg.ranges).filter(x => x.lvl <= lvOf(secs[x.sec].level).max) : [];
+    // con meno di quattro voci niente linee (basso walking, passaggi cromatici): sono scritte per il coro intero
+    const list = s2.chords.length ? ideas(s2, secs, cfg.ranges).filter(x => x.lvl <= lvOf(secs[x.sec].level).max && !(cfg.red && x.line)) : [];
     const chosen = select(list, secs, s2, cfg.choices || {}, cfg.seed || 0);
     const chords = applyIdeas(s2.chords, chosen, s2.end);
     // le linee scelte vanno al motore, che le scrive nelle voci dopo aver disposto gli accordi

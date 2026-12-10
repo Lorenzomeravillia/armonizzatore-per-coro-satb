@@ -218,6 +218,19 @@ html.lyropen .pill{display:none}
 .strofe .sh{font-size:12.5px;color:var(--mute);font-weight:500}
 .strofe .sn{font:600 14px Inter,sans-serif;text-align:center;color:var(--mute)}
 .strofe select{padding:8px 6px;font-size:15px}
+.strofe .spos{grid-column:2/-1;display:flex;align-items:center;gap:8px;margin:-2px 0 6px}
+.strofe .spos>span{font-size:12.5px;color:var(--mute);font-weight:500}
+.strofe .spos .seg{flex:1}
+.strofe .spos .seg button{padding:5px 4px;font-size:13.5px}
+.voci{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center}
+.voci .vh{font-size:12.5px;color:var(--mute);font-weight:500}
+.voci .chk{min-height:36px;font-size:14.5px;gap:8px}
+.voci .chk small{display:block;font-size:11.5px;color:var(--mute);line-height:1.2}
+.voci .chk input{flex:none}
+.voci select{padding:7px 6px;font-size:15px}
+.voci select:disabled{opacity:.45}
+.voci select.own{font-weight:600;border-color:var(--ink)}
+.vacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 label.f.inl{display:flex;align-items:center;justify-content:space-between;gap:12px}
 label.f.inl select{width:auto;min-width:96px}
 details.legend{border-top:0;margin:0;padding:0}
@@ -606,6 +619,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <summary>Che cosa cambia tra i colori e gli stili</summary>
         <p class="hint"><b>Semplice</b>: gli accordi come li hai scritti, nessuna idea armonica. <b>Leggero</b>: note di passaggio, la voce vicina alla melodia a terze parallele e al più un tocco di colore ogni otto battute (sesta o nona, quarta e sesta o ritardo alla cadenza) e una linea: un passaggio cromatico in una voce, un basso walking o un basso walking cromatico. <b>Colorito</b>: tocchi di colore e linee ogni quattro battute. <b>Ricco</b>: in più dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno, e ritardi nelle voci. <b>Molto ricco</b>: due idee ogni quattro battute. <b>Audace</b>: anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni, cromatismi nelle voci. Ogni colore propone solo le idee adatte a sé; le puoi togliere tutte o una per una, e quelle tolte non vengono rimpiazzate.</p>
         <p class="hint"><b>Insieme</b>: tutte le voci cantano le sillabe con la melodia. <b>Tenuti</b>: le altre voci tengono l'accordo su una vocale finché cambia.</p>
+        <p class="hint"><b>Armonia sotto o sopra la melodia</b> compare quando nella scheda Coro si tolgono delle voci (per esempio solo una seconda voce): per ogni strofa le voci rimaste cantano tutte sotto la melodia o tutte sopra.</p>
       </details>
     </section>
 
@@ -628,6 +642,12 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <select id="preset"><option value="amatoriale">Coro amatoriale</option><option value="esteso">Complete (coro preparato)</option></select>
       </label>
       <label class="chk" for="inv"><input type="checkbox" id="inv" checked> Rivolti automatici (basso più cantabile)</label>
+      <div class="f" id="vociBox">
+        <span id="vociLbl">Voci che cantano</span>
+        <div class="voci" id="voci" role="group" aria-labelledby="vociLbl"></div>
+        <div class="vacts"><button type="button" class="btn small" id="vociDuo">Solo una seconda voce (bassi)</button><button type="button" class="btn small" id="vociAll">Coro a 4 voci</button><button type="button" class="btn small" id="vociStd" hidden>Estensioni standard</button></div>
+        <p class="hint" id="vociHint"></p>
+      </div>
     </section>
     <section class="sec" id="pnMix" role="tabpanel" aria-labelledby="tbMix" hidden>
       <h2 class="ph">Mixer</h2>

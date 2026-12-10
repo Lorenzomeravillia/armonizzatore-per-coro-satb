@@ -89,6 +89,13 @@
     return out;
   }
 
+  // le voci che cantano (con meno voci alcune tacciono in tutto il brano) e come stanno sui righi:
+  // un rigo per voce, o a coppie nella partitura ridotta (S+C, T+B); i righi senza voci non si scrivono
+  function sings(res) { return [0, 1, 2, 3].map(v => !res.sing || res.sing[v] !== false); }
+  function staffLayout(res, staves) {
+    const on = sings(res);
+    return (staves === 2 ? [[0, 1], [2, 3]] : [[0], [1], [2], [3]]).map(g => g.filter(v => on[v])).filter(g => g.length);
+  }
   function toABC(song, res, o) {
     // staves: 4 (un rigo per voce) o 2 (partitura ridotta: S+C in chiave di violino, T+B in chiave di basso)
     // lyricsFor: null = testo sotto ogni voce, numero = solo sotto quella voce, 'mel' = solo sotto la voce che ha la melodia
@@ -96,6 +103,7 @@
     // barNumbers: numero su ogni battuta (abcjs conta la battuta in levare come 1: la pagina corregge)
     o = Object.assign({ barsPerLine: 4, chords: true, showLyrics: true, staves: 4, lyricsFor: null }, o || {});
     const short = o.staves === 2;
+    const lay = staffLayout(res, o.staves), first = lay[0][0], nv = lay.flat().length;
     const sig = T.keySig(song.key.fifths);
     // la melodia non si divide mai per una sigla: un accordo che cambia a metà di una nota (o di una pausa)
     // va su una voce sovrapposta di pause invisibili, nel suo punto della battuta
@@ -104,22 +112,25 @@
     const chordAtStart = {};
     for (const c of song.chords) chordAtStart[c.start] = c.ch.sym;
     let h = 'X:1\nT:' + (song.title || 'Armonizzazione') + '\n';
-    h += 'C:Armonizzazione a 4 voci miste\n';
+    h += 'C:Armonizzazione a ' + (nv === 4 ? '4 voci miste' : nv + (nv === 1 ? ' voce' : ' voci')) + '\n';
     h += 'M:' + T.meterAbc(song.meter) + '\nL:1/16\nQ:1/4=' + Math.round(song.tempo) + '\n';
     if (o.barNumbers) h += '%%barnumbers 1\n';
     if (short) {
-      h += '%%score [(S A) (T B)]\n';
-      h += 'V:S clef=treble name="S. C." snm="S. C." stem=up\nV:A clef=treble stem=down\n';
-      h += 'V:T clef=bass name="T. B." snm="T. B." stem=up\nV:B clef=bass stem=down\n';
+      h += '%%score [' + lay.map(g => g.length > 1 ? '(' + g.map(v => PART[v].id).join(' ') + ')' : PART[g[0]].id).join(' ') + ']\n';
+      for (const g of lay) {
+        const clef = g[0] < 2 ? 'treble' : 'bass', nm = g.map(v => PART[v].abbr).join(' ');
+        g.forEach((v, k) => { h += 'V:' + PART[v].id + ' clef=' + clef + (k ? '' : ' name="' + nm + '" snm="' + nm + '"') + (g.length > 1 ? (k ? ' stem=down' : ' stem=up') : '') + '\n'; });
+      }
     } else {
-      h += '%%score [S A T B]\n';
-      PART.forEach(p => { h += 'V:' + p.id + ' clef=' + p.clef + ' name="' + p.name + '" snm="' + p.abbr + '"\n'; });
+      h += '%%score [' + lay.map(g => PART[g[0]].id).join(' ') + ']\n';
+      for (const [v] of lay) { const p = PART[v]; h += 'V:' + p.id + ' clef=' + p.clef + ' name="' + p.name + '" snm="' + p.abbr + '"\n'; }
     }
     h += 'K:' + abcKey(song.key) + '\n';
     const nb = M[0].bars.length;
     for (let b0 = 0, li = 0, b1; b0 < nb; b0 = b1, li++) {
       b1 = Math.min(nb, b0 + Math.max(1, (o.lineBars && o.lineBars[li]) || o.barsPerLine));
-      for (let v = 0; v < 4; v++) {
+      for (const v of lay.flat()) {
+        const mate = (lay.find(g => g.includes(v)) || []).find(w => w !== v);
         let line = '[V:' + PART[v].id + '] ', ly = [];
         for (let b = b0; b < b1; b++) {
           const state = {};
@@ -132,15 +143,15 @@
           pieces.forEach((p, k) => {
             const pos = p.start - barStart + off;
             if (k > 0 && gStarts.has(pos)) line += ' ';
-            if (v === 0 && o.chords && chordAtStart[p.start] != null) line += '"' + esc(chordAtStart[p.start]) + '"';
+            if (v === first && o.chords && chordAtStart[p.start] != null) line += '"' + esc(chordAtStart[p.start]) + '"';
             const d = p.dur === 1 ? '' : String(p.dur);
             if (p.midi == null) {
               // partitura ridotta: due voci sullo stesso rigo. Se l'altra voce canta, la pausa non si disegna;
               // se tacciono entrambe, la pausa si disegna una volta sola (nella voce di sopra)
               let r = 'z';
-              if (short) {
-                const busy = res.voices[v ^ 1].some(e => e.midi != null && e.start <= p.start && p.start < e.start + e.dur);
-                if (busy || v % 2 === 1) r = 'x';
+              if (short && mate != null) {
+                const busy = res.voices[mate].some(e => e.midi != null && e.start <= p.start && p.start < e.start + e.dur);
+                if (busy || v > mate) r = 'x';
               }
               line += r + d;
             }
@@ -152,7 +163,7 @@
               ly.push(tok);
             }
           });
-          if (v === 0 && o.chords) line += chordOverlay(song, pieces, barStart, M[v].bounds[b + 1], off, barLen);
+          if (v === first && o.chords) line += chordOverlay(song, pieces, barStart, M[v].bounds[b + 1], off, barLen);
           line += b === nb - 1 ? ' |]' : ' |';
           if (b === b1 - 1) line += '\n'; else line += ' ';
         }
@@ -197,9 +208,11 @@
     let x = '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">\n';
     x += '<score-partwise version="4.0"><work><work-title>' + xesc(song.title || 'Armonizzazione') + '</work-title></work>';
     x += '<identification><encoding><software>Armonizzatore SATB</software></encoding></identification><part-list>';
-    PART.forEach((p, i) => { x += '<score-part id="P' + (i + 1) + '"><part-name>' + p.name + '</part-name><part-abbreviation>' + p.abbr + '</part-abbreviation><score-instrument id="P' + (i + 1) + '-I1"><instrument-name>' + p.name + '</instrument-name></score-instrument><midi-instrument id="P' + (i + 1) + '-I1"><midi-channel>' + (i + 1) + '</midi-channel><midi-program>53</midi-program></midi-instrument></score-part>'; });
+    const on = sings(res), first = on.indexOf(true);
+    PART.forEach((p, i) => { if (on[i]) x += '<score-part id="P' + (i + 1) + '"><part-name>' + p.name + '</part-name><part-abbreviation>' + p.abbr + '</part-abbreviation><score-instrument id="P' + (i + 1) + '-I1"><instrument-name>' + p.name + '</instrument-name></score-instrument><midi-instrument id="P' + (i + 1) + '-I1"><midi-channel>' + (i + 1) + '</midi-channel><midi-program>53</midi-program></midi-instrument></score-part>'; });
     x += '</part-list>';
     res.voices.forEach((ev, v) => {
+      if (!on[v]) return;
       // la melodia non si divide per le sigle: un accordo a metà di una nota si scrive con <offset>
       const M = measures(song, ev);
       x += '<part id="P' + (v + 1) + '">';
@@ -212,12 +225,12 @@
           const cl = PART[v].clef;
           x += cl === 'bass' ? '<clef><sign>F</sign><line>4</line></clef>' : '<clef><sign>G</sign><line>2</line>' + (cl === 'treble-8' ? '<clef-octave-change>-1</clef-octave-change>' : '') + '</clef>';
           x += '</attributes>';
-          if (v === 0) x += '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>' + Math.round(song.tempo) + '</per-minute></metronome></direction-type><sound tempo="' + Math.round(song.tempo) + '"/></direction>';
+          if (v === first) x += '<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>' + Math.round(song.tempo) + '</per-minute></metronome></direction-type><sound tempo="' + Math.round(song.tempo) + '"/></direction>';
         }
         const pieces = M.out[b];
         const fullRest = pieces.length === 1 && pieces[0].midi == null && !pickup;
         pieces.forEach(p => {
-          if (v === 0) for (const c of song.chords) if (c.start >= p.start && c.start < p.start + p.dur) x += harmonyXML(c.ch, c.start - p.start);
+          if (v === first) for (const c of song.chords) if (c.start >= p.start && c.start < p.start + p.dur) x += harmonyXML(c.ch, c.start - p.start);
           x += '<note>';
           if (p.midi == null) x += fullRest ? '<rest measure="yes"/>' : '<rest/>';
           else x += '<pitch><step>' + p.spell.step + '</step>' + (p.spell.alter ? '<alter>' + p.spell.alter + '</alter>' : '') + '<octave>' + p.spell.oct + '</octave></pitch>';
@@ -259,7 +272,9 @@
       { t: 0, o: 0, d: [0xff, 0x59, 2, song.key.fifths & 255, song.key.mode === 'minor' ? 1 : 0] },
     ];
     const tracks = [track(tr0)];
+    const on = sings(res);
     res.voices.forEach((ev, v) => {
+      if (!on[v]) return;
       const name = txt(PART[v].name);
       const evs = [{ t: 0, o: 0, d: [0xff, 0x03, ...vlq(name.length), ...name] }, { t: 0, o: 1, d: [0xc0 | v, 52] }];
       for (const n of ev) {
@@ -314,5 +329,5 @@
     return out;
   }
 
-  S.exporters = { toABC, toMusicXML, toMIDI, makeZip, measures, PART };
+  S.exporters = { toABC, toMusicXML, toMIDI, makeZip, measures, PART, sings, staffLayout };
 })(globalThis.SATB = globalThis.SATB || {});
