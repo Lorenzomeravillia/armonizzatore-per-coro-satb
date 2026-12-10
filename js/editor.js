@@ -446,6 +446,7 @@
     const doc = ed.doc, b = K.barOf(doc, ed.chT), slots = K.chordSlots(doc, b);
     const at = K.noteAt(doc, ed.chT), n = at ? notes()[at.i] : null;
     $('edChWhere').textContent = K.posLabel(doc, ed.chT) + (n ? ' · ' + (n.p == null ? 'pausa' : K.nameOf(n.sp)) : '');
+    chPlayLabel();
     const strip = $('edChStrip');
     strip.innerHTML = '';
     for (const sl of slots) {
@@ -667,17 +668,46 @@
     for (const e of $('edScore').querySelectorAll('.ed-play')) e.classList.remove('ed-play');
     playBtn(false);
   }
+  const PLAY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>';
+  const PAUSE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" fill="currentColor"/></svg>';
   function playBtn(on) {
     $('edPlay').setAttribute('aria-pressed', String(on));
     $('edPlayTxt').textContent = on ? 'Ferma' : 'Ascolta';
+    const b = $('edChPlay');
+    b.setAttribute('aria-pressed', String(on));
+    b.innerHTML = (on ? PAUSE_SVG : PLAY_SVG) + '<span>' + (on ? 'Pausa' : 'Ascolta') + '</span>';
+    chPlayLabel();
   }
-  function play() {
+  function chPlayLabel() {
+    const b = $('edChPlay');
+    if (b.getAttribute('aria-pressed') === 'true') { b.setAttribute('aria-label', 'Pausa'); b.title = 'Pausa'; return; }
+    if (!ed.doc) return;
+    const t = 'Ascolta melodia e accordi dalla battuta ' + K.barOf(ed.doc, ed.chT || 0);
+    b.setAttribute('aria-label', t); b.title = t;
+  }
+  // foglio degli accordi: ascolto dalla battuta scelta; in pausa il foglio va alla battuta in cui ci si è fermati,
+  // così si corregge l'accordo e si riascolta da lì
+  function chPlay() {
+    const s = snd();
+    s.unlock();
+    if (s.playing) {
+      const p = s.position(), end = K.total(ed.doc);
+      stopPlay();
+      if (p != null && ed.sheet === 'edChords' && end > 0) {
+        ed.chT = K.barSpan(ed.doc, K.barOf(ed.doc, Math.min(Math.max(0, p), end - 0.01))).s;
+        chSync(); chordUi(); renderAll(true);
+      }
+      return;
+    }
+    play(K.barSpan(ed.doc, K.barOf(ed.doc, ed.chT)).s);
+  }
+  function play(fromT) {
     const s = snd();
     if (s.playing) { stopPlay(); return; }
     const ns = notes();
     if (!ns.some(n => n.p != null)) return;
     const st = K.starts(ed.doc);
-    const from = ed.sel >= 0 && ed.sel < ns.length - 1 ? st[ed.sel] : 0;
+    const from = fromT != null ? fromT : ed.sel >= 0 && ed.sel < ns.length - 1 ? st[ed.sel] : 0;
     const mel = [], acc = [[], [], []];
     ns.forEach((n, i) => {
       if (n.p == null) return;
@@ -794,6 +824,7 @@
     on('edApply', apply);
     on('edTitle', () => openSheet('edSet'));
     on('edPlay', () => { snd().unlock(); play(); });
+    on('edChPlay', chPlay);
     on('edChordBtn', () => openSheet('edChords'));
     on('edLyrBtn', () => openSheet('edLyr'));
     on('edTie', tieTap);

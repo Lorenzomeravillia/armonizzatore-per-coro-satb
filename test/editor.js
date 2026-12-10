@@ -77,6 +77,22 @@ const state = page => page.evaluate(() => {
     const ch = await page.evaluate(i => SATB.editor._state.doc.notes[i].ch, sel0);
     console.log('accordo', ch, 'nota', sel0, '→', sel1);
     check(ch === 'Em' && sel1 > sel0, 'accordo e passaggio alla battuta seguente');
+    // ascolto dal foglio degli accordi: dalla battuta scelta, pausa che porta il foglio dove ci si è fermati
+    const chs = await page.evaluate(() => { const e = SATB.editor._state, K = SATB.sketch; return { t: e.chT, bar: K.barOf(e.doc, e.chT), s: K.barSpan(e.doc, K.barOf(e.doc, e.chT)).s }; });
+    await page.evaluate(() => { document.getElementById('edChords').scrollTop = 9999; });
+    await sleep(100);
+    const vis = await page.evaluate(() => { const b = document.getElementById('edChPlay').getBoundingClientRect(), sh = document.getElementById('edChords').getBoundingClientRect(); return b.top >= sh.top - 1 && b.bottom <= sh.bottom && b.width > 30; });
+    check(vis, 'pulsante di ascolto in vista anche scorrendo il foglio');
+    await page.click('#edChPlay'); await sleep(250);
+    const lit = await page.evaluate(() => [...document.querySelectorAll('#edScore .ed-play')].length);
+    check(await page.getAttribute('#edChPlay', 'aria-pressed') === 'true', 'ascolto partito dal foglio degli accordi');
+    await page.screenshot({ path: path.join(__dirname, 'shot-phone-editor-chplay.png') });
+    await sleep(3300);
+    await page.click('#edChPlay'); await sleep(250);
+    const chs2 = await page.evaluate(() => { const e = SATB.editor._state, K = SATB.sketch; return { t: e.chT, bar: K.barOf(e.doc, e.chT), s: K.barSpan(e.doc, K.barOf(e.doc, e.chT)).s, open: e.sheet }; });
+    console.log('ascolto dagli accordi: da batt.', chs.bar, '→ pausa a batt.', chs2.bar, 'note accese', lit);
+    check(await page.getAttribute('#edChPlay', 'aria-pressed') === 'false' && chs2.open === 'edChords', 'pausa');
+    check(chs2.bar > chs.bar && chs2.bar <= chs.bar + 3 && chs2.t === chs2.s, 'in pausa il foglio va all\'inizio della battuta in cui ci si è fermati: ' + JSON.stringify(chs2));
     await page.screenshot({ path: path.join(__dirname, 'shot-phone-editor-chords.png') });
     await page.click('#edChClose'); await sleep(200);
     await page.click('#edUndo'); await sleep(200);

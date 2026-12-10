@@ -412,6 +412,11 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
 .edsh h3{font-size:19px}
 .edsh .where{font-size:13.5px;color:var(--mute)}
 .edsh .btn.small svg{width:18px;height:18px;display:block}
+/* foglio degli accordi: l'intestazione con l'ascolto resta in alto anche scorrendo */
+#edChords .shead{position:sticky;top:-10px;z-index:2;margin-top:-10px;padding:10px 0 6px;background:var(--panel)}
+#edChords .chplay{display:inline-flex;align-items:center;gap:6px;min-width:44px;justify-content:center}
+#edChords .chplay[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:430px){#edChords .chplay span{display:none}}
 .chgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px}
 .chb{display:grid;place-items:center;min-height:52px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);cursor:pointer;padding:2px}
 .chb b{font:600 16px Inter,sans-serif}
@@ -734,6 +739,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
     </div>
     <div class="edsh" id="edChords" hidden role="region" aria-label="Accordi">
       <div class="shead"><h3>Accordi</h3><span class="edsp"></span>
+        <button type="button" class="btn small chplay" id="edChPlay" aria-pressed="false" aria-label="Ascolta dalla battuta scelta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg><span>Ascolta</span></button>
         <button type="button" class="btn small" id="edChPrev" aria-label="Battuta prima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="btn small" id="edChNext" aria-label="Battuta dopo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button type="button" class="btn small primary" id="edChClose">Fatto</button></div>

@@ -23,6 +23,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - **Impostazioni**: titolo, chiave, tonalità, tempo, levare, "la battuta 1 comincia da questa nota", trasposizione di mezzo tono, inserimento rapido (la nota entra quando si alza il dito)
   - Nei tempi in ottavi le crome si uniscono per gruppi e una nota non scavalca un gruppo (si scrive legata)
   - Ascolto con gli accordi, annulla e ripeti; la bozza resta salvata nel browser
+  - Nel foglio degli accordi il pulsante ▶ resta sempre in alto: suona melodia e accordi dalla battuta scelta; ⏸ mette in pausa e porta il foglio alla battuta in cui ci si è fermati, per correggere l'accordo e riascoltare da lì
   - "Armonizza" scrive la melodia in ABC nella pagina e la armonizza; aprendo l'editor si riprende la melodia della pagina, nella tonalità in cui è trasportata (note, accordi e accordi proposti), e "Armonizza" la lascia nella nuova tonalità
   - Al computer: frecce ↑↓ per l'altezza e ←→ per spostarsi, lettere `a`–`g` per la nota, `3`–`7` per la durata (da semicroma a semibreve), `.` punto, `0` pausa, `+` `-` `=` alterazioni, Invio per confermare, Backspace per cancellare, spazio per ascoltare, Ctrl+Z / Ctrl+Shift+Z
   - Non scrive terzine, biscrome o semicrome puntate, e solo una voce
