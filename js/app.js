@@ -1044,6 +1044,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // ridisegna tenendo in vista lo stesso punto della musica
   // (i sistemi cambiano quando cambia l'impaginazione: il punto si ritrova dal tempo, non dal numero del sistema)
   function keepPlace(fn, anchorY) {
+    // in cima alla pagina si resta in cima (all'avvio, cambiando vista o zoom); il pizzico tiene il punto sotto le dita
+    if (anchorY == null && window.scrollY < 1 && !synth.playing) { fn(); return; }
     const f = frame();
     let k = -1;
     if (synth.playing) k = sysAt(synth.position());
