@@ -71,15 +71,26 @@ a{color:var(--v3)}
   html:not(.panel-on) .stabs button[aria-selected=true]{background:transparent;color:var(--ink)}
   .spanels{order:1;display:none;max-height:min(56vh,540px);max-height:min(56dvh,540px);overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -14px 34px -18px rgba(0,0,0,.55);padding:0 max(16px,env(safe-area-inset-right)) 18px max(16px,env(safe-area-inset-left))}
   html.panel-on .spanels{display:grid;gap:12px}
-  .shead{display:flex;position:sticky;top:0;z-index:2;align-items:center;justify-content:space-between;gap:10px;padding:10px 0 6px;background:var(--panel);font:600 18px Spectral,Georgia,serif}
+  .shead{display:flex;position:sticky;top:0;z-index:2;align-items:center;justify-content:space-between;gap:10px;padding:16px 0 6px;background:var(--panel);font:600 18px Spectral,Georgia,serif;touch-action:none;cursor:grab}
+  /* la maniglia: trascinando giù l'intestazione il pannello si chiude */
+  .grab{position:absolute;top:6px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:2px;background:color-mix(in srgb,var(--ink) 28%,transparent)}
+  html.typing .grab{display:none}
+  .spanels{transition:transform .18s ease}
+  html.panel-on .spanels{animation:sheetUp .2s ease-out}
+  @keyframes sheetUp{from{transform:translateY(28px);opacity:.5}}
   .shead .acts{display:flex;gap:8px}
   .shead .btn svg{width:12px;height:12px;vertical-align:-1px;margin-right:6px}
   .main{padding-bottom:calc(var(--tb,64px) + 28px)}
   /* col pannello aperto la barra d'ascolto scorre via: lo spazio sopra il pannello resta alla partitura */
   html.panel-on .player{position:relative}
   /* scrivendo (ABC, accordi) il pannello prende tutto lo spazio sopra la tastiera */
-  html.typing .spanels{position:fixed;left:0;right:0;top:var(--vvt,0px);height:var(--vvh,100vh);max-height:none;border-radius:0}
+  html.typing .spanels{position:fixed;left:0;right:0;top:var(--vvt,0px);height:var(--vvh,100vh);max-height:none;border-radius:0;animation:none}
   html.typing .stabs{display:none}
+}
+/* telefono in orizzontale: barra delle schede più bassa, l'altezza è poca */
+@media(max-width:999px) and (max-height:500px){
+  .stabs{padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom))}
+  .stabs button{min-height:36px}
 }
 /* tablet in verticale: il pannello non si allarga quanto lo schermo */
 @media(min-width:700px) and (max-width:999px){
@@ -127,6 +138,7 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .vc .so{border-left:1px solid #3a3f4b;font-weight:500}
 .vc .so[aria-pressed=true]{background:var(--hl);color:#15171c}
 .pos{margin-left:auto;font-size:13px;color:#b9bdc8;text-align:right;flex:1 1 0;min-width:0;line-height:1.25;max-height:2.5em;overflow:hidden}
+.vbtn{display:none}
 @media(max-width:1399px){.player{row-gap:6px;padding-top:8px;padding-bottom:8px}.pos{order:2}.mix{order:3;width:100%}.vc button{min-height:34px}}
 /* vista della partitura */
 .viewbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:0 max(3vw,16px) 12px}
@@ -293,7 +305,39 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 .sheetwrap{padding:0 6px}
 .sheet{padding:8px 3px 4px}
 }
-@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+/* telefono (anche in orizzontale): la riga delle voci si apre solo per sceglierle, il pulsante dice quali si sentono;
+   la barra d'ascolto resta di una riga e lo spazio va alla partitura */
+@media(max-width:600px),(max-height:500px){
+.player{column-gap:7px}
+.vbtn{display:flex;align-items:center;gap:1px;min-height:38px;padding:0 6px;border:1px solid #3a3f4b;border-radius:9px;background:#23262e;color:#fff;font:700 13px Inter,sans-serif;cursor:pointer;flex:none}
+.vbtn b{display:grid;place-items:center;width:15px;height:24px;box-shadow:inset 0 -3px 0 var(--c)}
+.vbtn b.off{opacity:.38;text-decoration:line-through}
+.vbtn b.solo{background:var(--hl);color:#15171c;border-radius:4px 4px 0 0}
+.vbtn::after{content:"";width:6px;height:6px;margin:0 1px 0 5px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-2px) rotate(45deg);opacity:.7}
+.vbtn[aria-expanded=true]{background:#2f333d}
+.vbtn[aria-expanded=true]::after{transform:translateY(2px) rotate(-135deg)}
+.player:not(.mixopen) .mix{display:none}
+.tempo{gap:5px}
+.tempo .eq{display:none}
+.tempo input{width:50px;padding:6px 5px}
+.pos{font-size:12px}
+/* intestazione bassa anche col telefono in orizzontale */
+.top{padding:10px 14px;flex-wrap:nowrap;gap:10px}
+.top h1{font-size:19px}
+.top p{display:none}
+.topacts .parts{display:none}
+.topacts .btn{min-height:38px;font-size:14px;padding:6px 12px}
+}
+/* sul tocco i collegamenti del riepilogo hanno un'area più ampia, senza spostare il testo */
+@media(pointer:coarse){.facts .fl{padding:7px 1px;margin:-7px -1px}}
+/* telefono: con il testo sotto i 16px Safari ingrandisce la pagina quando si tocca un campo; un doppio tocco su un
+   pulsante non ingrandisce; un tocco lungo sulla partitura o sulle barre non seleziona il testo */
+@media(pointer:coarse){
+  textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=file]){font-size:16px!important}
+  html{touch-action:manipulation}
+  .sheet,.player,.stabs,.shead{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}.spanels{transition:none}html.panel-on .spanels{animation:none}}
 /* editor della melodia */
 .topacts{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
@@ -420,7 +464,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <button type="button" role="tab" id="tbCoro" aria-controls="pnCoro" aria-selected="false" tabindex="-1">Coro</button>
     </div>
     <div class="spanels" id="spanels">
-      <div class="shead"><span id="sheetT" aria-hidden="true">Melodia</span><span class="acts"><button type="button" class="btn small" id="sheetPlay"></button><button type="button" class="btn small" id="sheetClose">Chiudi</button></span></div>
+      <div class="shead"><span class="grab" aria-hidden="true"></span><span id="sheetT" aria-hidden="true">Melodia</span><span class="acts"><button type="button" class="btn small" id="sheetPlay"></button><button type="button" class="btn small" id="sheetClose">Chiudi</button></span></div>
     <section class="sec" id="pnMel" role="tabpanel" aria-labelledby="tbMel">
       <h2 class="ph">Melodia</h2>
       <div class="edstart"><button type="button" class="btn primary" id="openEdNew">✎ Melodia nuova</button><button type="button" class="btn" id="openEd">✎ Correggi questa</button></div>
@@ -527,7 +571,8 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
     <div class="player" id="player" role="region" aria-label="Ascolto">
       <button type="button" class="play" id="play" aria-label="Ascolta" title="Ascolta o metti in pausa (barra spaziatrice)"></button>
       <button type="button" class="rew" id="rew" aria-label="Torna all'inizio" title="Torna all'inizio"></button>
-      <label class="tempo" for="tempo">♩ = <input type="number" id="tempo" min="30" max="240" step="1" value="90"></label>
+      <label class="tempo" for="tempo"><span aria-hidden="true">♩</span><span class="eq" aria-hidden="true">=</span><input type="number" id="tempo" min="30" max="240" step="1" value="90" inputmode="numeric" aria-label="Tempo, battiti al minuto"></label>
+      <button type="button" class="vbtn" id="voicesBtn" aria-expanded="false" aria-controls="mix"></button>
       <div class="mix" id="mix"></div>
       <span class="pos" id="pos" aria-live="off"></span>
     </div>

@@ -58,7 +58,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
 - **Schede**
   - Quattro schede nell'ordine in cui si usano: *Melodia* (editor, ABC o file), *Accordi* (riga degli accordi), *Strofe* (numero di strofe, colore, voce e stile di ciascuna), *Coro* (tonalità, difficoltà, estensioni, rivolti)
   - Al computer le schede restano ferme accanto alla partitura mentre si scorre
-  - Sul telefono e sul tablet in verticale le schede sono una barra in fondo allo schermo, sempre in vista; una scheda si apre come pannello sopra la barra e la partitura resta sopra il pannello. Aprendo dall'inizio della pagina il riepilogo sale sopra il pannello, così ogni scelta si vede subito; in alto nel pannello ci sono "Ascolta" e "Chiudi" (lo chiudono anche un altro tocco sulla scheda o Esc). Scrivendo l'ABC o gli accordi il pannello prende tutto lo spazio sopra la tastiera
+  - Sul telefono e sul tablet in verticale le schede sono una barra in fondo allo schermo, sempre in vista; una scheda si apre come pannello sopra la barra e la partitura resta sopra il pannello. Aprendo dall'inizio della pagina il riepilogo sale sopra il pannello, così ogni scelta si vede subito; in alto nel pannello ci sono "Ascolta" e "Chiudi" (lo chiudono anche un altro tocco sulla scheda, Esc, la maniglia trascinata in giù e, su Android, il tasto o il gesto Indietro). Scrivendo l'ABC o gli accordi il pannello prende tutto lo spazio sopra la tastiera
   - Sul telefono la vista e la dimensione delle note si aprono dal pulsante "Vista", che dice quella in uso
   - Un pallino su "Accordi" segnala un avviso nella riga degli accordi, uno su "Strofe" una proposta di tonalità (anche per i lettori di schermo); l'ultima scheda aperta resta salvata
 - **Archivio condiviso** (Supabase, progetto Lorenzo Hub, schema `satb`)
@@ -78,7 +78,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - **Adatta** (scelta iniziale): la dimensione delle note si sceglie perché nello schermo stiano sistemi interi, almeno due, anche nel browser del telefono con le sue barre
   - Battute per sistema secondo quante note e sillabe ci sono: dopo il disegno si controlla che nessun sistema esca dal bordo o abbia le sillabe attaccate, altrimenti si reimpagina
   - Dimensione delle note dal 45 al 150% con i pulsanti − e +, oppure allargando o stringendo due dita sulla partitura
-  - Ascolto con volume e "solo" per ogni sezione: si illuminano, con un segno giallo da evidenziatore su nota e sillaba, solo le note che si sentono davvero
+  - Ascolto con volume e "solo" per ogni sezione: si illuminano, con un segno giallo da evidenziatore su nota e sillaba, solo le note che si sentono davvero. Sul telefono la barra dell'ascolto sta in una riga e le sezioni si aprono dal pulsante S C T B, che mostra quali si sentono (barrate quelle spente, in giallo quella in solo)
   - Pausa e ripresa dallo stesso punto (anche con la barra spaziatrice), ritorno all'inizio; un tocco su una nota fa partire da lì
   - Audio solido anche sul telefono e nelle app (schermata Home, app che aprono la pagina): le quattro voci non si generano mentre suonano, si calcolano prima, a pezzi e senza bloccare la pagina, appena l'armonizzazione cambia; il brano suona poi come un file audio WAV nel lettore audio del browser, che su iPhone suona anche con l'interruttore del silenzioso, non gracchia sui telefoni lenti e riprende dopo un'altra app. Mute e solo rimescolano le voci già pronte. Se il telefono ferma l'audio (telefonata, un'altra app) la pagina si mette in pausa in quel punto; Play dallo schermo di blocco o dalle cuffie riparte da lì
 - **Seguire la musica durante l'ascolto**
@@ -127,6 +127,13 @@ Il risultato è una base corretta da rifinire: con melodie molto sincopate convi
 
 Dal browser si può aggiungere alla schermata Home ("Aggiungi a Home" nel menu Condividi su iPhone, "Installa app" su Android): si apre a tutto schermo, senza le barre del browser, e c'è più spazio per la partitura.
 
+- La barra dell'ascolto occupa una riga sola (58 px invece di 102), così con "Adatta" le note sono più grandi
+- Durante l'ascolto lo schermo resta acceso, dove il browser lo permette (Chrome, Safari dalla versione 16.4); in pausa torna a spegnersi come sempre
+- Su Android il tasto o il gesto Indietro chiude il pannello delle schede e l'editor (prima un foglio aperto dentro l'editor) invece di uscire dalla pagina
+- Il pannello si chiude anche trascinandolo in giù dalla maniglia in alto; un trascinamento breve lo lascia aperto
+- Con il telefono in orizzontale intestazione, barra dell'ascolto e schede si stringono per lasciare spazio alla musica
+- I campi hanno il testo ad almeno 16 px, così l'iPhone non ingrandisce la pagina quando li si tocca; il doppio tocco non ingrandisce e un tocco lungo sulla partitura o sulle barre non seleziona il testo
+
 ## Usarla in locale
 
 Basta aprire `index.html` nel browser, oppure servire la cartella:
@@ -151,6 +158,7 @@ I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di 
 Le prove nel browser usano Playwright con Chromium:
 
 ```bash
+node test/mobile.js    # telefono: barra dell'ascolto in una riga e pulsante delle voci, schermo acceso, Indietro di Android, pannello trascinato in giù, telefono in orizzontale
 node test/phone.js     # telefono 390×674 con tocco: sistemi interi, pizzico, evidenziazione, voci udibili, seguire, scorrimento col dito, tocco su una nota
 node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa, barra spaziatrice, vista salvata
 node test/layout.js    # impaginazione a varie larghezze e dimensioni: niente sillabe attaccate, niente fuori dal bordo

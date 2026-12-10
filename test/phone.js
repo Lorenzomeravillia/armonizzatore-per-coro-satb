@@ -108,13 +108,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   });
   console.log('highlight marks', JSON.stringify(marks));
   await page.screenshot({ path: path.join(__dirname, 'shot-phone-lit.png') });
-  // solo voci udibili
+  // solo voci udibili (sul telefono le voci si aprono dal pulsante S C T B)
+  await page.tap('#voicesBtn'); await sleep(250);
   await page.tap('#vc0 .nm'); await sleep(250);
   console.log('S muted -> lit voices', (await state()).voices, 'marks', await page.evaluate(() => document.querySelectorAll('.marks i.on:not(.ly)').length));
   await page.tap('#vc3 .so'); await sleep(250);
   console.log('solo B -> lit voices', (await state()).voices, 'marks', await page.evaluate(() => document.querySelectorAll('.marks i.on:not(.ly)').length));
   await page.tap('#vc3 .so'); await page.tap('#vc0 .nm'); await sleep(250);
-  console.log('all on -> lit voices', (await state()).voices);
+  console.log('all on -> lit voices', (await state()).voices, '·', await page.getAttribute('#voicesBtn', 'aria-label'));
+  await page.tap('#voicesBtn'); await sleep(250);
   await page.tap('#play'); await sleep(200);
   console.log('paused', JSON.stringify(await state()), 'cue', await page.evaluate(() => document.querySelectorAll('#score .cue').length));
 

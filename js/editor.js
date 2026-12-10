@@ -624,10 +624,18 @@
     if (had) toast('Foglio nuovo. «Annulla» riporta la melodia di prima.');
   }
 
+  // tasto Indietro di Android: chiude prima il foglio aperto, poi l'editor, invece di lasciare la pagina
+  function closer(fn) {
+    if (typeof CloseWatcher !== 'function') return null;
+    try { const w = new CloseWatcher(); w.onclose = fn; return w; } catch (e) { return null; }
+  }
+  function unwatch(k) { const w = ed[k]; ed[k] = null; if (w) w.destroy(); }
+
   // ---------- fogli (accordi, testo, impostazioni, foglio nuovo) ----------
   const SHEETS = ['edChords', 'edLyr', 'edSet', 'edNew'];
   function openSheet(id) {
     for (const s of SHEETS) $(s).hidden = s !== id;
+    if (!ed.cwSheet) ed.cwSheet = closer(() => { ed.cwSheet = null; if (ed.sheet) closeSheet(); });
     ed.sheet = id;
     $('ed').classList.add('sheet-open');
     if (id === 'edChords') {
@@ -647,6 +655,7 @@
     }
     for (const s of SHEETS) $(s).hidden = true;
     ed.sheet = null;
+    unwatch('cwSheet');
     $('ed').classList.remove('sheet-open');
     renderPad(); markSel();
   }
@@ -743,6 +752,7 @@
     }
     ed.hist = []; ed.fut = []; ed.dotNext = false;
     ed.open = true;
+    if (!ed.cw) ed.cw = closer(() => { ed.cw = null; if (ed.open) close(); });
     $('ed').hidden = false;
     document.documentElement.classList.add('edopen');
     fitViewport();
@@ -751,6 +761,7 @@
   function close() {
     stopPlay();
     if (ed.sheet) closeSheet();
+    unwatch('cw');
     ed.open = false;
     persist(true);
     $('ed').hidden = true;
