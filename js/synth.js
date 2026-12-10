@@ -28,7 +28,8 @@
 
   // una nota nella traccia della voce v: due denti di sega appena scordati, vibrato che arriva piano,
   // due formanti della vocale e un passa-basso (Q come il Q=0.5 dB del passa-basso del browser), inviluppo con attacco morbido e coda breve
-  function renderNote(buf, v, midi, t, dur) {
+  function renderNote(buf, v, midi, t, dur, tim) {
+    if (tim) { renderInst(buf, tim, midi, t, dur); return; }
     const f = 440 * Math.pow(2, (midi - 69) / 12);
     const n0 = Math.max(0, Math.round(t * RATE));
     const nDur = Math.max(1, Math.round(dur * RATE)), nRel = Math.round(REL * RATE);
@@ -58,6 +59,75 @@
       const yb = b0 * x + b1 * bx1 + b2 * bx2 - b3 * by1 - b4 * by2; bx2 = bx1; bx1 = x; by2 = by1; by1 = yb;
       const yc = c0 * x + c1 * cx1 + c2 * cx2 - c3 * cy1 - c4 * cy2; cx2 = cx1; cx1 = x; cy2 = cy1; cy1 = yc;
       buf[n] += env * (1.2 * ya + 0.7 * yb + 0.25 * yc);
+    }
+  }
+
+  // ---------- altri timbri ----------
+  // Non vogliono imitare gli strumenti: servono a distinguere le voci a orecchio (per esempio la propria parte
+  // con un timbro diverso dalle altre). Ognuno è una forma d'onda (le armoniche) letta a velocità variabile,
+  // con il suo inviluppo; il pianoforte passa da un suono brillante a uno scuro mentre si spegne.
+  // I livelli (peak) danno a ogni timbro più o meno la stessa energia della voce "uh".
+  const TIMBRES = ['Voce', 'Organo', 'Flauto', 'Clarinetto', 'Archi', 'Pianoforte'];
+  const tabCache = new Map();
+  function waveTable(amps) {
+    const N = 1024, t = new Float32Array(N + 1);
+    let pk = 0;
+    for (let i = 0; i < N; i++) {
+      let x = 0;
+      for (let k = 0; k < amps.length; k++) if (amps[k]) x += amps[k] * Math.sin(2 * Math.PI * (k + 1) * i / N);
+      t[i] = x; if (Math.abs(x) > pk) pk = Math.abs(x);
+    }
+    for (let i = 0; i < N; i++) t[i] /= pk || 1;
+    t[N] = t[0];
+    return t;
+  }
+  // armoniche fino a 7 kHz (oltre, con 16000 campioni al secondo, tornerebbero indietro come fischi)
+  function harmonics(f, fn) {
+    const a = [];
+    for (let k = 1; k * f < 7000 && k <= 24; k++) a.push(fn(k));
+    return a;
+  }
+  function timbreSpec(tim, f) {
+    switch (tim) {
+      case 1: return { amps: harmonics(f, k => [1, 0.6, 0.3, 0.25, 0, 0.12, 0, 0.08][k - 1] || 0), att: 0.012, rel: 0.05, peak: 0.07 };
+      case 2: return { amps: harmonics(f, k => [1, 0.16, 0.05, 0.02][k - 1] || 0), att: 0.07, rel: 0.1, vib: [5, 7, 0.2], noise: 0.05, peak: 0.065 };
+      case 3: return { amps: harmonics(f, k => (k % 2 ? 1 : 0.06) / k * Math.exp(-(k - 1) * f / 3200)), att: 0.03, rel: 0.07, vib: [4.5, 3, 0.3], peak: 0.047 };
+      case 4: return { amps: harmonics(f, k => Math.exp(-(k - 1) * f / 2600) / k), att: 0.14, rel: 0.2, vib: [5.5, 11, 0.15], peak: 0.064 };
+      default: return { amps: harmonics(f, k => [1, 0.5, 0.3, 0.18, 0.1, 0.06][k - 1] || 0), amps2: harmonics(f, k => [1, 0.22, 0.06][k - 1] || 0), att: 0.004, rel: 0.12, decay: Math.min(1.6, Math.max(0.45, 0.9 * Math.sqrt(262 / f))), peak: 0.11 };
+    }
+  }
+  function tableFor(tim, midi, which) {
+    const key = tim + ':' + midi + ':' + which;
+    let t = tabCache.get(key);
+    if (!t) {
+      const sp = timbreSpec(tim, 440 * Math.pow(2, (midi - 69) / 12));
+      t = waveTable(which && sp.amps2 ? sp.amps2 : sp.amps);
+      tabCache.set(key, t);
+    }
+    return t;
+  }
+  function renderInst(buf, tim, midi, t, dur) {
+    const f = 440 * Math.pow(2, (midi - 69) / 12), sp = timbreSpec(tim, f);
+    const A = tableFor(tim, midi, 0), B = sp.amps2 ? tableFor(tim, midi, 1) : null;
+    const n0 = Math.max(0, Math.round(t * RATE));
+    const nDur = Math.max(1, Math.round(dur * RATE)), nRel = Math.round(sp.rel * RATE);
+    const nEnd = Math.min(buf.length, n0 + nDur + nRel);
+    const att = Math.max(1, Math.round(Math.min(sp.att, dur / 3) * RATE));
+    const dt = f / RATE * 1024;
+    const vib = sp.vib, vw = vib ? 2 * Math.PI * vib[0] / RATE : 0, vd = vib ? vib[1] * 0.000578 : 0, vUp = vib ? Math.max(1, vib[2] * RATE) : 1;
+    const dk = Math.exp(-1 / ((sp.decay || 0.25) * RATE)), bk = Math.exp(-1 / (0.22 * RATE));
+    let ph = 0, env = 0, dec = 1, bright = 1, relFrom = 0, nz = 0, seed = (midi * 7919 + n0) | 0;
+    for (let i = 0, n = n0; n < nEnd; i++, n++) {
+      if (i < att) env = i / att;
+      else if (i < nDur) { dec *= dk; env = sp.decay ? dec : 0.85 + 0.15 * dec; relFrom = env; }
+      else env = relFrom * (1 - (i - nDur) / nRel);
+      const step = vib && i > vUp * 0.5 ? dt * (1 + vd * Math.sin(vw * i) * Math.min(1, (i - vUp * 0.5) / vUp)) : dt;
+      ph += step; if (ph >= 1024) ph -= 1024;
+      const j = ph | 0, fr = ph - j;
+      let x = A[j] + (A[j + 1] - A[j]) * fr;
+      if (B) { bright *= bk; x = bright * x + (1 - bright) * (B[j] + (B[j + 1] - B[j]) * fr); }
+      if (sp.noise) { seed = (seed * 1103515245 + 12345) | 0; nz += 0.18 * (((seed >>> 8) & 0xffff) / 32768 - 1 - nz); x += sp.noise * 6 * nz * env; }
+      buf[n] += sp.peak * env * x;
     }
   }
 
@@ -107,19 +177,22 @@
   const SILENCE = () => silence || (silence = URL.createObjectURL(wav(new Float32Array(RATE / 20))));
 
   // ---------- calcolo delle quattro tracce, a pezzi ----------
-  // voices: array di 4 liste di eventi {start, dur, midi}; tempo in semiminime al minuto
-  function* job(voices, tempo, out) {
+  // voices: array di 4 liste di eventi {start, dur, midi}; tempo in semiminime al minuto;
+  // tim: il timbro di ogni voce; reuse: le tracce già calcolate che non cambiano (stesso brano, stesso timbro)
+  function* job(voices, tempo, out, tim, reuse) {
+    tim = tim || [0, 0, 0, 0];
     const spu = 60 / tempo / 4;
     const end = voices.reduce((m, vs) => vs.length ? Math.max(m, vs[vs.length - 1].start + vs[vs.length - 1].dur) : m, 0);
     const N = Math.ceil((end * spu + TAIL) * RATE);
     // ogni traccia, finita, si conserva in 16 bit con il suo fattore di scala: metà della memoria
     out.spu = spu; out.len = N; out.stems = []; out.scale = [];
     for (let v = 0; v < 4; v++) {
+      if (reuse && reuse[v]) { out.stems.push(reuse[v].stem); out.scale.push(reuse[v].scale); continue; }
       const buf = new Float32Array(N);
       let k = 0;
       for (const n of voices[v] || []) {
         if (n.midi == null) continue;
-        renderNote(buf, v, n.midi, n.start * spu, Math.max(0.05, n.dur * spu - 0.03));
+        renderNote(buf, v, n.midi, n.start * spu, Math.max(0.05, n.dur * spu - 0.03), tim[v]);
         if (++k % 8 === 0) yield;
       }
       if (!k) { out.stems.push(null); out.scale.push(0); continue; }
@@ -136,13 +209,15 @@
   }
 
   function Synth() {
-    this.vol = [0.9, 0.75, 0.75, 0.85]; this.mute = [false, false, false, false]; this.solo = -1;
+    this.vol = Synth.VOL.slice(); this.mute = [false, false, false, false]; this.solo = -1; this.tim = [0, 0, 0, 0];
     this.playing = false; this.spu = 0.16; this.from = 0;
     this.track = null; this.gen = null; this.timer = 0;
     this.el = null; this.bel = null; this.url = null; this.blips = new Map();
     this.onEnd = null; this.onPause = null; this.onResume = null;
   }
   Synth.RATE = RATE;
+  Synth.VOL = [0.9, 0.75, 0.75, 0.85];
+  Synth.TIMBRES = TIMBRES;
   Synth.prototype.ensure = function () {
     if (this.el) return;
     const mk = () => { const a = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', ''); return a; };
@@ -172,10 +247,13 @@
   };
   // comincia a calcolare le tracce di un brano (a pezzi, senza bloccare la pagina); play() le aspetta
   Synth.prototype.prepare = function (voices, tempo) {
-    if (this.track && this.track.voices === voices && this.track.tempo === tempo) return this.track;
+    const old = this.track, tim = this.tim.slice();
+    if (old && old.voices === voices && old.tempo === tempo && old.tim.join() === tim.join()) return old;
     clearTimeout(this.timer);
-    const tr = this.track = { voices, tempo, done: false, peak: 0 };
-    const g = this.gen = job(voices, tempo, tr);
+    // cambia solo il timbro di qualche voce: le altre tracce restano quelle già calcolate
+    const reuse = old && old.done && old.voices === voices && old.tempo === tempo ? tim.map((x, v) => old.tim[v] === x ? { stem: old.stems[v], scale: old.scale[v] } : null) : null;
+    const tr = this.track = { voices, tempo, tim, done: false, peak: 0 };
+    const g = this.gen = job(voices, tempo, tr, tim, reuse);
     const slice = () => {
       if (this.gen !== g) return;
       const until = performance.now() + 8;
@@ -191,7 +269,7 @@
     if (!tr.peak) {
       // livello: lo stesso per ogni miscela, scelto perché tutte le voci insieme non saturino
       const Z = new Int16Array(tr.len);
-      const [a, b, c, d] = tr.stems.map(x => x || Z), [ka, kb, kc, kd] = tr.scale.map((x, v) => x * this.vol[v]);
+      const [a, b, c, d] = tr.stems.map(x => x || Z), [ka, kb, kc, kd] = tr.scale.map((x, v) => x * Synth.VOL[v]);
       let pk = 0;
       for (let i = 0; i < tr.len; i++) { const x = Math.abs(ka * a[i] + kb * b[i] + kc * c[i] + kd * d[i]); if (x > pk) pk = x; }
       tr.peak = pk || 1;
@@ -199,14 +277,40 @@
     return tr;
   };
   // la miscela delle voci da un punto in poi (in sedicesimi), come file WAV
+  // (il livello è lo stesso per ogni miscela; se il mixer alza le voci e si satura, si abbassa tutto)
   Synth.prototype.mixFrom = function (tr, from) {
     const s0 = Math.min(tr.len, Math.max(0, Math.round(from * tr.spu * RATE)));
-    const n = tr.len - s0, g = this.gains(), k = Math.min(GAIN, 0.92 / tr.peak);
+    const n = tr.len - s0, g = this.gains();
     const parts = [];
-    tr.stems.forEach((st, v) => { if (st && g[v]) parts.push([st, g[v] * k * tr.scale[v]]); });
+    tr.stems.forEach((st, v) => { if (st && g[v]) parts.push([st, g[v] * tr.scale[v]]); });
     const out = new Float32Array(n);
     for (const [st, gv] of parts) for (let i = 0; i < n; i++) out[i] += gv * st[s0 + i];
+    let pk = 0;
+    for (let i = 0; i < n; i++) { const x = out[i] < 0 ? -out[i] : out[i]; if (x > pk) pk = x; }
+    const k = Math.min(GAIN, 0.92 / tr.peak, pk ? 0.98 / pk : GAIN);
+    for (let i = 0; i < n; i++) out[i] *= k;
     return URL.createObjectURL(wav(out));
+  };
+  // una base da esportare: le voci con i loro livelli (0–1, già moltiplicati per il mixer), il brano intero,
+  // prima le battute d'attacco (clicks: {t in secondi, accent}); il picco della musica a 0.9
+  Synth.prototype.mixTrack = function (voices, tempo, levels, clicks, lead) {
+    const tr = this.ready(voices, tempo);
+    const pre = Math.round((lead || 0) * RATE);
+    const out = new Float32Array(pre + tr.len);
+    tr.stems.forEach((st, v) => {
+      const gv = st ? levels[v] * tr.scale[v] : 0;
+      if (gv) for (let i = 0; i < tr.len; i++) out[pre + i] += gv * st[i];
+    });
+    let pk = 0;
+    for (let i = pre; i < out.length; i++) { const x = out[i] < 0 ? -out[i] : out[i]; if (x > pk) pk = x; }
+    const k = pk ? 0.9 / pk : 1;
+    for (let i = pre; i < out.length; i++) out[i] *= k;
+    // clic di legno: un colpo breve e smorzato, più acuto sul primo tempo della battuta
+    for (const c of clicks || []) {
+      const n0 = Math.round(c.t * RATE), f = c.accent ? 1760 : 1320, len = Math.round(0.05 * RATE);
+      for (let i = 0; i < len && n0 + i < out.length; i++) out[n0 + i] += (c.accent ? 0.5 : 0.36) * Math.exp(-i / (0.008 * RATE)) * Math.sin(2 * Math.PI * f * i / RATE);
+    }
+    return out;
   };
   Synth.prototype.start = function (url) {
     const el = this.el, old = this.url;
@@ -280,5 +384,5 @@
     }
   };
   S.Synth = Synth;
-  S.synthInternals = { renderNote, reverb, wav, job, RATE };
+  S.synthInternals = { renderNote, reverb, wav, job, RATE, TIMBRES };
 })(globalThis.SATB = globalThis.SATB || {});

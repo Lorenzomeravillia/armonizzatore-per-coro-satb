@@ -38,6 +38,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   };
   const OPTS0 = JSON.stringify(st.opts);
   const synth = new S.Synth();
+  S._synth = synth;   // per le prove automatiche
   let downloads; // undefined: non ancora chiesto
   const inClaudeNow = () => !!(window.claude && window.claude.use);
   async function getDownloads() {
@@ -72,8 +73,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // menu a schede, nell'ordine in cui si usano (melodia, accordi, strofe e colore, coro): una scheda alla volta,
   // l'ultima resta salvata. Sul telefono le schede sono una barra in fondo e una scheda si apre come pannello
   // sopra la barra: la partitura resta in vista e cambia mentre si sceglie.
-  const PANELS = ['Mel', 'Acc', 'Str', 'Coro'];
-  const PANEL_NAMES = { Mel: 'Melodia', Acc: 'Accordi', Str: 'Strofe e colore', Coro: 'Coro' };
+  const PANELS = ['Mel', 'Acc', 'Str', 'Coro', 'Mix'];
+  const PANEL_NAMES = { Mel: 'Melodia', Acc: 'Accordi', Str: 'Strofe e colore', Coro: 'Coro', Mix: 'Mixer' };
   function setPanel(k, focus) {
     if (!PANELS.includes(k)) k = 'Mel';
     const changed = st.view.panel !== k;
@@ -311,6 +312,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (st.at >= song.end) st.at = 0;
     render();
     if (resume != null && resume < song.end) play(onsetAt(resume));
+    basiCount();
     save();
   }
   // le modifiche si applicano da sole poco dopo; "Aggiorna" (sempre in vista) le applica subito ed è evidenziato
@@ -1161,6 +1163,247 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     else showCue();
   }
 
+
+  // ---------- mixer: volume e timbro di ogni voce (sono di chi ascolta, come la vista) ----------
+  const TIMBRI = S.Synth.TIMBRES;
+  const DISTINCT = [2, 3, 4, 1];   // soprani flauto, contralti clarinetto, tenori archi, bassi organo
+  function mixOpts() {
+    const m = st.view.mix;
+    if (!m || !Array.isArray(m.pct) || m.pct.length !== 4 || !Array.isArray(m.tim) || m.tim.length !== 4) st.view.mix = { pct: [100, 100, 100, 100], tim: [0, 0, 0, 0] };
+    return st.view.mix;
+  }
+  // i volumi si rimescolano al volo; un timbro nuovo ricalcola solo la sua voce e, se si sta ascoltando,
+  // riprende dallo stesso punto
+  function applyMix() {
+    const m = mixOpts();
+    synth.vol = m.pct.map((p, i) => S.Synth.VOL[i] * p / 100);
+    const timChanged = synth.tim.join() !== m.tim.join();
+    synth.tim = m.tim.slice();
+    if (timChanged && st.res) {
+      if (synth.playing) play(synth.position());
+      else synth.prepare(st.res.voices, st.song.tempo);
+    } else synth.applyGains();
+  }
+  let mixT = 0;
+  function buildMixPanel() {
+    const box = $('mixer'), m = mixOpts();
+    box.innerHTML = '';
+    VN.forEach((n, i) => {
+      const row = document.createElement('div'); row.className = 'mxrow';
+      const nm = document.createElement('span'); nm.className = 'mxn';
+      const dot = document.createElement('i'); dot.style.background = 'var(--p' + i + ')';
+      nm.append(dot, document.createTextNode(n));
+      const r = document.createElement('input'); r.type = 'range'; r.min = '0'; r.max = '150'; r.step = '5'; r.value = String(m.pct[i]); r.id = 'mxv' + i;
+      r.setAttribute('aria-label', 'Volume dei ' + n.toLowerCase());
+      const out = document.createElement('output'); out.htmlFor = r.id; out.textContent = m.pct[i] + '%';
+      r.addEventListener('input', () => {
+        m.pct[i] = +r.value; out.textContent = r.value + '%';
+        clearTimeout(mixT); mixT = setTimeout(() => { applyMix(); save(); }, 120);
+      });
+      const sel = document.createElement('select'); sel.id = 'mxt' + i;
+      sel.setAttribute('aria-label', 'Timbro dei ' + n.toLowerCase());
+      TIMBRI.forEach((t, k) => { const o = document.createElement('option'); o.value = String(k); o.textContent = t; sel.appendChild(o); });
+      sel.value = String(m.tim[i]);
+      sel.addEventListener('change', () => { m.tim[i] = +sel.value; applyMix(); save(); });
+      row.append(nm, r, out, sel);
+      box.appendChild(row);
+    });
+  }
+  $('mixDistinct').addEventListener('click', () => { mixOpts().tim = DISTINCT.slice(); buildMixPanel(); applyMix(); save(); });
+  $('mixReset').addEventListener('click', () => { st.view.mix = null; mixOpts(); buildMixPanel(); applyMix(); save(); });
+
+  // ---------- basi per provare a casa: un MP3 per voce e per tipo ----------
+  // Tre tipi, dal più facile: la propria parte forte e le altre piano (si sente l'armonia ma non si confonde
+  // chi non è professionista), poi le altre piene con la propria appena accennata, poi le altre senza la propria.
+  const BASI = [
+    { n: 'Impara la parte', d: 'La tua voce forte, le altre piano: senti l\'armonia senza confonderti.', lv: (v, me, bg) => v === me ? 1 : bg },
+    { n: 'Prova con la guida', d: 'Le altre voci piene, la tua appena accennata (10%) come aiuto.', lv: (v, me) => v === me ? 0.1 : 1 },
+    { n: 'Prova senza guida', d: 'Le altre voci piene, la tua non c\'è: la canti tu.', lv: (v, me) => v === me ? 0 : 1 },
+  ];
+  const KBPS = 64;   // il suono è a 16 kHz, mono: di più non migliora, raddoppia solo il peso del file
+  function basiOpts() {
+    const b = st.view.basi;
+    if (!b || !Array.isArray(b.types) || !Array.isArray(b.voices)) st.view.basi = { types: [true, true, true], voices: [true, true, true, true], bg: 15, count: true };
+    return st.view.basi;
+  }
+  function buildBasiPanel() {
+    const b = basiOpts(), tb = $('bTypes'), vb = $('bVoices');
+    tb.innerHTML = ''; vb.innerHTML = '';
+    BASI.forEach((t, k) => {
+      const l = document.createElement('label'), c = document.createElement('input'), bt = document.createElement('b'), sm = document.createElement('small');
+      c.type = 'checkbox'; c.checked = !!b.types[k]; c.id = 'bt' + k;
+      bt.textContent = (k + 1) + ' · ' + t.n; sm.textContent = k === 0 ? t.d.replace('piano', 'piano (' + b.bg + '%)') : t.d;
+      c.addEventListener('change', () => { b.types[k] = c.checked; basiCount(); save(); });
+      l.append(c, bt, sm); tb.appendChild(l);
+    });
+    VN.forEach((n, v) => {
+      const l = document.createElement('label'), c = document.createElement('input'), dot = document.createElement('i');
+      c.type = 'checkbox'; c.checked = !!b.voices[v]; c.id = 'bv' + v;
+      dot.style.background = 'var(--p' + v + ')';
+      c.addEventListener('change', () => { b.voices[v] = c.checked; basiCount(); save(); });
+      l.append(c, dot, document.createTextNode(n)); vb.appendChild(l);
+    });
+    $('bBg').value = String(b.bg); $('bCount').checked = b.count !== false;
+    basiCount();
+  }
+  $('bBg').addEventListener('change', e => { basiOpts().bg = +e.target.value; buildBasiPanel(); save(); });
+  $('bCount').addEventListener('change', e => { basiOpts().count = e.target.checked; save(); });
+  // quante basi e quanto pesano (una stima: durata × 64 kbit/s)
+  function basiList() {
+    const b = basiOpts(), out = [];
+    if (!st.res) return out;
+    for (let v = 0; v < 4; v++) {
+      if (!b.voices[v] || !st.res.voices[v].some(e => e.midi != null)) continue;
+      BASI.forEach((t, k) => { if (b.types[k]) out.push({ v, k }); });
+    }
+    return out;
+  }
+  function basiSecs() {
+    if (!st.song) return 0;
+    const spu = 60 / st.song.tempo / 4;
+    return st.song.end * spu + 1.4 + (basiOpts().count !== false ? countIn().lead : 0.3);
+  }
+  const mb = n => (n / 1e6).toLocaleString('it-IT', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' MB';
+  function basiCount() {
+    if (basiRun) return;
+    const n = basiList().length, go = $('bGo');
+    go.disabled = !n;
+    go.textContent = n ? 'Crea ' + (n === 1 ? '1 base MP3' : n + ' basi MP3') : 'Crea le basi';
+    // il brano è cambiato dopo aver creato le basi: quelle sotto restano, ma si dice che sono vecchie
+    const old = basiFiles.length > 0 && basiFor !== st.res;
+    $('bOut').classList.toggle('stale', old);
+    note('bNote', !st.res ? '' : !n ? 'Scegli almeno un tipo di base e una voce.'
+      : (old ? 'Il brano è cambiato: le basi qui sotto sono della versione di prima. ' : '') + 'Circa ' + mb(basiSecs() * KBPS * 125) + ' per file, ' + Math.round(basiSecs()) + ' secondi.');
+  }
+  // battuta d'attacco: una battuta intera di clic (sul tempo della battuta, accentato il primo) e, se il brano
+  // comincia in levare, i tempi che mancano prima del levare
+  function countIn() {
+    const song = st.song, spu = 60 / song.tempo / 4, L = E.barLen(song), u = E.beatLen(song) || 4;
+    const bars = E.allBars(song), p = E.hasPickup(song) ? bars[1] : 0;
+    const C = L + (p ? L - p : 0), clicks = [];
+    for (let t = 0; t < C - 1e-6; t += u) clicks.push({ t: 0.25 + t * spu, accent: Math.abs(t % L) < 1e-6 });
+    return { clicks, lead: 0.25 + C * spu };
+  }
+  const safeName = t => String(t || 'Armonizzazione').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Armonizzazione';
+  let basiRun = null, basiFiles = [], basiAudio = null, basiFor = null;
+  async function makeBasi() {
+    if (!st.res || basiRun) return;
+    const list = basiList();
+    if (!list.length) return;
+    halt(); stopPreview();
+    const b = basiOpts(), m = mixOpts(), run = basiRun = { stopped: false };
+    const title = safeName(st.song.title), tempo = st.song.tempo, voices = st.res.voices;
+    const ci = b.count !== false ? countIn() : { clicks: [], lead: 0.3 };
+    synth.tim = m.tim.slice();
+    for (const f of basiFiles) URL.revokeObjectURL(f.url);
+    basiFiles = [];
+    $('bOut').hidden = true; $('bOut').innerHTML = '';
+    $('bProg').hidden = false; $('bGo').disabled = true; $('bBar').value = 0;
+    const prog = () => { $('bBar').value = basiFiles.length / list.length; $('bProgT').textContent = 'Basi pronte: ' + basiFiles.length + ' di ' + list.length + '…'; };
+    prog(); note('bNote', '');
+    await new Promise(r => setTimeout(r, 30));
+    const t0 = performance.now();
+    let err = null;
+    try {
+      // tre alla volta (tanti quanti i worker): ogni miscela si calcola, si codifica e si lascia andare
+      for (let i = 0; i < list.length && !run.stopped; i += 3) {
+        await Promise.all(list.slice(i, i + 3).map(async j => {
+          const levels = [0, 1, 2, 3].map(v => BASI[j.k].lv(v, j.v, b.bg / 100) * S.Synth.VOL[v] * m.pct[v] / 100);
+          const mix = synth.mixTrack(voices, tempo, levels, ci.clicks, ci.lead);
+          const what = VN[j.v] + ' – ' + (j.k + 1) + ' ' + BASI[j.k].n;
+          const data = await S.mp3.encode(mix, S.Synth.RATE, KBPS, { title: title + ' – ' + what, artist: VN[j.v], album: title }, run);
+          if (run.stopped) return;
+          const name = title + ' - ' + VN[j.v] + ' - ' + (j.k + 1) + ' ' + BASI[j.k].n + '.mp3';
+          basiFiles.push({ v: j.v, k: j.k, name, data, url: URL.createObjectURL(new Blob([data], { type: 'audio/mpeg' })) });
+          prog();
+        }));
+      }
+    } catch (e) {
+      if (!run.stopped) err = e && e.message || String(e);
+      run.stopped = true;
+    }
+    basiRun = null;
+    $('bProg').hidden = true;
+    if (run.stopped) {
+      for (const f of basiFiles) URL.revokeObjectURL(f.url);
+      basiFiles = []; basiCount();
+      note('bNote', err ? 'Le basi non si sono potute creare: ' + err : 'Annullato: nessuna base creata.', err ? 'err' : '');
+      return;
+    }
+    basiFiles.sort((a, c) => a.v - c.v || a.k - c.k);
+    basiFor = st.res;
+    basiCount();
+    note('bNote', '');
+    basiOut((performance.now() - t0) / 1000);
+  }
+  $('bGo').addEventListener('click', makeBasi);
+  $('bStop').addEventListener('click', () => { if (!basiRun) return; basiRun.stopped = true; S.mp3.cancel(); });
+
+  // le basi pronte: ascoltarle, mandarle (condivisione del telefono: WhatsApp, posta...) o scaricarle
+  const shareable = fs => { try { return !!(navigator.canShare && navigator.canShare({ files: fs })); } catch (e) { return false; } };
+  const asFiles = list => list.map(f => new File([f.data], f.name, { type: 'audio/mpeg' }));
+  async function shareFiles(list) {
+    try { await navigator.share({ files: asFiles(list), title: safeName(st.song && st.song.title) + ' – basi' }); }
+    catch (e) { if (!e || e.name !== 'AbortError') toast('Condivisione non riuscita: scarica i file e mandali da lì'); }
+  }
+  function stopPreview() {
+    if (basiAudio) { basiAudio.pause(); }
+    for (const b of document.querySelectorAll('#bOut .bp[aria-pressed=true]')) { b.setAttribute('aria-pressed', 'false'); b.innerHTML = PLAY_ICON; }
+  }
+  function basiOut(secs) {
+    const box = $('bOut');
+    box.innerHTML = '';
+    const tot = basiFiles.reduce((n, f) => n + f.data.length, 0);
+    const h = document.createElement('p'); h.className = 'hint';
+    h.textContent = (basiFiles.length === 1 ? '1 base pronta' : basiFiles.length + ' basi pronte') + ' (' + mb(tot) + ' in tutto, ' + KBPS + ' kbit/s).';
+    const acts = document.createElement('div'); acts.className = 'bacts';
+    const all = asFiles(basiFiles.slice(0, 1));
+    if (shareable(all)) {
+      const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'btn small primary'; sh.textContent = 'Condividi tutte';
+      sh.addEventListener('click', () => shareFiles(basiFiles));
+      acts.appendChild(sh);
+    }
+    const zip = document.createElement('button'); zip.type = 'button'; zip.className = 'btn small'; zip.textContent = 'Scarica tutte (ZIP)';
+    zip.addEventListener('click', () => saveFile(slug() + '-basi.zip', X.makeZip(basiFiles.map(f => ({ name: f.name, data: f.data })))));
+    acts.appendChild(zip);
+    box.append(h, acts);
+    let lastV = -1;
+    for (const f of basiFiles) {
+      if (f.v !== lastV) {
+        lastV = f.v;
+        const g = document.createElement('h4'), dot = document.createElement('i');
+        dot.style.background = 'var(--p' + f.v + ')';
+        g.append(dot, document.createTextNode(VN[f.v]));
+        box.appendChild(g);
+      }
+      const row = document.createElement('div'); row.className = 'bfile';
+      const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'bp'; pb.innerHTML = PLAY_ICON; pb.setAttribute('aria-pressed', 'false');
+      pb.setAttribute('aria-label', 'Ascolta ' + VN[f.v].toLowerCase() + ', ' + BASI[f.k].n);
+      pb.addEventListener('click', () => {
+        const on = pb.getAttribute('aria-pressed') === 'true';
+        stopPreview();
+        if (on) return;
+        halt();
+        if (!basiAudio) { basiAudio = new Audio(); basiAudio.setAttribute('playsinline', ''); basiAudio.addEventListener('ended', stopPreview); }
+        basiAudio.src = f.url;
+        const p = basiAudio.play();
+        if (p && p.catch) p.catch(() => stopPreview());
+        pb.setAttribute('aria-pressed', 'true'); pb.innerHTML = PAUSE_ICON;
+      });
+      const tx = document.createElement('span'), sm = document.createElement('small');
+      tx.textContent = (f.k + 1) + ' · ' + BASI[f.k].n; sm.textContent = mb(f.data.length);
+      tx.appendChild(sm);
+      const one = asFiles([f]);
+      const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'btn small';
+      if (shareable(one)) { bt.textContent = 'Condividi'; bt.addEventListener('click', () => shareFiles([f])); }
+      else { bt.textContent = 'Scarica'; bt.addEventListener('click', () => saveFile(f.name, f.data)); }
+      row.append(pb, tx, bt);
+      box.appendChild(row);
+    }
+    box.hidden = false;
+    toast((basiFiles.length === 1 ? '1 base pronta' : basiFiles.length + ' basi pronte') + ' in ' + Math.max(1, Math.round(secs)) + ' s');
+  }
+
   // ---------- file ----------
   async function loadFile(f) {
     unlink();
@@ -1707,6 +1950,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       if (saved.view.v !== 2) { st.view.zoom = 'auto'; st.view.v = 2; } // prima versione: zoom fisso al 100%
     }
     if (st.view.zoom !== 'auto' && !(st.view.zoom >= ZMIN && st.view.zoom <= ZMAX)) st.view.zoom = 'auto';
+    buildMixPanel(); buildBasiPanel(); applyMix();
     viewUi();
     setPanel(st.view.panel);
     applySaved(saved);
