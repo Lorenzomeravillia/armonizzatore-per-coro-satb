@@ -15,6 +15,7 @@
     doc: null, sel: -1, pending: null, cur: 4, dotNext: false, fast: false, center: 34, lastD: 34,
     hist: [], fut: [], open: false, from: null, dirty: false, opts: null, sheet: null,
     els: [], saved: null, inited: false, playRaf: 0, viewW: 0, chT: 0, chAdv: 'bar', newSt: null,
+    multi: null, mAnchor: -1, mFocus: -1, mHints: 0, skipClick: false,
   };
   let synth = null;
   const snd = () => { if (!synth) { synth = new S.Synth(); synth.vol = [0.95, 0.3, 0.3, 0.42]; synth.onPause = () => stopPlay(); } return synth; };
@@ -37,7 +38,7 @@
     ed.dirty = true;
     renderAll();
   }
-  function restore(s) { const o = JSON.parse(s); ed.doc = o.doc; ed.sel = o.sel; ed.pending = null; }
+  function restore(s) { const o = JSON.parse(s); ed.doc = o.doc; ed.sel = o.sel; ed.pending = null; dropMulti(); }
   function undo() { if (!ed.hist.length) return; ed.fut.push(snap()); restore(ed.hist.pop()); ed.dirty = true; renderAll(); }
   function redo() { if (!ed.fut.length) return; ed.hist.push(snap()); restore(ed.fut.pop()); ed.dirty = true; renderAll(); }
 
@@ -68,6 +69,7 @@
     edit(() => { ed.doc.notes.splice(ed.sel + 1, 0, n); ed.sel++; });
   }
   function commit(base) {
+    if (ed.multi) { replaceMulti(); return; }
     if (!ed.pending) return;
     const d = base === 1 ? 1 : base * (ed.dotNext ? 1.5 : 1);
     const sp = spOf(ed.pending);
@@ -76,6 +78,7 @@
     insert({ p: K.midiOf(sp), sp, d });
   }
   function durTap(base) {
+    if (ed.multi) { durMulti(base); return; }
     if (ed.pending) { commit(base); return; }
     const n = selNote();
     if (n) {
@@ -87,6 +90,7 @@
     ed.cur = base; renderUi();
   }
   function dotTap() {
+    if (ed.multi) { dotMulti(); return; }
     const n = selNote();
     if (!ed.pending && n) {
       if (DOTTED.has(n.d)) edit(() => { n.d = n.d / 1.5; K.fixMid(ed.doc, ed.sel); });
@@ -96,19 +100,22 @@
     ed.dotNext = !ed.dotNext; renderUi();
   }
   function restTap() {
+    if (ed.multi) { restMulti(); return; }
     const base = ed.cur, d = base === 1 ? 1 : base * (ed.dotNext ? 1.5 : 1);
     ed.pending = null; ed.dotNext = false;
     insert({ p: null, d });
   }
   function replaceTap() {
+    if (ed.multi) { replaceMulti(); return; }
     const n = selNote();
     if (!ed.pending || !n) return;
     const sp = spOf(ed.pending);
     ed.lastD = ed.pending.d; ed.pending = null;
-    edit(() => { n.p = K.midiOf(sp); n.sp = sp; });
+    edit(() => { n.p = K.midiOf(sp); n.sp = sp; fixTies([ed.sel]); });
   }
   function accTap(alter) {
     if (ed.pending) { setPending(ed.pending.d, alter); return; }
+    if (ed.multi) { pitchMulti(n => Object.assign({}, n.sp, { alter })); return; }
     const n = selNote();
     if (n && n.p != null) {
       const sp = Object.assign({}, n.sp, { alter });
@@ -118,6 +125,7 @@
   }
   function stepTap(dir) {
     if (ed.pending) { setPending(ed.pending.d + dir); return; }
+    if (ed.multi) { if (!pitchMulti(n => { const d = K.dia(n.sp) + dir; return K.spOfDia(d, keyAlt(d)); })) setPending(ed.lastD); return; }
     const n = selNote();
     if (n && n.p != null) {
       const d = K.dia(n.sp) + dir, sp = K.spOfDia(d, keyAlt(d));
@@ -129,6 +137,7 @@
   }
   function delTap() {
     if (ed.pending) { ed.pending = null; renderPad(); renderUi(); return; }
+    if (ed.multi) { delMulti(); return; }
     if (ed.sel < 0) return;
     edit(() => {
       // l'accordo della nota cancellata passa alla nota dopo, se non ne ha uno
@@ -138,6 +147,8 @@
     });
   }
   function move(dir) {
+    // con più note scelte: si esce dalla selezione, il cursore va prima della prima o sull'ultima
+    if (ed.multi) { const a = ed.multi; dropMulti(); if (a.length) ed.sel = dir < 0 ? a[0] - 1 : a[a.length - 1]; renderAll(true); return; }
     const n = notes().length;
     const s = Math.max(-1, Math.min(n - 1, ed.sel + dir));
     if (s === ed.sel) return;
@@ -148,6 +159,7 @@
     renderAll(true);
   }
   function select(i) {
+    if (ed.multi) { if (i >= 0) toggleMulti(i); return; }
     ed.sel = i;
     if (ed.sheet === 'edChords' && i >= 0) ed.chT = K.starts(ed.doc)[i];
     const x = selNote();
@@ -155,11 +167,185 @@
     renderAll(true);
   }
   function tieTap() {
+    if (ed.multi) return;
     const n = selNote(), nx = notes()[ed.sel + 1];
     if (!n || n.p == null) { toast('Scegli prima una nota.'); return; }
     if (!n.tie && (!nx || nx.p !== n.p)) { toast('La legatura unisce due note uguali: quella dopo è diversa.'); return; }
     edit(() => { n.tie = !n.tie; });
   }
+  // la legatura unisce due note uguali: dopo un cambio di altezza, quelle che non lo sono più si tolgono
+  function fixTies(idx) {
+    const ns = notes();
+    for (const i of idx) for (const j of [i - 1, i]) {
+      const n = ns[j];
+      if (n && n.tie && (n.p == null || !ns[j + 1] || ns[j + 1].p !== n.p)) delete n.tie;
+    }
+  }
+
+  // ---------- più note scelte insieme ----------
+  // Si entra tenendo premuta una nota della partitura (trascinando si prende un tratto) o con "Seleziona";
+  // poi ogni tocco su una nota la aggiunge o la toglie (al computer anche Maiusc+clic per un tratto e
+  // Ctrl/Cmd+clic, Maiusc+frecce). Il rigo dà la nuova altezza e ✓ (o "Sostituisci") la mette a tutte le
+  // note scelte, ognuna con la sua durata; ▲▼ e le alterazioni le spostano tutte, le durate le cambiano tutte.
+  const range = (a, b) => { const o = []; for (let i = Math.min(a, b); i <= Math.max(a, b); i++) o.push(i); return o; };
+  const uniq = a => [...new Set(a)].filter(i => i >= 0 && i < notes().length).sort((x, y) => x - y);
+  const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  function enterMulti(list, why) {
+    const was = !!ed.multi;
+    ed.multi = uniq(list);
+    if (!ed.cwMulti) ed.cwMulti = closer(() => { ed.cwMulti = null; if (ed.multi) exitMulti(); });
+    $('ed').classList.add('multi');
+    if (!was && ed.mHints < 2 && why !== 'kbd') {
+      ed.mHints++;
+      toast(why === 'press' ? 'Trascina per prendere un tratto; poi tocca le note da aggiungere o togliere.'
+        : 'Tocca le note da cambiare (tieni premuto e trascina per un tratto), poi il rigo con la nuova altezza e ✓.');
+    }
+    renderAll(true);
+  }
+  // senza ridisegnare: per chi poi ridisegna comunque
+  function dropMulti() {
+    ed.multi = null; ed.mAnchor = -1; ed.mFocus = -1;
+    unwatch('cwMulti');
+    const el = $('ed'); if (el) el.classList.remove('multi');
+  }
+  function exitMulti() {
+    if (!ed.multi) return;
+    const a = ed.multi;
+    dropMulti();
+    if (a.length) ed.sel = a[a.length - 1];
+    renderAll(true);
+  }
+  function toggleMulti(i) {
+    const a = ed.multi.slice(), k = a.indexOf(i);
+    if (k >= 0) a.splice(k, 1); else a.push(i);
+    ed.multi = uniq(a); ed.mAnchor = i; ed.mFocus = i;
+    const n = notes()[i];
+    if (k < 0 && n && n.p != null) blipMidi(n.p);
+    renderAll(true);
+  }
+  function selTap() {
+    if (ed.multi) exitMulti();
+    else { ed.mAnchor = ed.mFocus = ed.sel; enterMulti(ed.sel >= 0 ? [ed.sel] : [], 'btn'); }
+  }
+  // la nuova altezza a tutte le note scelte, con le loro durate; le pause restano pause
+  // (se si sono scelte solo pause, diventano note)
+  function replaceMulti() {
+    if (!ed.multi.length) { toast('Tocca prima nella partitura le note da cambiare.'); return; }
+    if (!ed.pending) { toast('Tocca il rigo all\'altezza della nuova nota, poi ✓.'); return; }
+    const sp = spOf(ed.pending), p = K.midiOf(sp), ns = notes();
+    const sounding = ed.multi.filter(i => ns[i].p != null);
+    const list = sounding.length ? sounding : ed.multi.slice();
+    const rests = ed.multi.length - list.length, last = ed.multi[ed.multi.length - 1];
+    ed.lastD = ed.pending.d; ed.pending = null;
+    dropMulti();
+    edit(() => {
+      for (const i of list) { ns[i].p = p; ns[i].sp = Object.assign({}, sp); }
+      fixTies(list);
+      ed.sel = last;
+    });
+    toast(plural(list.length, 'nota sostituita', 'note sostituite') + ' con ' + K.nameOf(sp) + ', durate invariate' + (rests ? '; ' + plural(rests, 'pausa resta', 'pause restano') + ' com\'era' : '') + '.');
+  }
+  // ▲▼ e alterazioni: ogni nota scelta si sposta (le pause no); false se non c'è nessuna nota da spostare
+  function pitchMulti(fn) {
+    const ns = notes(), idx = ed.multi.filter(i => ns[i].p != null);
+    if (!idx.length) return false;
+    edit(() => {
+      for (const i of idx) { const sp = fn(ns[i]); ns[i].sp = sp; ns[i].p = K.midiOf(sp); }
+      fixTies(idx);
+    });
+    const d = K.dia(ns[idx[0]].sp);
+    ed.lastD = d; keepInView(d); renderPad();
+    blipMidi(ns[idx[0]].p);
+    return true;
+  }
+  function durMulti(base) {
+    const d = base === 1 ? 1 : base * (ed.dotNext ? 1.5 : 1);
+    ed.dotNext = false; ed.cur = base;
+    if (!ed.multi.length) { renderUi(); return; }
+    edit(() => { for (const i of ed.multi) { notes()[i].d = d; K.fixMid(ed.doc, i); } });
+  }
+  function dotMulti() {
+    const ns = ed.multi.map(i => notes()[i]);
+    if (!ns.length) { ed.dotNext = !ed.dotNext; renderUi(); return; }
+    const off = ns.every(n => DOTTED.has(n.d));
+    edit(() => ed.multi.forEach((i, k) => {
+      const n = ns[k];
+      if (off) n.d = n.d / 1.5; else if (!DOTTED.has(n.d) && n.d > 1 && Number.isInteger(n.d * 1.5)) n.d *= 1.5;
+      K.fixMid(ed.doc, i);
+    }));
+  }
+  function restMulti() {
+    if (!ed.multi.length) return;
+    const a = ed.multi;
+    dropMulti();
+    edit(() => {
+      for (const i of a) { const n = notes()[i]; n.p = null; delete n.sp; delete n.tie; }
+      fixTies(a);
+      ed.sel = a[a.length - 1];
+    });
+  }
+  function delMulti() {
+    if (!ed.multi.length) return;
+    const a = ed.multi;
+    dropMulti();
+    edit(() => {
+      // l'accordo di una nota cancellata passa alla nota dopo che resta, se non ne ha uno
+      for (let k = a.length - 1; k >= 0; k--) {
+        const i = a[k], n = ed.doc.notes[i], nx = ed.doc.notes[i + 1];
+        if (n.ch && nx && !nx.ch) nx.ch = n.ch;
+        ed.doc.notes.splice(i, 1);
+      }
+      ed.sel = Math.min(a[0], ed.doc.notes.length) - 1;
+    });
+    toast(plural(a.length, 'nota cancellata', 'note cancellate') + '.');
+  }
+  // tieni premuto su una nota: si entra nella selezione; trascinando, il tratto fino al dito
+  let lp = null;
+  function viewDown(e) {
+    ed.skipClick = false;
+    if (lp || ed.sheet || e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const hit = noteAtPoint(e.clientX, e.clientY);
+    if (!hit) return;
+    lp = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, idx: hit.x.idx, cur: hit.x.idx, active: false, base: ed.multi ? ed.multi.slice() : [] };
+    lp.timer = setTimeout(pressed, 450);
+  }
+  function pressed() {
+    if (!lp) return;
+    lp.active = true; ed.skipClick = true;
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (x) { /* niente vibrazione */ }
+    ed.mAnchor = lp.idx; ed.mFocus = lp.idx;
+    const n = notes()[lp.idx];
+    if (n && n.p != null) blipMidi(n.p);
+    enterMulti(lp.base.concat([lp.idx]), 'press');
+    lp.raf = requestAnimationFrame(edgeScroll);
+  }
+  function dragTo(x, y) {
+    const hit = noteAtPoint(x, y);
+    if (!hit || hit.x.idx === lp.cur) return;
+    lp.cur = hit.x.idx; ed.mFocus = lp.cur;
+    ed.multi = uniq(lp.base.concat(range(lp.idx, lp.cur)));
+    renderAll(true);
+  }
+  // col dito vicino al bordo della partitura, la partitura scorre
+  function edgeScroll() {
+    if (!lp || !lp.active) return;
+    const v = $('edView'), r = v.getBoundingClientRect(), m = 36;
+    const dy = lp.cy < r.top + m ? -Math.ceil((r.top + m - lp.cy) / 3) : lp.cy > r.bottom - m ? Math.ceil((lp.cy - r.bottom + m) / 3) : 0;
+    if (dy) { const t0 = v.scrollTop; v.scrollTop += dy; if (v.scrollTop !== t0) dragTo(lp.cx, lp.cy); }
+    lp.raf = requestAnimationFrame(edgeScroll);
+  }
+  function viewMove(e) {
+    if (!lp || e.pointerId !== lp.id) return;
+    lp.cx = e.clientX; lp.cy = e.clientY;
+    if (!lp.active) { if (Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) endPress(); return; }
+    dragTo(e.clientX, e.clientY);
+  }
+  function endPress(e) {
+    if (!lp || (e && e.pointerId !== lp.id)) return;
+    clearTimeout(lp.timer); cancelAnimationFrame(lp.raf);
+    lp = null;
+  }
+
   // pentagramma del tocco: il finestrino di altezze segue la nota quando esce dal bordo
   function keepInView(d) {
     const g = padGeom();
@@ -228,9 +414,44 @@
   function markSel() {
     const box = $('edScore');
     for (const e of box.querySelectorAll('.ed-sel')) e.classList.remove('ed-sel');
+    markMulti();
+    if (ed.multi) {
+      const on = new Set(ed.multi);
+      for (const x of ed.els) if (on.has(x.idx)) for (const e of x.els) e.classList.add('ed-sel');
+      $('edCaret').hidden = true;
+      return;
+    }
     const mine = ed.els.filter(x => x.idx === ed.sel && ed.sel >= 0);
     for (const x of mine) for (const e of x.els) e.classList.add('ed-sel');
     placeCaret(mine);
+  }
+  // le note scelte: una fascia dietro ogni tratto di note vicine sulla stessa riga
+  function markMulti() {
+    const box = $('edMarks');
+    box.innerHTML = '';
+    if (!ed.multi || !ed.multi.length) return;
+    const view = $('edView'), vr = view.getBoundingClientRect(), on = new Set(ed.multi);
+    const bands = [];
+    for (const x of ed.els) {
+      if (!on.has(x.idx)) continue;
+      // solo il disegno della nota (testa, gambo, tagli), senza sigla e sillabe
+      const r = rectOf(x.els.flatMap(g => g.querySelectorAll ? [...g.querySelectorAll('path')] : [])) || rectOf(x.els);
+      if (!r) continue;
+      const b = bands[bands.length - 1];
+      if (b && b.line === x.line && b.last >= x.idx - 1 && r.left - b.right < 46) { b.right = Math.max(b.right, r.right); b.last = x.idx; continue; }
+      bands.push({ line: x.line, left: r.left, right: r.right, last: x.idx, top: r.top, bottom: r.bottom });
+    }
+    for (const b of bands) {
+      const sr = staffRect(b.line);
+      const top = Math.min(b.top, sr ? sr.top : b.top) - 5, bot = Math.max(b.bottom, sr ? sr.bottom : b.bottom) + 5;
+      const d = document.createElement('div');
+      d.className = 'edmark';
+      d.style.left = (b.left - vr.left + view.scrollLeft - 5) + 'px';
+      d.style.width = (b.right - b.left + 10) + 'px';
+      d.style.top = (top - vr.top + view.scrollTop) + 'px';
+      d.style.height = (bot - top) + 'px';
+      box.appendChild(d);
+    }
   }
   // nel foglio degli accordi il cursore segna il punto dell'accordo (anche a metà di una nota)
   function chordX() {
@@ -275,22 +496,40 @@
     const ct = top - vr.top, cb = bot - vr.top;
     if (ct < 0 || cb > view.clientHeight) view.scrollTop += (ct < 0 ? ct - 16 : cb - view.clientHeight + 16);
   }
-  function tapScore(e) {
-    if (e.target.closest('button')) return;
+  // la nota più vicina al punto toccato (la riga conta più della distanza in orizzontale)
+  function noteAtPoint(X, Y) {
     const pts = ed.els.filter(x => x.idx >= 0).map(x => ({ x, r: rectOf(x.els) })).filter(p => p.r);
-    if (!pts.length) return;
     let best = null, bd = Infinity;
     for (const p of pts) {
       const cx = (p.r.left + p.r.right) / 2, cy = (p.r.top + p.r.bottom) / 2;
       const sr = staffRect(p.x.line);
-      const dy = sr ? Math.max(0, sr.top - 40 - e.clientY, e.clientY - sr.bottom - 50) : Math.abs(e.clientY - cy);
-      const dd = Math.abs(e.clientX - cx) + dy * 4;
+      const dy = sr ? Math.max(0, sr.top - 40 - Y, Y - sr.bottom - 50) : Math.abs(Y - cy);
+      const dd = Math.abs(X - cx) + dy * 4;
       if (dd < bd) { bd = dd; best = p; }
     }
+    return best;
+  }
+  function tapScore(e) {
+    if (e.target.closest('button')) return;
+    if (ed.skipClick) { ed.skipClick = false; return; }
+    const best = noteAtPoint(e.clientX, e.clientY);
     if (!best) return;
+    const i = best.x.idx;
+    // al computer: Maiusc+clic prende il tratto, Ctrl/Cmd+clic aggiunge o toglie una nota
+    if (e.shiftKey && !ed.sheet) {
+      const a = ed.multi ? ed.mAnchor : ed.sel >= 0 ? ed.sel : i;
+      ed.mAnchor = a; ed.mFocus = i;
+      enterMulti(range(a, i), 'kbd');
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && !ed.sheet) {
+      if (!ed.multi) { ed.mAnchor = ed.sel; enterMulti(ed.sel >= 0 ? [ed.sel] : [], 'kbd'); }
+      toggleMulti(i);
+      return;
+    }
     // a sinistra della prima nota: il cursore va all'inizio
-    if (best.x.idx === 0 && e.clientX < best.r.left - 4) { select(-1); return; }
-    select(best.x.idx);
+    if (!ed.multi && i === 0 && e.clientX < best.r.left - 4) { select(-1); return; }
+    select(i);
   }
   function tailHint() {
     const el = $('edTail');
@@ -354,22 +593,31 @@
     // le note prima del cursore (grigie) e quella dopo (chiara): si vede il salto che si sta scrivendo
     const ns = notes();
     let x = g.gx - 58;
-    for (let i = ed.sel, k = 0; i >= 0 && k < 4 && x > 56; i--, k++) {
+    // con più note scelte: si vedono le ultime scelte, quelle che cambieranno altezza
+    const back = ed.multi ? ed.multi.filter(i => ns[i].p != null).reverse() : null;
+    for (let i = back ? back[0] : ed.sel, k = 0; i != null && i >= 0 && k < 4 && x > 56; i = back ? back[k + 1] : i - 1, k++) {
       const n = ns[i];
       if (n.p == null) s += '<rect class="rest" x="' + (x - 7) + '" y="' + (g.y(L + 4) - 5) + '" width="14" height="10" rx="2"/>';
       else { const d = K.dia(n.sp); if (d >= g.lo - 1 && d <= g.hi + 1) s += headSvg(g, x, Math.max(g.lo, Math.min(g.hi, d)), n.sp.alter, k === 0 ? 'prev0' : 'prev', 0.82); }
       x -= 48;
     }
-    const nx = ns[ed.sel + 1];
+    const nx = ed.multi ? null : ns[ed.sel + 1];
     if (nx && nx.p != null && g.gx + 64 < g.W - 20) { const d = K.dia(nx.sp); if (d >= g.lo && d <= g.hi) s += headSvg(g, g.gx + 64, d, nx.sp.alter, 'next', 0.82); }
     if (ed.pending) s += headSvg(g, g.gx, Math.max(g.lo, Math.min(g.hi, ed.pending.d)), ed.pending.alter, 'ghost', 1);
     svg.setAttribute('viewBox', '0 0 ' + g.W + ' ' + g.H);
     svg.innerHTML = s;
     const now = $('edNow');
     if (ed.pending) now.innerHTML = '<b>' + K.nameOf(spOf(ed.pending)) + '</b>';
+    else if (ed.multi) now.innerHTML = '<span>' + (ed.multi.length ? 'Tocca il rigo: la nuova altezza per ' + plural(ed.multi.length, 'nota', 'note') : 'Tocca nella partitura le note da cambiare') + '</span>';
     else now.innerHTML = '<span>' + (ns.length ? 'Tocca il rigo per la nota seguente' : 'Tocca il rigo all\'altezza della prima nota') + '</span>';
     const st = K.starts(ed.doc);
-    $('edWhere').textContent = 'nuova nota: ' + K.posLabel(ed.doc, st[ed.sel + 1]);
+    $('edWhere').textContent = ed.multi ? (ed.multi.length ? 'cambiano: ' + multiWhere() : '') : 'nuova nota: ' + K.posLabel(ed.doc, st[ed.sel + 1]);
+  }
+  // dove sono le note scelte: "batt. 12" o "batt. 12–14"
+  function multiWhere() {
+    const st = K.starts(ed.doc), bar = i => K.posLabel(ed.doc, st[i]).split(',')[0];
+    const a = bar(ed.multi[0]), b = bar(ed.multi[ed.multi.length - 1]);
+    return a === b ? a : a + '–' + b.replace(/^batt\.\s*/, '');
   }
   let dragging = false, dragId = null;
   function padY(e) {
@@ -400,6 +648,10 @@
 
   // ---------- pulsanti ----------
   function renderUi() {
+    if (ed.multi) { renderUiMulti(); return; }
+    $('edSel').hidden = !notes().length;
+    $('edSel').setAttribute('aria-pressed', 'false'); $('edSel').textContent = 'Seleziona';
+    $('edOk').setAttribute('aria-label', 'Inserisci la nota');
     const n = selNote(), ns = notes();
     const shownD = ed.pending || !n ? ed.cur * (ed.dotNext && ed.cur > 1 ? 1.5 : 1) : n.d;
     const base = DOTTED.has(shownD) ? shownD / 1.5 : shownD;
@@ -425,6 +677,31 @@
     const s = $('edStatus');
     if (n) s.textContent = K.posLabel(ed.doc, K.starts(ed.doc)[ed.sel]) + ' · ' + (n.p == null ? 'pausa' : K.nameOf(n.sp)) + ' ' + (DUR_NAME[n.d] || fmtLen(n.d)) + (n.ch ? ' · ' + n.ch : '');
     else s.textContent = ns.length ? 'Cursore all\'inizio' : 'Melodia vuota';
+    $('edApply').disabled = !ns.some(x => x.p != null);
+  }
+  function renderUiMulti() {
+    const ns = notes(), sel = ed.multi.map(i => ns[i]), N = sel.length, pend = ed.pending ? K.nameOf(spOf(ed.pending)) : null;
+    const same = f => N && sel.every(x => f(x) === f(sel[0])) ? f(sel[0]) : undefined;
+    const d = same(x => x.d), base = d == null ? null : DOTTED.has(d) ? d / 1.5 : d;
+    for (const b of document.querySelectorAll('#edDurs [data-d]')) b.setAttribute('aria-pressed', String(+b.dataset.d === base));
+    $('edDot').setAttribute('aria-pressed', String(N ? sel.every(x => DOTTED.has(x.d)) : ed.dotNext));
+    $('edOk').disabled = !(pend && N);
+    $('edOk').setAttribute('aria-label', 'Sostituisci le note scelte');
+    $('edRepl').hidden = !(pend && N);
+    if (pend && N) $('edRepl').textContent = 'Sostituisci ' + (N === 1 ? '' : N + ' note ') + 'con ' + pend;
+    $('edSel').hidden = false; $('edSel').setAttribute('aria-pressed', 'true'); $('edSel').textContent = 'Fine';
+    $('edDel').disabled = !ed.pending && !N;
+    $('edPrev').disabled = false; $('edNext').disabled = false;
+    const alt = ed.pending ? ed.pending.alter : same(x => x.p == null ? 'r' : x.sp.alter);
+    $('edFlat').setAttribute('aria-pressed', String(alt === -1));
+    $('edNat').setAttribute('aria-pressed', 'false');
+    $('edSharp').setAttribute('aria-pressed', String(alt === 1));
+    $('edUndo').disabled = !ed.hist.length;
+    $('edRedo').disabled = !ed.fut.length;
+    $('edTie').setAttribute('aria-pressed', 'false'); $('edTie').disabled = true;
+    $('edChordBtn').disabled = !ns.length;
+    $('edStatus').textContent = !N ? 'Selezione: tocca le note da cambiare'
+      : (N === 1 ? '1 nota scelta' : N + ' note scelte') + (pend ? ' → ' + pend : ' · ' + multiWhere());
     $('edApply').disabled = !ns.some(x => x.p != null);
   }
   function renderAll(selOnly) {
@@ -635,6 +912,7 @@
   // ---------- fogli (accordi, testo, impostazioni, foglio nuovo) ----------
   const SHEETS = ['edChords', 'edLyr', 'edSet', 'edNew'];
   function openSheet(id) {
+    if (ed.multi) { const a = ed.multi; dropMulti(); if (a.length) ed.sel = a[0]; }
     for (const s of SHEETS) $(s).hidden = s !== id;
     if (!ed.cwSheet) ed.cwSheet = closer(() => { ed.cwSheet = null; if (ed.sheet) closeSheet(); });
     ed.sheet = id;
@@ -707,7 +985,7 @@
     const ns = notes();
     if (!ns.some(n => n.p != null)) return;
     const st = K.starts(ed.doc);
-    const from = fromT != null ? fromT : ed.sel >= 0 && ed.sel < ns.length - 1 ? st[ed.sel] : 0;
+    const from = fromT != null ? fromT : ed.multi && ed.multi.length ? st[ed.multi[0]] : ed.sel >= 0 && ed.sel < ns.length - 1 ? st[ed.sel] : 0;
     const mel = [], acc = [[], [], []];
     ns.forEach((n, i) => {
       if (n.p == null) return;
@@ -781,6 +1059,7 @@
       }
     }
     ed.hist = []; ed.fut = []; ed.dotNext = false;
+    dropMulti();
     ed.open = true;
     if (!ed.cw) ed.cw = closer(() => { ed.cw = null; if (ed.open) close(); });
     $('ed').hidden = false;
@@ -791,6 +1070,7 @@
   function close() {
     stopPlay();
     if (ed.sheet) closeSheet();
+    dropMulti();
     unwatch('cw');
     ed.open = false;
     persist(true);
@@ -835,6 +1115,7 @@
     on('edDel', delTap);
     on('edDot', dotTap); on('edRest', restTap); on('edOk', () => commit(ed.cur));
     on('edRepl', replaceTap);
+    on('edSel', selTap);
     on('edHi', () => { ed.center += 3; renderPad(); });
     on('edLo', () => { ed.center -= 3; renderPad(); });
     for (const b of document.querySelectorAll('#edDurs [data-d]')) b.addEventListener('click', () => { snd().unlock(); durTap(+b.dataset.d); });
@@ -893,16 +1174,41 @@
     pad.addEventListener('pointerup', padUp);
     pad.addEventListener('pointercancel', padUp);
     $('edView').addEventListener('click', tapScore);
+    // tenere premuta una nota: selezione di più note (niente menu del sistema, niente scorrimento mentre si trascina)
+    const view = $('edView');
+    view.addEventListener('pointerdown', viewDown);
+    view.addEventListener('pointermove', viewMove);
+    view.addEventListener('pointerup', endPress);
+    view.addEventListener('pointercancel', endPress);
+    view.addEventListener('contextmenu', e => { if (lp || ed.skipClick) e.preventDefault(); });
+    view.addEventListener('touchmove', e => { if (lp && lp.active) e.preventDefault(); }, { passive: false });
     // tastiera del computer
     document.addEventListener('keydown', e => {
       if (!ed.open) return;
-      if (e.key === 'Escape') { e.preventDefault(); if (ed.sheet) closeSheet(); else if (ed.pending) delTap(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); if (ed.sheet) closeSheet(); else if (ed.pending) delTap(); else if (ed.multi) exitMulti(); return; }
       if (e.target.closest && e.target.closest('input,textarea,select')) return;
       const k = e.key;
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || ed.sheet) return;
       const DK = { 3: 1, 4: 2, 5: 4, 6: 8, 7: 16 };
       let done = true;
+      if (e.shiftKey && (k === 'ArrowLeft' || k === 'ArrowRight')) {
+        // Maiusc+frecce: il tratto scelto si allunga o si accorcia
+        const n = notes().length;
+        if (!n) return;
+        e.preventDefault();
+        if (!ed.multi) {
+          // dal cursore: a destra la nota dopo, a sinistra quella prima
+          const a = k === 'ArrowRight' ? Math.min(n - 1, ed.sel + 1) : Math.max(0, ed.sel);
+          ed.mAnchor = ed.mFocus = a;
+          enterMulti([a], 'kbd');
+          return;
+        }
+        ed.mFocus = Math.max(0, Math.min(n - 1, ed.mFocus + (k === 'ArrowLeft' ? -1 : 1)));
+        ed.multi = uniq(range(ed.mAnchor, ed.mFocus));
+        renderAll(true);
+        return;
+      }
       if (k === 'ArrowUp') stepTap(1);
       else if (k === 'ArrowDown') stepTap(-1);
       else if (k === 'ArrowLeft') move(-1);
