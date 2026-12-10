@@ -78,27 +78,82 @@
   // In più, come in Harmony Assistant: _ tra due sillabe (che_il) le mette sulla stessa nota, scritte che‿il;
   // un _ staccato (grace_ how, oppure _ da solo) tiene la sillaba anche sulla nota seguente. ~ unisce come _.
   const SYLCH = ch => !!ch && !/[\s\-_*|~\\]/.test(ch);
+  // a, e: dove comincia e dove finisce la sillaba nel testo (e dopo il trattino che la lega alla seguente)
   function lyricSlots(text) {
     const out = [];
-    let cur = '', prevHyph = false;
-    const emit = h => { cur = cur.replace(/^‿+|‿+$/g, ''); if (cur === '') return; out.push({ t: cur, h }); prevHyph = h; cur = ''; };
+    let cur = '', prevHyph = false, a = 0;
+    const emit = (h, e) => { cur = cur.replace(/^‿+|‿+$/g, ''); if (cur === '') { cur = ''; return; } out.push({ t: cur, h, a, e }); prevHyph = h; cur = ''; };
     text = String(text || '');
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
-      if (c === '\\' && text[i + 1] === '-') { cur += '\\-'; i++; }
-      else if (/\s/.test(c)) emit(false);
-      else if (c === '-') { if (cur === '') { if (prevHyph) out.push({ skip: true }); } else emit(true); }
+      if (c === '\\' && text[i + 1] === '-') { if (cur === '') a = i; cur += '\\-'; i++; }
+      else if (/\s/.test(c)) emit(false, i);
+      else if (c === '-') { if (cur === '') { if (prevHyph) out.push({ skip: true, a: i, e: i + 1 }); } else emit(true, i + 1); }
       else if (c === '_' && cur !== '' && SYLCH(text[i + 1])) cur += '‿';
       else if (c === '~' || c === '‿') { if (cur !== '') cur += '‿'; }
-      else if (c === '_') { emit(false); out.push({ hold: true }); prevHyph = false; }
-      else if (c === '*') { emit(false); out.push({ skip: true }); prevHyph = false; }
-      else if (c === '|') emit(false);
-      else cur += c;
+      else if (c === '_') { emit(false, i); out.push({ hold: true, a: i, e: i + 1 }); prevHyph = false; }
+      else if (c === '*') { emit(false, i); out.push({ skip: true, a: i, e: i + 1 }); prevHyph = false; }
+      else if (c === '|') emit(false, i);
+      else { if (cur === '') a = i; cur += c; }
     }
-    emit(false);
+    emit(false, text.length);
     return out;
   }
+  // una nota in più che riceve una sillaba, al posto k: nel testo entra un _ (la sillaba di prima continua lì),
+  // così le sillabe dopo restano sulle loro note
+  function lyrInsertHold(doc, k) {
+    doc.lyrics = (doc.lyrics || []).map(t => {
+      const sl = lyricSlots(t);
+      if (sl.length <= k) return t;
+      if (k === 0) return '_ ' + t;
+      const p = sl[k - 1].e;
+      return t.slice(0, p) + '_' + (SYLCH(t[p]) ? ' ' : '') + t.slice(p);
+    });
+  }
+  // una nota in meno che riceve una sillaba, al posto k: se lì c'era solo un _ o un *, si toglie
+  function lyrDropHold(doc, k) {
+    doc.lyrics = (doc.lyrics || []).map(t => {
+      const s = lyricSlots(t)[k];
+      if (!s || !(s.hold || s.skip)) return t;
+      let a = s.a, e = s.e;
+      if (t[e] === ' ' && (a === 0 || /[\s\-]/.test(t[a - 1]))) e++;
+      return t.slice(0, a) + t.slice(e);
+    });
+  }
   const slotTok = s => s.hold ? '_' : s.skip ? '*' : s.t.replace(/[|]/g, '') + (s.h ? '-' : '');
+  // dove una nota lunga si disegna in due pezzi legati: alla prima stanghetta che passa, se no al primo pezzo
+  // (gruppi dei tempi in ottavi, durate che non si scrivono con una figura sola); null se è una figura sola
+  function splitAt(doc, i) {
+    const n = doc.notes[i];
+    if (!n || n.p == null) return null;
+    const st = starts(doc), s0 = st[i], e0 = s0 + n.d;
+    const b = barLines(doc, total(doc)).find(t => t > s0 && t < e0);
+    if (b != null) return b;
+    const v = toABC(doc, { forView: true });
+    for (let j = 0; j < v.pieces.length; j++) if (v.pieces[j] === i && v.times[j] > s0 && v.times[j] < e0) return v.times[j];
+    return null;
+  }
+  // toglie la legatura disegnata dentro una nota: diventano due note uguali, ognuna con la sua durata.
+  // Gli accordi dentro la nota vanno al pezzo giusto; nel testo la sillaba continua sulla seconda (_)
+  function splitNote(doc, i) {
+    const t = splitAt(doc, i);
+    if (t == null) return false;
+    const n = doc.notes[i], o = t - starts(doc)[i];
+    const b = { p: n.p, sp: Object.assign({}, n.sp), d: n.d - o };
+    if (n.tie) b.tie = true;
+    const mids = n.mid || [];
+    const atCut = mids.find(m => m.o === o);
+    if (atCut) b.ch = atCut.sym;
+    const later = mids.filter(m => m.o > o).map(m => ({ o: m.o - o, sym: m.sym }));
+    if (later.length) b.mid = later;
+    const before = mids.filter(m => m.o < o);
+    if (before.length) n.mid = before; else delete n.mid;
+    n.d = o; delete n.tie;
+    doc.notes.splice(i + 1, 0, b);
+    const k = bearers(doc).indexOf(i + 1);
+    if (k >= 0) lyrInsertHold(doc, k);
+    return true;
+  }
   // note che ricevono una sillaba: non le pause, non la seconda di due note uguali legate
   function bearers(doc) {
     const out = [];
@@ -418,5 +473,5 @@
     }
     return out;
   }
-  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, bearers, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
+  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, lyrInsertHold, lyrDropHold, splitAt, splitNote, bearers, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
 })(globalThis.SATB = globalThis.SATB || {});

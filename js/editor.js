@@ -166,12 +166,25 @@
     if (x && x.p != null) { blipMidi(x.p); ed.lastD = K.dia(x.sp); keepInView(ed.lastD); }
     renderAll(true);
   }
+  // Legatura: lega la nota a quella dopo se è uguale, o toglie la legatura. Una nota sola disegnata in due pezzi
+  // legati (passa la stanghetta) si divide in due note uguali, che poi si cambiano una per volta.
+  // Il testo segue: la nota che comincia o smette di ricevere una sillaba prende o lascia un _
   function tieTap() {
     if (ed.multi) return;
     const n = selNote(), nx = notes()[ed.sel + 1];
     if (!n || n.p == null) { toast('Scegli prima una nota.'); return; }
+    if (!n.tie && K.splitAt(ed.doc, ed.sel) != null) {
+      edit(() => { K.splitNote(ed.doc, ed.sel); });
+      toast('Legatura tolta: ora sono due note, puoi cambiarne una sola.');
+      return;
+    }
     if (!n.tie && (!nx || nx.p !== n.p)) { toast('La legatura unisce due note uguali: quella dopo è diversa.'); return; }
-    edit(() => { n.tie = !n.tie; });
+    edit(() => {
+      const i = ed.sel, k = K.bearers(ed.doc).indexOf(i + 1);
+      n.tie = !n.tie;
+      if (n.tie) { if (k >= 0) K.lyrDropHold(ed.doc, k); }
+      else { const k2 = K.bearers(ed.doc).indexOf(i + 1); if (k2 >= 0) K.lyrInsertHold(ed.doc, k2); }
+    });
   }
   // la legatura unisce due note uguali: dopo un cambio di altezza, quelle che non lo sono più si tolgono
   function fixTies(idx) {
@@ -669,7 +682,8 @@
     $('edSharp').setAttribute('aria-pressed', String(alt === 1));
     $('edUndo').disabled = !ed.hist.length;
     $('edRedo').disabled = !ed.fut.length;
-    $('edTie').setAttribute('aria-pressed', String(!!(n && n.tie)));
+    // premuto anche per una nota sola disegnata in due pezzi legati: un tocco la divide
+    $('edTie').setAttribute('aria-pressed', String(!!(n && (n.tie || (n.p != null && K.splitAt(ed.doc, ed.sel) != null)))));
     $('edTie').disabled = !(n && n.p != null);
     $('edChordBtn').disabled = !ns.length;
     $('edTitleTxt').textContent = ed.doc.title || 'Senza titolo';

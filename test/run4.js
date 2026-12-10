@@ -111,5 +111,58 @@ for (const clef of ['treble-8', 'bass']) {
   const line2 = P.formatChordLine(P.parseABC(SONGS.valzer));
   if (/\. \. \./.test(line2)) fail('riga degli accordi a movimenti', line2);
 }
+// togliere la legatura dentro una nota lunga: due note uguali, il testo resta al suo posto
+{
+  // 2/4: Re lungo sei crome che passa la stanghetta (Re. ⁀ Re.), come da un MIDI
+  const song = P.parseABC('X:1\nM:2/4\nL:1/8\nK:D\n"A"A, D3- | "D"D3 E | "A"D A,3 |]\nw: mo fon-do spez-ze\n');
+  const doc = K.fromSong(song);
+  const i = doc.notes.findIndex(n => n.d === 12);
+  if (i < 0) fail('divisione: nota lunga non trovata', doc.notes.map(n => n.d).join());
+  else {
+    const t = K.splitAt(doc, i), st = K.starts(doc);
+    if (t !== st[i] + 6) fail('divisione: punto', t, st[i]);
+    const before = K.lyricSlots(doc.lyrics[0]).length;
+    if (!K.splitNote(doc, i)) fail('divisione non fatta');
+    const a = doc.notes[i], b2 = doc.notes[i + 1];
+    if (a.d !== 6 || b2.d !== 6 || a.p !== b2.p || a.tie || b2.ch !== 'D') fail('divisione: note', JSON.stringify([a, b2]));
+    // la seconda è una nota nuova che riceve una sillaba: nel testo entra un _ e le sillabe dopo non si spostano
+    if (doc.lyrics[0] !== 'mo fon-_ do spez-ze') fail('divisione: testo', doc.lyrics[0]);
+    if (K.lyricSlots(doc.lyrics[0]).length !== before + 1) fail('divisione: sillabe', doc.lyrics[0]);
+    const s2 = P.parseABC(K.toABC(doc).abc);
+    const ly = s2.melody.map(n => n.lyric ? n.lyric.text : '');
+    const j = s2.melody.findIndex(n => n.lyric && n.lyric.text === 'do');
+    if (j < 0 || s2.melody[j].midi !== 64 || s2.melody[j - 1].lyric || s2.melody[j - 2].lyric.text !== 'fon') fail('divisione: do non sulla sua nota', ly.join(' '));
+    // ora si abbassa solo la seconda
+    b2.sp = { step: 'C', alter: 1, oct: 4 }; b2.p = 61;
+    const s3 = P.parseABC(K.toABC(doc).abc);
+    if (s3.melody.filter(n => n.midi === 61).length !== 1) fail('divisione: abbassata una sola', s3.melody.map(n => n.midi).join());
+    // nessuna altra legatura da togliere
+    if (K.splitAt(doc, i) != null) fail('divisione: il primo pezzo si divide ancora');
+  }
+  // accordo a metà della nota: va sul pezzo giusto
+  const d2 = K.emptyDoc(); d2.meter = { num: 2, den: 4 };
+  d2.notes = [{ p: 62, sp: { step: 'D', alter: 0, oct: 4 }, d: 4, ch: 'G' }, { p: 64, sp: { step: 'E', alter: 0, oct: 4 }, d: 12, ch: 'C', mid: [{ o: 4, sym: 'F' }, { o: 8, sym: 'G7' }] }];
+  d2.lyrics = ['la luce'];
+  K.splitNote(d2, 1);
+  const [x, y] = [d2.notes[1], d2.notes[2]];
+  if (x.d !== 4 || y.d !== 8 || x.ch !== 'C' || x.mid || y.ch !== 'F' || !y.mid || y.mid[0].o !== 4 || y.mid[0].sym !== 'G7') fail('divisione: accordi', JSON.stringify([x, y]));
+  if (d2.lyrics[0] !== 'la luce') fail('divisione: testo in fondo', d2.lyrics[0]);
+  // tempi in ottavi: Re lungo un 7/8 intero (2+2+3) si disegna a pezzi legati e si divide al primo gruppo
+  const d3 = K.emptyDoc(); d3.meter = { num: 7, den: 8, groups: [2, 2, 3] };
+  d3.notes = [{ p: 62, sp: { step: 'D', alter: 0, oct: 4 }, d: 14 }];
+  const t3 = K.splitAt(d3, 0);
+  if (t3 == null || t3 <= 0 || t3 >= 14) fail('divisione in 7/8', t3);
+  // una nota scritta con una figura sola non si divide
+  const d4 = K.emptyDoc(); d4.notes = [{ p: 60, sp: { step: 'C', alter: 0, oct: 4 }, d: 8 }];
+  if (K.splitAt(d4, 0) != null) fail('una minima in 4/4 non ha legature');
+  // legare e slegare due note uguali tiene il testo al suo posto (il _ entra ed esce)
+  const d5 = K.emptyDoc();
+  d5.notes = [60, 60, 62, 64].map(p => ({ p, sp: { step: { 60: 'C', 62: 'D', 64: 'E' }[p], alter: 0, oct: 4 }, d: 4 }));
+  d5.notes[0].tie = true; d5.lyrics = ['sol la mi', 'do_ re mi'];
+  delete d5.notes[0].tie; K.lyrInsertHold(d5, K.bearers(d5).indexOf(1));
+  if (d5.lyrics.join('|') !== 'sol_ la mi|do__ re mi') fail('slegare: testo', d5.lyrics.join('|'));
+  d5.notes[0].tie = true; K.lyrDropHold(d5, 1);
+  if (d5.lyrics.join('|') !== 'sol la mi|do_ re mi') fail('legare: testo', d5.lyrics.join('|'));
+}
 console.log(fails ? fails + ' errori' : 'editor ok');
 process.exit(fails ? 1 : 0);
