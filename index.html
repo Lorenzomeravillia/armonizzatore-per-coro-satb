@@ -499,6 +499,7 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
 div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
 #edNewClef button,#edNewMeter button{font-size:13.5px;padding:8px 3px}
 .edstart{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.edstart #openEdLyr{grid-column:1/-1}
 .edstart .btn{white-space:normal;padding:10px 8px;line-height:1.2}
 .lyrlist{display:grid;gap:10px}
 .lyrlist .lh{display:flex;gap:8px;align-items:baseline}.lyrlist .lh span{font-weight:400;color:var(--mute);font-size:12.5px}
@@ -533,8 +534,8 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <div class="shead"><span class="grab" aria-hidden="true"></span><span id="sheetT" aria-hidden="true">Melodia</span><span class="acts"><button type="button" class="btn small supd" id="sheetUpd" title="Applica subito le modifiche e riscrivi le voci" aria-label="Aggiorna l'armonizzazione"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20.5 3.5v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Aggiorna</span></button><button type="button" class="btn small" id="sheetPlay"></button><button type="button" class="btn small" id="sheetClose">Chiudi</button></span></div>
     <section class="sec" id="pnMel" role="tabpanel" aria-labelledby="tbMel">
       <h2 class="ph">Melodia</h2>
-      <div class="edstart"><button type="button" class="btn primary" id="openEdNew">✎ Melodia nuova</button><button type="button" class="btn" id="openEd">✎ Correggi questa</button></div>
-      <p class="hint">Nell'editor tocchi il rigo all'altezza della nota, la senti e scegli la durata; le battute si sistemano da sole, accordi e testo si aggiungono dopo.</p>
+      <div class="edstart"><button type="button" class="btn primary" id="openEdNew">✎ Melodia nuova</button><button type="button" class="btn" id="openEd">✎ Correggi questa</button><button type="button" class="btn" id="openEdLyr">✎ Testo sillabato</button></div>
+      <p class="hint">Nell'editor tocchi il rigo all'altezza della nota, la senti e scegli la durata; le battute si sistemano da sole, accordi e testo si aggiungono dopo. <b>Testo sillabato</b>: scrivi o incolla il testo diviso in sillabe (<code>A-ma-zing grace</code>) e ogni nota prende la sua; due sillabe sulla stessa nota si uniscono con il trattino basso (<code>che_il</code>, nella partitura che‿il).</p>
       <div class="seg" role="group" aria-label="Origine della melodia">
         <button type="button" id="tabAbc" aria-pressed="true">Scrivi in ABC</button>
         <button type="button" id="tabFile" aria-pressed="false">Carica un file</button>
@@ -543,7 +544,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <label class="f" for="abc">Melodia in ABC
           <textarea id="abc" rows="11" spellcheck="false"></textarea>
         </label>
-        <p class="hint">Accordi tra virgolette prima della nota (<code>"Am"A2 c2</code>), testo nella riga <code>w:</code>, una riga <code>w:</code> per strofa. <button type="button" class="btn small" id="example">Ricarica l'esempio</button></p>
+        <p class="hint">Accordi tra virgolette prima della nota (<code>"Am"A2 c2</code>), testo nella riga <code>w:</code>, una riga <code>w:</code> per strofa (<code>che_il</code>: due sillabe sulla stessa nota). <button type="button" class="btn small" id="example">Ricarica l'esempio</button></p>
       </div>
       <div id="paneFile" class="sec" hidden>
         <label class="drop" id="drop" for="file">
@@ -843,8 +844,8 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <div class="chadv"><span>Dopo la scelta vai</span><div class="seg" id="edChAdv" role="group" aria-label="Dopo la scelta dell'accordo"><button type="button" data-adv="bar" aria-pressed="true">alla battuta dopo</button><button type="button" data-adv="beat" aria-pressed="false">al tempo dopo</button><button type="button" data-adv="stay" aria-pressed="false">resta qui</button></div></div>
     </div>
     <div class="edsh" id="edLyr" hidden role="region" aria-label="Testo">
-      <div class="shead"><h3>Testo</h3><span class="edsp"></span><button type="button" class="btn small primary" id="edLyrClose">Fatto</button></div>
-      <p class="hint">Una casella per strofa. Le sillabe vanno sotto le note in ordine: separa le sillabe di una parola con il trattino (<code>A-ma-zing</code>); <code>_</code> tiene la sillaba anche sulla nota seguente, <code>*</code> lascia una nota senza sillaba.</p>
+      <div class="shead"><h3>Testo</h3><span class="edsp"></span><button type="button" class="btn small" id="edLyrClose">Fatto</button><button type="button" class="btn small primary" id="edLyrGo">Armonizza</button></div>
+      <p class="hint">Una casella per strofa: scrivi o incolla il testo diviso in sillabe e ogni nota prende la sua, in ordine. Separa le sillabe di una parola con il trattino (<code>A-ma-zing</code>); due sillabe sulla stessa nota si uniscono con il trattino basso (<code>che_il</code>, <code>se_un</code>: nella partitura che‿il); un <code>_</code> staccato (<code>grace_ how</code>) tiene la sillaba anche sulla nota seguente, <code>*</code> lascia una nota senza sillaba.</p>
       <div class="lyrlist" id="edLyrList"></div>
       <p><button type="button" class="btn small" id="edLyrAdd">+ Aggiungi una strofa</button></p>
     </div>

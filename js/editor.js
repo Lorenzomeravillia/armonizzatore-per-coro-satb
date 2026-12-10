@@ -492,9 +492,9 @@
     caret.style.left = (x - vr.left + view.scrollLeft - 1.5) + 'px';
     caret.style.top = (top - vr.top + view.scrollTop) + 'px';
     caret.style.height = (bot - top) + 'px';
-    // il cursore resta in vista
+    // il cursore resta in vista (non mentre si scrive il testo: lì si guarda la partitura dall'inizio)
     const ct = top - vr.top, cb = bot - vr.top;
-    if (ct < 0 || cb > view.clientHeight) view.scrollTop += (ct < 0 ? ct - 16 : cb - view.clientHeight + 16);
+    if (ed.sheet !== 'edLyr' && (ct < 0 || cb > view.clientHeight)) view.scrollTop += (ct < 0 ? ct - 16 : cb - view.clientHeight + 16);
   }
   // la nota più vicina al punto toccato (la riga conta più della distanza in orizzontale)
   function noteAtPoint(X, Y) {
@@ -803,7 +803,17 @@
       head.className = 'lh';
       const ta = document.createElement('textarea');
       ta.rows = 3; ta.value = txt; ta.spellcheck = false; ta.setAttribute('autocapitalize', 'off');
-      const info = () => { const n = K.lyricSlots(ta.value).length; head.innerHTML = '<b>Strofa ' + (k + 1) + '</b> <span>' + n + ' sillabe per ' + nb + ' note</span>'; };
+      const info = () => {
+        const sl = K.lyricSlots(ta.value), n = sl.length;
+        let tx = n + (n === 1 ? ' sillaba' : ' sillabe') + ' per ' + nb + ' note';
+        if (n && n === nb) tx += ': una per nota';
+        else if (n && n < nb) tx += ': ' + (nb - n === 1 ? 'manca 1 sillaba' : 'mancano ' + (nb - n) + ' sillabe');
+        else if (n > nb) { const x = sl.slice(nb).find(s => s.t); tx += ': ' + (n - nb === 1 ? 'avanza 1 sillaba' : 'avanzano ' + (n - nb) + ' sillabe') + (x ? ', da «' + x.t.replace(/\\-/g, '-') + '»' : ''); }
+        head.innerHTML = '';
+        const b = document.createElement('b'); b.textContent = 'Strofa ' + (k + 1);
+        const sp = document.createElement('span'); sp.textContent = tx;
+        head.append(b, ' ', sp);
+      };
       info();
       let t = 0;
       ta.addEventListener('input', () => { ed.doc.lyrics[k] = ta.value; ed.dirty = true; info(); clearTimeout(t); t = setTimeout(() => { renderScore(); persist(); }, 350); });
@@ -924,7 +934,7 @@
       buildPalette(); chordUi(); renderAll(true);
     }
     if (id === 'edNew') newUi();
-    if (id === 'edLyr') { ed.hist.push(snap()); ed.fut = []; if (!ed.doc.lyrics.length) ed.doc.lyrics = ['']; lyrUi(); renderUi(); }
+    if (id === 'edLyr') { ed.hist.push(snap()); ed.fut = []; if (!ed.doc.lyrics.length) ed.doc.lyrics = ['']; lyrUi(); renderUi(); $('edView').scrollTop = 0; }
     if (id === 'edSet') setUi();
   }
   function closeSheet() {
@@ -1065,7 +1075,16 @@
     $('ed').hidden = false;
     document.documentElement.classList.add('edopen');
     fitViewport();
-    requestAnimationFrame(() => { renderAll(); if (ed.opts.fresh) openNew(); });
+    // sheet: si apre subito su un foglio (il testo, dal pulsante «Testo» della pagina)
+    requestAnimationFrame(() => {
+      renderAll();
+      if (ed.opts.fresh) openNew();
+      else if (ed.opts.sheet && SHEETS.includes(ed.opts.sheet) && notes().length) {
+        openSheet(ed.opts.sheet);
+        const ta = $('edLyrList').querySelector('textarea');
+        if (ta && ed.opts.sheet === 'edLyr' && !matchMedia('(pointer: coarse)').matches) ta.focus();
+      }
+    });
   }
   function close() {
     stopPlay();
@@ -1102,6 +1121,8 @@
     const on = (id, f) => $(id).addEventListener('click', f);
     on('edClose', close);
     on('edApply', apply);
+    // dal foglio del testo si torna subito alla pagina con il testo nuovo
+    on('edLyrGo', () => { closeSheet(); apply(); });
     on('edTitle', () => openSheet('edSet'));
     on('edPlay', () => { snd().unlock(); play(); });
     on('edChPlay', chPlay);

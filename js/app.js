@@ -1557,8 +1557,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const t = st.opts.transpose ? '|t' + st.opts.transpose : '';
     return (st.tab === 'abc' ? 'abc:' + $('abc').value : 'file:' + st.fileName + ':' + (st.fileSong ? st.fileSong.melody.length : 0)) + t;
   }
-  // fresh: si apre sul foglio nuovo (chiave, tonalità, tempo)
-  function openEditor(fresh) {
+  // fresh: si apre sul foglio nuovo (chiave, tonalità, tempo); sheet: su un foglio dell'editor (il testo)
+  function openEditor(fresh, sheet) {
     if (S.editor) S.editor.unlock();
     halt();
     let doc = null;
@@ -1570,7 +1570,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         doc = S.sketch.fromSong(src, src.chords.map(c => ({ start: c.start, sym: c.ch.sym })));
       }
     } catch (e) { doc = null; }
-    S.editor.open({ doc, from: pageSig(), onApply: applyFromEditor, fresh: fresh === true });
+    S.editor.open({ doc, from: pageSig(), onApply: applyFromEditor, fresh: fresh === true, sheet: doc ? sheet : null });
   }
   function applyFromEditor(abc, doc, how) {
     if (how && how.nuovo) unlink();
@@ -1588,6 +1588,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('openEd').addEventListener('click', () => openEditor());
   $('openEd2').addEventListener('click', () => openEditor());
   $('openEdNew').addEventListener('click', () => openEditor(true));
+  $('openEdLyr').addEventListener('click', () => openEditor(false, 'edLyr'));
 
   $('example').addEventListener('click', () => { unlink(); $('abc').value = EXAMPLE; st.abcFor = null; st.abcChordSig = null; st.opts.transpose = 0; st.seed = 0; st.pendingNew = true; runSoon(0); });
   $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });

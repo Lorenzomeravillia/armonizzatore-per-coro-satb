@@ -74,17 +74,22 @@
   }
 
   // ---------- testo ----------
-  // divide il testo di una strofa nelle sillabe da mettere sotto le note, con le stesse regole delle righe w: dell'ABC
+  // divide il testo di una strofa nelle sillabe da mettere sotto le note, con le regole delle righe w: dell'ABC.
+  // In più, come in Harmony Assistant: _ tra due sillabe (che_il) le mette sulla stessa nota, scritte che‿il;
+  // un _ staccato (grace_ how, oppure _ da solo) tiene la sillaba anche sulla nota seguente. ~ unisce come _.
+  const SYLCH = ch => !!ch && !/[\s\-_*|~\\]/.test(ch);
   function lyricSlots(text) {
     const out = [];
     let cur = '', prevHyph = false;
-    const emit = h => { if (cur === '') return; out.push({ t: cur, h }); prevHyph = h; cur = ''; };
+    const emit = h => { cur = cur.replace(/^‿+|‿+$/g, ''); if (cur === '') return; out.push({ t: cur, h }); prevHyph = h; cur = ''; };
     text = String(text || '');
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
       if (c === '\\' && text[i + 1] === '-') { cur += '\\-'; i++; }
       else if (/\s/.test(c)) emit(false);
       else if (c === '-') { if (cur === '') { if (prevHyph) out.push({ skip: true }); } else emit(true); }
+      else if (c === '_' && cur !== '' && SYLCH(text[i + 1])) cur += '‿';
+      else if (c === '~' || c === '‿') { if (cur !== '') cur += '‿'; }
       else if (c === '_') { emit(false); out.push({ hold: true }); prevHyph = false; }
       else if (c === '*') { emit(false); out.push({ skip: true }); prevHyph = false; }
       else if (c === '|') emit(false);
@@ -284,7 +289,8 @@
       const toks = [];
       for (const i of bear) {
         const ly = notes[i].ly && notes[i].ly[k];
-        if (ly && ly.text) toks.push(ly.text.replace(/\s+/g, '~').replace(/-/g, '\\-') + (ly.syl === 'begin' || ly.syl === 'middle' ? '-' : ''));
+        const tx = ly && ly.text ? String(ly.text).trim().replace(/[\s~‿]+/g, '_').replace(/^_+|_+$/g, '') : '';
+        if (tx) toks.push(tx.replace(/-/g, '\\-') + (ly.syl === 'begin' || ly.syl === 'middle' ? '-' : ''));
         else toks.push(toks.length ? '_' : '*');
       }
       while (toks.length && (toks[toks.length - 1] === '_' || toks[toks.length - 1] === '*')) toks.pop();

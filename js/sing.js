@@ -204,7 +204,8 @@
   }
 
   // le sillabe di una parola (testi come scritti sotto le note) → i suoni di ogni sillaba
-  const clean = t => String(t).toLowerCase().normalize('NFC').replace(/[^a-zàèéìíòóùú ]+/g, '').replace(/\s+/g, ' ');
+  // ‿ (due sillabe sulla stessa nota, che‿il) separa le parole come uno spazio
+  const clean = t => String(t).toLowerCase().normalize('NFC').replace(/[‿~_]/g, ' ').replace(/[^a-zàèéìíòóùú ]+/g, '').replace(/\s+/g, ' ');
   function word(texts, lang) {
     let str = '', syl = [];
     texts.forEach((t, k) => { for (const ch of clean(t)) { str += ch; syl.push(k); } });

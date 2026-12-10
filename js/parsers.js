@@ -130,10 +130,11 @@
       song.verses = Math.max(song.verses || 1, vn + 1);
       let ptr = blockStart, cur = '', prevHyph = !!verseHyph[vn];
       const emit = (hyphAfter) => {
+        cur = cur.replace(/^‿+|‿+$/g, '');
         if (cur === '') return;
         const n = notes[ptr++];
         if (n) {
-          const ly = { text: cur.replace(/~/g, ' '), syl: prevHyph ? (hyphAfter ? 'middle' : 'end') : (hyphAfter ? 'begin' : 'single') };
+          const ly = { text: cur, syl: prevHyph ? (hyphAfter ? 'middle' : 'end') : (hyphAfter ? 'begin' : 'single') };
           if (vn === 0) n.lyric = ly;
           (n.lyrics = n.lyrics || [])[vn] = ly;
         }
@@ -144,6 +145,9 @@
         if (c === '\\' && val[i + 1] === '-') { cur += '-'; i++; }
         else if (c === ' ' || c === '\t') emit(false);
         else if (c === '-') { if (cur === '') { if (prevHyph) ptr++; } else emit(true); }
+        // _ tra due sillabe (che_il) o ~: sulla stessa nota, scritte che‿il; _ staccato: la sillaba continua sulla nota dopo
+        else if (c === '_' && cur !== '' && val[i + 1] && !/[\s\-_*|~\\]/.test(val[i + 1])) cur += '‿';
+        else if (c === '~' || c === '‿') { if (cur !== '') cur += '‿'; }
         else if (c === '_') { emit(false); ptr++; }
         else if (c === '*') { emit(false); ptr++; }
         else if (c === '|') emit(false);
@@ -584,7 +588,9 @@
               for (const ly of el.querySelectorAll('lyric')) {
                 if (!ly.querySelector('text')) continue;
                 const num = Math.max(1, Math.min(12, parseInt(ly.getAttribute('number'), 10) || 1));
-                (n.lyrics = n.lyrics || [])[num - 1] = { text: txt(ly, 'text'), syl: txt(ly, 'syllabic') || 'single' };
+                // più sillabe sulla stessa nota (<elision>) o parole separate da spazi: una sillaba sola, unita da ‿
+                const tx = [...ly.querySelectorAll('text')].map(x => x.textContent.trim()).filter(Boolean).join('‿').replace(/\s+/g, '‿');
+                (n.lyrics = n.lyrics || [])[num - 1] = { text: tx, syl: txt(ly, 'syllabic') || 'single' };
                 song.verses = Math.max(song.verses || 1, num);
               }
               if (n.lyrics) n.lyric = n.lyrics[0] || null;
