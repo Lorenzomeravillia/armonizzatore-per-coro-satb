@@ -6,7 +6,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
 
 - **Input**
   - ABC con le sigle tra virgolette (`"Am"A2 c2`) e il testo nella riga `w:`; più righe `w:` sotto la stessa riga di musica sono le strofe
-  - MIDI: si sceglie la traccia della melodia; gli accordi si leggono dagli eventi di testo con le sigle, da una traccia di accompagnamento oppure si scrivono a mano
+  - MIDI: si sceglie la traccia della melodia; la tonalità scritta nel file si controlla sulle note (un Do maggiore scritto per abitudine lascia il posto a quella delle note, e con la stessa armatura si sceglie tra maggiore e relativa minore, che molti programmi non indicano); gli accordi si leggono dagli eventi di testo con le sigle, da una traccia di accompagnamento oppure si scrivono a mano
   - MusicXML e `.mxl` (per esempio esportati da MuseScore), con sigle e testo (anche più strofe)
   - Riga degli accordi modificabile, una battuta tra due barre: `| C | Am | F G | C . G7 . |`; con i punti una casella per movimento, e se le caselle sono più dei movimenti una per croma (`| C . . F . . G7 . |` in 4/4). Senza punti ogni accordo comincia su un movimento (nei tempi irregolari su un gruppo) e i primi durano di più, come si legge di solito: `| Dm Em G |` in 4/4 è 2 + 1 + 1 movimenti; con più accordi che movimenti si va sulle crome
   - Tempi anche irregolari, scritti per gruppi (`M:2+2+3/8`), e chiave di violino, di violino ottava sotto (`clef=treble-8`, note scritte un'ottava sopra il suono, come le disegna abcjs) o di basso
@@ -23,7 +23,7 @@ Webapp che armonizza una melodia a quattro voci miste (soprano, contralto, tenor
   - **Impostazioni**: titolo, chiave, tonalità, tempo, levare, "la battuta 1 comincia da questa nota", trasposizione di mezzo tono, inserimento rapido (la nota entra quando si alza il dito)
   - Nei tempi in ottavi le crome si uniscono per gruppi e una nota non scavalca un gruppo (si scrive legata)
   - Ascolto con gli accordi, annulla e ripeti; la bozza resta salvata nel browser
-  - "Armonizza" scrive la melodia in ABC nella pagina e la armonizza; aprendo l'editor si riprende la melodia della pagina
+  - "Armonizza" scrive la melodia in ABC nella pagina e la armonizza; aprendo l'editor si riprende la melodia della pagina, nella tonalità in cui è trasportata (note, accordi e accordi proposti), e "Armonizza" la lascia nella nuova tonalità
   - Al computer: frecce ↑↓ per l'altezza e ←→ per spostarsi, lettere `a`–`g` per la nota, `3`–`7` per la durata (da semicroma a semibreve), `.` punto, `0` pausa, `+` `-` `=` alterazioni, Invio per confermare, Backspace per cancellare, spazio per ascoltare, Ctrl+Z / Ctrl+Shift+Z
   - Non scrive terzine, biscrome o semicrome puntate, e solo una voce
 - **Strofe**
@@ -153,7 +153,7 @@ Servono solo Node.js 18 o più recente:
 npm test
 ```
 
-I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e colore: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, idee scelte o tolte a mano rispettate. La melodia non si scrive mai diversa per colpa degli accordi: nella partitura, nel MusicXML (sigle con `<offset>`) e nell'editor un accordo che cambia a metà di una nota non la divide. `test/run5.js` lo controlla su più brani e tempi, con e senza idee armoniche, e verifica che tante prove di armonizzazione non tocchino la melodia di partenza. `test/run7.js` prova la proposta di tonalità: niente proposte quando la melodia entra, un tono sotto per Amazing Grace ai contralti, ottava e un tono ai tenori, nessuna tonalità unica quando le strofe non lo permettono, nessun avviso di melodia fuori estensione dopo averla applicata. `test/run6.js` prova il motore audio: tracce complete e non mute, nota con attacco morbido e coda che finisce, file WAV corretto. `test/run4.js` prova il modello dell'editor: giro completo brano → editor → ABC su cinque brani (note, accordi, testo, strofe, levare), battute automatiche in uno schizzo, legature, trasposizione, accordi a crome e a metà di una nota, 7/8 per gruppi, chiavi, riga degli accordi a crome, tenori un'ottava sopra.
+I test leggono l'esempio (Amazing Grace, di pubblico dominio) e un brano pop di prova, li armonizzano in tutti gli stili, controllano le sigle degli accordi e fanno il giro completo MIDI → brano. `test/run3.js` prova quattro brani con tre strofe in ogni difficoltà e colore: nessuna quinta o ottava parallela (abbellimenti compresi), esportazioni valide, idee scelte o tolte a mano rispettate. La melodia non si scrive mai diversa per colpa degli accordi: nella partitura, nel MusicXML (sigle con `<offset>`) e nell'editor un accordo che cambia a metà di una nota non la divide. `test/run5.js` lo controlla su più brani e tempi, con e senza idee armoniche, e verifica che tante prove di armonizzazione non tocchino la melodia di partenza. `test/run7.js` prova la proposta di tonalità: niente proposte quando la melodia entra, un tono sotto per Amazing Grace ai contralti, ottava e un tono ai tenori, nessuna tonalità unica quando le strofe non lo permettono, nessun avviso di melodia fuori estensione dopo averla applicata. `test/run6.js` prova il motore audio: tracce complete e non mute, nota con attacco morbido e coda che finisce, file WAV corretto. `test/run8.js` prova la tonalità: gli accordi proposti dall'editor in sette tonalità maggiori e minori, la tonalità dei file MIDI (armatura giusta, Do maggiore scritto per abitudine, modo minore non scritto, nessuna armatura) e il brano trasportato che arriva all'editor con note e accordi nella nuova tonalità. `test/run4.js` prova il modello dell'editor: giro completo brano → editor → ABC su cinque brani (note, accordi, testo, strofe, levare), battute automatiche in uno schizzo, legature, trasposizione, accordi a crome e a metà di una nota, 7/8 per gruppi, chiavi, riga degli accordi a crome, tenori un'ottava sopra.
 
 Le prove nel browser usano Playwright con Chromium:
 
@@ -164,6 +164,7 @@ node test/desktop.js   # computer: barra dell'ascolto, rotella, pausa e ripresa,
 node test/layout.js    # impaginazione a varie larghezze e dimensioni: niente sillabe attaccate, niente fuori dal bordo
 node test/arrange-ui.js # strofe, difficoltà, idee armoniche e schede (pannello del telefono, Vista), su computer e telefono
 node test/cloud.js     # archivio condiviso con un finto Supabase: Salva, Salva con nome, Apri, conflitti, ricarica, rete assente, su computer e telefono
+node test/transpose.js # brano trasportato: editor nella nuova tonalità con i suoi accordi, "Armonizza" la tiene; MusicXML senza modo
 node test/editor.js    # editor: trascinamento col dito, durate, accordi, testo, bozza salvata, Armonizza; foglio nuovo in 7/8 e chiave di basso con accordi a crome; tastiera al computer
 ```
 

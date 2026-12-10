@@ -292,6 +292,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     st.fit = fitCheck(base);
     let song = Object.assign({}, base, { chords: cl.chords, tempo });
     song = E.transposeSong(song, st.opts.transpose);
+    // la riga degli accordi resta nella tonalità originale: con il brano trasportato lo si dice
+    if (st.opts.transpose && cl.chords.length && !notes.length) {
+      msg.className = 'msg info';
+      msg.textContent = 'Accordi scritti nella tonalità originale (' + T.keyName(base.key) + '): nella partitura e nell\'editor sono trasportati in ' + T.keyName(song.key) + '.';
+    }
     const preset = E.PRESETS[st.opts.preset] || E.PRESETS.amatoriale;
     const arr = A.arrange(song, { strofe: st.opts.strofe, ranges: preset.ranges, choices: st.opts.choices, seed: st.seed });
     song = arr.song;
@@ -1259,9 +1264,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('abc').addEventListener('input', () => runSoon());
   $('chords').addEventListener('input', () => runSoon());
   // ---------- editor della melodia ----------
-  // parte dalla melodia della pagina (ABC o file) con gli accordi della riga degli accordi;
-  // "Armonizza" la riscrive come ABC nella pagina
-  function pageSig() { return st.tab === 'abc' ? 'abc:' + $('abc').value : 'file:' + st.fileName + ':' + (st.fileSong ? st.fileSong.melody.length : 0); }
+  // parte dalla melodia della pagina (ABC o file) con gli accordi della riga degli accordi, nella tonalità
+  // in cui è trasportata; "Armonizza" la riscrive come ABC nella pagina, già nella nuova tonalità
+  function pageSig() {
+    const t = st.opts.transpose ? '|t' + st.opts.transpose : '';
+    return (st.tab === 'abc' ? 'abc:' + $('abc').value : 'file:' + st.fileName + ':' + (st.fileSong ? st.fileSong.melody.length : 0)) + t;
+  }
   // fresh: si apre sul foglio nuovo (chiave, tonalità, tempo)
   function openEditor(fresh) {
     if (S.editor) S.editor.unlock();
@@ -1271,7 +1279,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       const base = baseSong();
       if (base && base.melody.length) {
         const cl = P.parseChordLine($('chords').value, base);
-        doc = S.sketch.fromSong(base, (cl.chords.length ? cl.chords : base.chords).map(c => ({ start: c.start, sym: c.ch.sym })));
+        const src = E.transposeSong(Object.assign({}, base, { chords: cl.chords.length ? cl.chords : base.chords }), st.opts.transpose);
+        doc = S.sketch.fromSong(src, src.chords.map(c => ({ start: c.start, sym: c.ch.sym })));
       }
     } catch (e) { doc = null; }
     S.editor.open({ doc, from: pageSig(), onApply: applyFromEditor, fresh: fresh === true });

@@ -432,10 +432,12 @@
       const t = tx.text.trim();
       if ((tx.type === 0x01 || tx.type === 0x06 || tx.type === 0x07) && STRICT_CHORD.test(t) && T.parseChord(t) && !T.parseChord(t).unknown) raw.push({ start: q(tx.tick), sym: t });
     }
-    if (!mid.keySig) song.key = estimateKey(song.melody, raw);
+    // la tonalità dichiarata nel file si controlla sulle note: molti programmi scrivono Do maggiore per
+    // abitudine o non dicono se è minore
+    song.key = mid.keySig ? checkKey(mid.keySig, song.melody, raw, true) : estimateKey(song.melody, raw);
     if (!raw.length && sel.chords >= 0 && mid.tracks[sel.chords]) {
       const cn = mid.tracks[sel.chords].notes.map(n => ({ start: Math.round(q(n.tick)), dur: Math.max(1, Math.round(q(n.dur))), midi: n.midi }));
-      if (!mid.keySig) song.key = estimateKey(song.melody.concat(cn), []);
+      song.key = mid.keySig ? checkKey(mid.keySig, song.melody.concat(cn), [], true) : estimateKey(song.melody.concat(cn), []);
       raw = detectChords(cn, S.engine.beatLen(song), song.end, song.key.fifths);
     }
     for (const n of song.melody) n.spell = T.spellInKey(n.midi, song.key.fifths);
@@ -445,20 +447,51 @@
   }
 
   // Tonalità stimata (profili di Krumhansl) se il file non la dichiara
-  function estimateKey(notes, chords) {
-    const maj = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
-    const min = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  const PROF = {
+    major: [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88],
+    minor: [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17],
+  };
+  function pcHist(notes, chords) {
     const h = new Array(12).fill(0);
     for (const n of notes) h[mod(n.midi, 12)] += n.dur || 1;
     for (const c of chords) { const ch = T.parseChord(c.sym); if (ch && !ch.nc) for (const pc of T.chordPcs(ch)) h[pc] += 2; }
+    return h;
+  }
+  function keyScore(h, notes, r, mode) {
+    let s = 0;
+    for (let i = 0; i < 12; i++) s += PROF[mode][i] * h[mod(r + i, 12)];
+    // la nota finale della melodia è quasi sempre la tonica
+    if (notes.length) { const last = notes.reduce((a, n) => n.start >= a.start ? n : a, notes[0]); if (mod(last.midi, 12) === r) s *= 1.05; }
+    return s;
+  }
+  function estimateKey(notes, chords) {
+    const h = pcHist(notes, chords);
     let best = { pc: 0, mode: 'major' }, bs = -Infinity;
-    for (let r = 0; r < 12; r++) for (const [mode, prof] of [['major', maj], ['minor', min]]) {
-      let s = 0;
-      for (let i = 0; i < 12; i++) s += prof[i] * h[mod(r + i, 12)];
-      if (notes.length) { const last = notes[notes.length - 1]; if (mod(last.midi, 12) === r) s *= 1.05; }
+    for (let r = 0; r < 12; r++) for (const mode of ['major', 'minor']) {
+      const s = keyScore(h, notes, r, mode);
       if (s > bs) { bs = s; best = { pc: r, mode }; }
     }
     return T.keyFromTonic(best.pc, best.mode);
+  }
+  // parte delle note (pesata per durata) fuori dalla scala dell'armatura
+  function outOfKey(notes, fifths) {
+    const tonic = mod(fifths * 7, 12), scale = [0, 2, 4, 5, 7, 9, 11].map(i => mod(tonic + i, 12));
+    let out = 0, tot = 0;
+    for (const n of notes) { const d = n.dur || 1; tot += d; if (!scale.includes(mod(n.midi, 12))) out += d; }
+    return tot ? out / tot : 0;
+  }
+  // Tonalità dichiarata da un file, controllata sulle note:
+  // - un'armatura che non va d'accordo con le note (Do maggiore scritto per abitudine) lascia il posto alla stima;
+  // - con la stessa armatura, maggiore o relativa minore secondo le note (il modo spesso non è scritto)
+  function checkKey(declared, notes, chords, sigMayBeWrong) {
+    if (!notes.length) return declared;
+    if (sigMayBeWrong) {
+      const est = estimateKey(notes, chords), o = outOfKey(notes, declared.fifths);
+      if (o > 0.15 && outOfKey(notes, est.fifths) < o / 2) return est;
+    }
+    const h = pcHist(notes, chords), majT = mod(declared.fifths * 7, 12), minT = mod(majT + 9, 12);
+    const sMaj = keyScore(h, notes, majT, 'major'), sMin = keyScore(h, notes, minT, 'minor');
+    return { fifths: declared.fifths, mode: sMin > sMaj ? 'minor' : 'major' };
   }
 
   // ---------------- MusicXML ----------------
@@ -479,7 +512,7 @@
     song.title = tt ? tt.textContent.trim() : (parts[0].name || 'Brano');
     song.bars = [];
     const raw = [];
-    let div = 1, cur = 0, voice = null, keySet = false, timeSet = false, tempoSet = false, clefSet = false;
+    let div = 1, cur = 0, voice = null, keySet = false, modeSet = false, timeSet = false, tempoSet = false, clefSet = false;
     const q = x => x * 4 / div;
     let lastNote = null;
     const txt = (el, sel) => { const x = el.querySelector(sel); return x ? x.textContent.trim() : null; };
@@ -491,7 +524,10 @@
         if (tag === 'attributes') {
           const dv = txt(el, 'divisions'); if (dv) { measStart = measStart * (+dv) / div; cur = cur * (+dv) / div; measMax = measMax * (+dv) / div; div = +dv; }
           const f = txt(el, 'key > fifths');
-          if (f != null && !keySet) { song.key = { fifths: +f, mode: txt(el, 'key > mode') === 'minor' ? 'minor' : 'major' }; keySet = true; }
+          if (f != null && !keySet) {
+            const md = txt(el, 'key > mode');
+            song.key = { fifths: +f, mode: md === 'minor' ? 'minor' : 'major' }; keySet = true; modeSet = md === 'minor' || md === 'major';
+          }
           const b = txt(el, 'time > beats'), bt = txt(el, 'time > beat-type');
           if (b && bt && !timeSet) { const mm = T.parseMeter(b.replace(/\s+/g, ''), +bt); if (mm) { song.meter = mm; timeSet = true; } }
           const cl = el.querySelector('clef');
@@ -562,6 +598,9 @@
     }
     song.end = q(cur);
     if (voice == null) song.warnings.push('Nessuna nota trovata nella parte scelta.');
+    // senza tonalità si stima dalle note; senza modo (MuseScore non lo scrive) maggiore o relativa minore secondo le note
+    if (!keySet) song.key = estimateKey(song.melody, raw);
+    else if (!modeSet) song.key = checkKey(song.key, song.melody, raw, false);
     return finish(song, raw);
   }
 
