@@ -491,7 +491,26 @@ html.edopen,html.edopen body{overflow:hidden;overscroll-behavior:none}
 .edselb{flex:none;border:1px solid var(--line);border-radius:999px;background:var(--field);color:var(--ink);font:600 13px Inter,sans-serif;min-height:32px;padding:0 12px;cursor:pointer}
 .edselb[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .edoct{display:flex;gap:4px;flex:none}
+/* battute: scelte per numero, copia, taglia, incolla */
+#edBars{gap:8px}
+#edBars .shead{position:sticky;top:-10px;z-index:2;margin-top:-10px;padding:10px 0 4px;background:var(--panel)}
+.barsrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;font-size:14px;font-weight:500}
+.barsrow.to{grid-template-columns:auto minmax(0,1fr)}
+.barsrow select{min-width:0;padding:8px 6px}
+#edBars select.on{border-color:var(--v3);box-shadow:0 0 0 2px color-mix(in srgb,var(--v3) 40%,transparent)}
+#edBars select#edBarsTo.on{border-color:var(--warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--warn) 45%,transparent)}
+.barshint{margin:0}.barshint b{color:var(--ink);font-weight:600}
+.barsacts{display:flex;flex-wrap:wrap;gap:8px;margin:0}
+.barsclip{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.barsclip p{margin:0}
+#edBarsPasteBox{display:grid;gap:8px}
+.barschk{display:flex;flex-wrap:wrap;gap:6px 18px}
+.barswarn{padding:9px 11px;border-radius:9px;background:color-mix(in srgb,var(--warn) 16%,transparent);border:1px solid color-mix(in srgb,var(--warn) 55%,transparent);color:var(--ink);font-size:14px;line-height:1.4}
+.barswarn.soft{background:var(--field);border-color:var(--line)}
+#edBarsPaste.danger{background:var(--warn);border-color:var(--warn);color:#1a1300}
+.edmark.dest{background:color-mix(in srgb,var(--warn) 17%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--warn) 65%,transparent)}
 .edoct .edselb{padding:0 9px}
+@media(max-width:380px){.edstatus .edselb{padding:0 8px}.edoct .edselb{padding:0 6px}.edstatus{gap:5px}}
 .ed.multi .edstatus{background:color-mix(in srgb,var(--v3) 13%,transparent);color:var(--ink);font-weight:600}
 .edmarks{position:absolute;inset:0 auto auto 0;width:0;height:0;pointer-events:none}
 .edmark{position:absolute;border-radius:7px;background:color-mix(in srgb,#3b3fb6 15%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,#3b3fb6 45%,transparent)}
@@ -855,7 +874,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <button type="button" class="eda ic" id="edUndo" aria-label="Annulla"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H4V2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 7.5A8 8 0 1 1 6 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
       <button type="button" class="eda ic" id="edRedo" aria-label="Ripeti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7h5V2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 7.5A8 8 0 1 0 18 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </div>
-    <div class="edstatus"><span id="edStatus" aria-live="polite"></span><button type="button" class="edrepl" id="edRepl" hidden>Sostituisci</button><div class="edoct" id="edOct" role="group" aria-label="Ottava" hidden><button type="button" class="edselb" id="edOctDn" aria-label="Un'ottava sotto" title="Un'ottava sotto (Ctrl o Cmd + freccia giù)">8ª↓</button><button type="button" class="edselb" id="edOctUp" aria-label="Un'ottava sopra" title="Un'ottava sopra (Ctrl o Cmd + freccia su)">8ª↑</button></div><button type="button" class="edselb" id="edSel" aria-pressed="false" title="Scegli più note da cambiare insieme (oppure tieni premuta una nota)">Seleziona</button></div>
+    <div class="edstatus"><span id="edStatus" aria-live="polite"></span><button type="button" class="edrepl" id="edRepl" hidden>Sostituisci</button><div class="edoct" id="edOct" role="group" aria-label="Ottava" hidden><button type="button" class="edselb" id="edOctDn" aria-label="Un'ottava sotto" title="Un'ottava sotto (Ctrl o Cmd + freccia giù)">8ª↓</button><button type="button" class="edselb" id="edOctUp" aria-label="Un'ottava sopra" title="Un'ottava sopra (Ctrl o Cmd + freccia su)">8ª↑</button></div><button type="button" class="edselb" id="edBarsBtn" hidden title="Scegli le battute per numero: copia, taglia, incolla">Battute…</button><button type="button" class="edselb" id="edSel" aria-pressed="false" title="Scegli più note da cambiare insieme (oppure tieni premuta una nota)">Seleziona</button></div>
     <div class="edtools" role="group" aria-label="Spostarsi e correggere">
       <button type="button" id="edPrev" aria-label="Nota prima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" id="edNext" aria-label="Nota dopo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -904,6 +923,21 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p class="hint">Incolla il testo come lo scriveresti (in italiano) e tocca <b>Dividi in sillabe</b>: le parole senza trattini si dividono da sole, poi correggi a mano i casi dubbi.</p>
       <div class="lyrlist" id="edLyrList"></div>
       <p><button type="button" class="btn small" id="edLyrAdd">+ Aggiungi una strofa</button></p>
+    </div>
+    <div class="edsh" id="edBars" hidden role="region" aria-label="Battute">
+      <div class="shead"><h3>Battute</h3><span class="edsp"></span><button type="button" class="btn small primary" id="edBarsClose">Fatto</button></div>
+      <div class="barsrow"><label for="edBarsA">Dalla battuta</label><select id="edBarsA"></select><label for="edBarsB">alla</label><select id="edBarsB"></select></div>
+      <p class="hint barshint"><b id="edBarsWhat"></b> <span id="edBarsHint"></span></p>
+      <p class="barsacts"><button type="button" class="btn small" id="edBarsCopy">Copia</button><button type="button" class="btn small" id="edBarsCut">Taglia</button><button type="button" class="btn small" id="edBarsPick">Scegli le note</button></p>
+      <div class="barsclip" id="edBarsClip">
+        <p class="hint" id="edBarsClipTxt"></p>
+        <div id="edBarsPasteBox">
+          <div class="barsrow to"><label for="edBarsTo">Incolla dalla battuta</label><select id="edBarsTo"></select></div>
+          <div class="barschk"><label class="chk" for="edBarsCh"><input type="checkbox" id="edBarsCh"> anche gli accordi</label><label class="chk" for="edBarsLy"><input type="checkbox" id="edBarsLy"> anche il testo</label></div>
+          <p class="barswarn" id="edBarsWarn" role="alert" hidden></p>
+          <p><button type="button" class="btn small primary" id="edBarsPaste">Incolla</button></p>
+        </div>
+      </div>
     </div>
     <div class="edsh" id="edSet" hidden role="region" aria-label="Brano">
       <div class="shead"><h3>Brano</h3><span class="edsp"></span><button type="button" class="btn small" id="edSetNew">Foglio nuovo</button><button type="button" class="btn small primary" id="edSetClose">Fatto</button></div>

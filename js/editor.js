@@ -337,7 +337,7 @@
     if (lp || ed.sheet || e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const hit = noteAtPoint(e.clientX, e.clientY);
     if (!hit) return;
-    lp = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, idx: hit.x.idx, cur: hit.x.idx, active: false, base: ed.multi ? ed.multi.slice() : [] };
+    lp = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, idx: hit.x.idx, cur: hit.x.idx, line: hit.x.line, active: false, base: ed.multi ? ed.multi.slice() : [] };
     lp.timer = setTimeout(pressed, 450);
   }
   function pressed() {
@@ -351,7 +351,8 @@
     lp.raf = requestAnimationFrame(edgeScroll);
   }
   function dragTo(x, y) {
-    const hit = noteAtPoint(x, y);
+    const hit = noteAtPoint(x, y, lp.line);
+    if (hit) lp.line = hit.x.line;
     if (!hit || hit.x.idx === lp.cur) return;
     lp.cur = hit.x.idx; ed.mFocus = lp.cur;
     ed.multi = uniq(lp.base.concat(range(lp.idx, lp.cur)));
@@ -452,6 +453,7 @@
       $('edCaret').hidden = true;
       return;
     }
+    if (ed.sheet === 'edBars') { $('edCaret').hidden = true; return; }
     const mine = ed.els.filter(x => x.idx === ed.sel && ed.sel >= 0);
     for (const x of mine) for (const e of x.els) e.classList.add('ed-sel');
     placeCaret(mine);
@@ -460,6 +462,7 @@
   function markMulti() {
     const box = $('edMarks');
     box.innerHTML = '';
+    if (ed.sheet === 'edBars') { markBars(); return; }
     if (!ed.multi || !ed.multi.length) return;
     const view = $('edView'), vr = view.getBoundingClientRect(), on = new Set(ed.multi);
     const bands = [];
@@ -528,8 +531,44 @@
     if (ed.sheet !== 'edLyr' && (ct < 0 || cb > view.clientHeight)) view.scrollTop += (ct < 0 ? ct - 16 : cb - view.clientHeight + 16);
   }
   // la nota più vicina al punto toccato (la riga conta più della distanza in orizzontale)
-  function noteAtPoint(X, Y) {
+  // il blocco di ogni riga della partitura (sigle sopra, pentagramma, sillabe sotto), in coordinate dello schermo
+  function lineBoxes() {
+    const box = $('edScore'), out = [];
+    for (let l = 0; l < 400; l++) {
+      const els = box.querySelectorAll('.abcjs-l' + l);
+      if (!els.length) break;
+      const r = rectOf(els), sr = staffRect(l);
+      if (r) out.push({ line: l, top: r.top, bottom: r.bottom, st: sr ? sr.top : r.top, sb: sr ? sr.bottom : r.bottom });
+    }
+    return out;
+  }
+  // la riga del punto: quella il cui blocco lo contiene, se no la più vicina; se due blocchi si toccano (le sillabe
+  // di una riga e le sigle della seguente), quella con il pentagramma più vicino. Con pref (la riga del trascinamento
+  // in corso) le altre righe devono essere più vicine di 16 px: il dito che scivola un poco non salta alla riga accanto
+  function lineAt(Y, pref) {
+    let best = null, bd = Infinity;
+    for (const b of lineBoxes()) {
+      const out = Y < b.top ? b.top - Y : Y > b.bottom ? Y - b.bottom : 0;
+      const staff = Y < b.st ? b.st - Y : Y > b.sb ? Y - b.sb : 0;
+      const d = (out + (pref != null && b.line !== pref ? 16 : 0)) * 1000 + staff;
+      if (d < bd) { bd = d; best = b.line; }
+    }
+    return best;
+  }
+  // la nota toccata: prima la riga (come la vede l'occhio: una sillaba o una sigla appartengono alla loro nota), poi
+  // la nota più vicina in orizzontale su quella riga
+  function noteAtPoint(X, Y, pref) {
     const pts = ed.els.filter(x => x.idx >= 0).map(x => ({ x, r: rectOf(x.els) })).filter(p => p.r);
+    const line = lineAt(Y, pref);
+    if (line != null && pts.some(p => p.x.line === line)) {
+      let best = null, bd = Infinity;
+      for (const p of pts) {
+        if (p.x.line !== line) continue;
+        const dd = Math.abs(X - (p.r.left + p.r.right) / 2);
+        if (dd < bd) { bd = dd; best = p; }
+      }
+      return best;
+    }
     let best = null, bd = Infinity;
     for (const p of pts) {
       const cx = (p.r.left + p.r.right) / 2, cy = (p.r.top + p.r.bottom) / 2;
@@ -546,6 +585,7 @@
     const best = noteAtPoint(e.clientX, e.clientY);
     if (!best) return;
     const i = best.x.idx;
+    if (ed.sheet === 'edBars') { barsTap(best.x.t); return; }
     // al computer: Maiusc+clic prende il tratto, Ctrl/Cmd+clic aggiunge o toglie una nota
     if (e.shiftKey && !ed.sheet) {
       const a = ed.multi ? ed.mAnchor : ed.sel >= 0 ? ed.sel : i;
@@ -679,6 +719,7 @@
 
   // ---------- pulsanti ----------
   function renderUi() {
+    $('edBarsBtn').hidden = true;
     if (ed.multi) { renderUiMulti(); return; }
     $('edSel').hidden = !notes().length;
     $('edSel').setAttribute('aria-pressed', 'false'); $('edSel').textContent = 'Seleziona';
@@ -724,6 +765,7 @@
     if (pend && N) $('edRepl').textContent = 'Sostituisci ' + (N === 1 ? '' : N + ' note ') + 'con ' + pend;
     $('edOct').hidden = !!pend || !sel.some(x => x.p != null);
     $('edSel').hidden = false; $('edSel').setAttribute('aria-pressed', 'true'); $('edSel').textContent = 'Fine';
+    $('edBarsBtn').hidden = !!pend;
     $('edDel').disabled = !ed.pending && !N;
     $('edPrev').disabled = false; $('edNext').disabled = false;
     const alt = ed.pending ? ed.pending.alter : same(x => x.p == null ? 'r' : x.sp.alter);
@@ -734,7 +776,7 @@
     $('edRedo').disabled = !ed.fut.length;
     $('edTie').setAttribute('aria-pressed', 'false'); $('edTie').disabled = true;
     $('edChordBtn').disabled = !ns.length;
-    $('edStatus').textContent = !N ? 'Selezione: tocca le note da cambiare'
+    $('edStatus').textContent = !N ? 'Tocca le note da cambiare, oppure:'
       : (N === 1 ? '1 nota scelta' : N + ' note scelte') + (pend ? ' → ' + pend : ' · ' + multiWhere());
     $('edApply').disabled = !ns.some(x => x.p != null);
   }
@@ -743,6 +785,7 @@
     if (selOnly) markSel(); else renderScore();
     renderPad(); renderUi();
     if (ed.sheet === 'edChords') chordUi();
+    if (ed.sheet === 'edBars') barsUi();
     persist();
   }
 
@@ -990,7 +1033,7 @@
   function unwatch(k) { const w = ed[k]; ed[k] = null; if (w) w.destroy(); }
 
   // ---------- fogli (accordi, testo, impostazioni, foglio nuovo) ----------
-  const SHEETS = ['edChords', 'edLyr', 'edSet', 'edNew'];
+  const SHEETS = ['edChords', 'edLyr', 'edSet', 'edNew', 'edBars'];
   function openSheet(id) {
     if (ed.multi) { const a = ed.multi; dropMulti(); if (a.length) ed.sel = a[0]; }
     for (const s of SHEETS) $(s).hidden = s !== id;
@@ -1006,6 +1049,7 @@
     if (id === 'edNew') newUi();
     if (id === 'edLyr') { ed.hist.push(snap()); ed.fut = []; if (!ed.doc.lyrics.length) ed.doc.lyrics = ['']; ed.lyrK = 0; $('edSylSin').checked = ed.sin !== false; lyrUi(); renderUi(); $('edView').scrollTop = 0; }
     if (id === 'edSet') setUi();
+    if (id === 'edBars') { barsUi(); renderAll(true); }
   }
   function closeSheet() {
     if (ed.sheet === 'edLyr') {
@@ -1017,6 +1061,198 @@
     unwatch('cwSheet');
     $('ed').classList.remove('sheet-open');
     renderPad(); markSel();
+  }
+
+  // ---------- battute: per numero, copia, taglia, incolla ----------
+  // Un tratto di battute si sceglie per numero (o toccando la partitura: la prima battuta, poi l'ultima), che è più
+  // preciso del dito. Gli appunti restano salvati anche chiudendo l'editor: si incollano anche in un altro brano.
+  // Incollare scrive sopra, dall'inizio della battuta scelta: se lì ci sono note, prima lo si dice.
+  const CLIPKEY = 'satb-editor-appunti';
+  function clipGet() {
+    if (ed.clip === undefined) { try { ed.clip = JSON.parse(localStorage.getItem(CLIPKEY)) || null; } catch (e) { ed.clip = null; } }
+    return ed.clip;
+  }
+  function clipSet(c) { ed.clip = c; try { localStorage.setItem(CLIPKEY, JSON.stringify(c)); } catch (e) { /* solo in memoria */ } }
+  const firstBar = () => (ed.doc.pickup > 0 ? 0 : 1);
+  const barsTxt = (a, b) => a === b ? 'battuta ' + a : 'battute ' + a + '–' + b;
+  const notesTxt = n => n === 1 ? '1 nota' : n + ' note';
+  // battute dove suona almeno una nota
+  function fullBars() {
+    const d = ed.doc, st = K.starts(d), out = new Set();
+    d.notes.forEach((n, i) => { if (n.p != null) for (let b = K.barOf(d, st[i]); b <= K.barOf(d, st[i] + n.d - 1); b++) out.add(b); });
+    return out;
+  }
+  function barsOpen(a, b, focus) {
+    const last = K.lastBar(ed.doc), f = firstBar();
+    if (a == null) { const t = ed.sel >= 0 ? K.starts(ed.doc)[ed.sel] : 0; a = b = K.barOf(ed.doc, t); }
+    a = Math.max(f, Math.min(last, a)); b = Math.max(a, Math.min(last, b == null ? a : b));
+    ed.bars = { a, b, to: null, focus: focus || 'a', ch: null, ly: false, scroll: true };
+    $('edToast').classList.remove('show');
+    openSheet('edBars');
+  }
+  // dove incollare se non lo si è scelto: le prime battute vuote dove gli appunti stanno interi, se no dopo il tratto
+  function barsDefaultTo(c) {
+    const full = fullBars(), last = K.lastBar(ed.doc), B = ed.bars, n = Math.max(1, c.b2 - c.b1 + 1);
+    for (let b = firstBar(); b <= last; b++) {
+      let ok = true;
+      for (let k = 0; k < n && ok; k++) if (full.has(b + k) || (b + k >= B.a && b + k <= B.b)) ok = false;
+      if (ok) return b;
+    }
+    return Math.min(last + 1, B.b + 1);
+  }
+  function fillBars(sel, lo, hi, val, full) {
+    const last = K.lastBar(ed.doc);
+    sel.innerHTML = '';
+    for (let b = lo; b <= hi; b++) {
+      const o = document.createElement('option');
+      o.value = String(b);
+      o.textContent = (b === 0 ? '0 (levare)' : String(b)) + (b > last ? ' · dopo la fine' : full.has(b) ? '' : ' · vuota');
+      sel.appendChild(o);
+    }
+    sel.value = String(val);
+  }
+  function barsUi() {
+    const B = ed.bars, d = ed.doc;
+    if (!B) return;
+    const last = K.lastBar(d), f = firstBar(), full = fullBars();
+    B.a = Math.max(f, Math.min(last, B.a)); B.b = Math.max(B.a, Math.min(last, B.b));
+    fillBars($('edBarsA'), f, last, B.a, full);
+    fillBars($('edBarsB'), f, last, B.b, full);
+    const sp = K.barsSpan(d, B.a, B.b), st = K.starts(d), end = K.total(d);
+    // note che suonano nel tratto (anche il pezzo di una nota legata da prima): quelle che si copiano
+    const nn = d.notes.filter((n, i) => n.p != null && st[i] < sp.e && st[i] + n.d > sp.a).length;
+    $('edBarsWhat').textContent = (B.a === B.b ? 'Batt. ' + B.a : 'Batt. ' + B.a + '–' + B.b + ' (' + (B.b - B.a + 1) + ' battute)') + ': ' + (nn ? notesTxt(nn) : 'solo pause') + '.';
+    $('edBarsHint').textContent = B.focus === 'to' ? 'Tocca nella partitura la battuta da cui incollare.'
+      : B.focus === 'b' ? 'Tocca nella partitura l\'ultima battuta.' : 'Tocca nella partitura la prima battuta, poi l\'ultima.';
+    $('edBarsCopy').disabled = $('edBarsCut').disabled = sp.a >= end;
+    $('edBarsCut').disabled = sp.a >= end || !nn;
+    $('edBarsPick').disabled = !d.notes.some((n, i) => st[i] >= sp.a && st[i] < sp.e);
+    const c = clipGet();
+    $('edBarsPasteBox').hidden = !c;
+    for (const [id, k] of [['edBarsA', 'a'], ['edBarsB', 'b'], ['edBarsTo', 'to']]) $(id).classList.toggle('on', B.focus === k);
+    if (!c) { $('edBarsClipTxt').textContent = 'Gli appunti sono vuoti: copia o taglia delle battute, poi scegli dove incollarle.'; return; }
+    const hasLy = (c.lyr || []).some(v => v.some(x => x !== '*' && x !== '_'));
+    $('edBarsClipTxt').textContent = 'Negli appunti: ' + barsTxt(c.b1, c.b2) + (c.title && c.title !== d.title ? ' di «' + c.title + '»' : '') + ' · '
+      + (c.count ? notesTxt(c.count) : 'solo pause') + (c.chords.length ? ', accordi' : '') + (hasLy ? (c.chords.length ? ' e testo' : ', testo') : '') + '.';
+    if (B.to == null) B.to = barsDefaultTo(c);
+    B.to = Math.max(f, Math.min(last + 1, B.to));
+    fillBars($('edBarsTo'), f, last + 1, B.to, full);
+    const info = K.pasteInfo(d, c, B.to);
+    const ch = B.ch == null ? c.chords.length > 0 && info.chords === 0 : B.ch && c.chords.length > 0;
+    const ly = B.ly && hasLy;
+    $('edBarsCh').checked = ch; $('edBarsCh').disabled = !c.chords.length;
+    $('edBarsLy').checked = ly; $('edBarsLy').disabled = !hasLy;
+    const where = 'Nell' + (info.last > B.to ? 'e battute ' + B.to + '–' + info.last : 'a battuta ' + B.to);
+    const msg = [];
+    if (info.notes) {
+      msg.push('⚠ ' + where + ' ci ' + (info.notes === 1 ? 'è già una nota' : 'sono già ' + info.notes + ' note') + (info.notes === 1 ? ': incollando la sostituisci' : ': incollando le sostituisci')
+        + (ch && info.chords ? ', con ' + (info.chords === 1 ? 'il suo accordo' : 'i loro accordi') : '') + (ly && info.syl ? ' e ' + (info.syl === 1 ? 'la sillaba' : 'le ' + info.syl + ' sillabe') + ' del testo' : '') + '. Annulla le rimette.');
+    } else if (ch && info.chords) msg.push(where + (info.chords === 1 ? ' l\'accordo che c\'è sarà sostituito' : ' gli accordi che ci sono saranno sostituiti') + ' da quelli copiati.');
+    else if (ly && info.syl) msg.push(where + ' le sillabe che ci sono saranno sostituite da quelle copiate.');
+    if (info.ext) msg.push('La melodia si allunga fino alla battuta ' + info.last + '.');
+    const w = $('edBarsWarn');
+    w.hidden = !msg.length; w.textContent = msg.join(' ');
+    w.classList.toggle('soft', !info.notes);
+    const pb = $('edBarsPaste');
+    pb.textContent = info.notes ? 'Sostituisci e incolla' : 'Incolla';
+    pb.classList.toggle('danger', !!info.notes);
+    pb.classList.toggle('primary', !info.notes);
+  }
+  // le battute scelte (blu) e dove si incollerebbe (arancio): una fascia per riga, da stanghetta a stanghetta
+  function markBars() {
+    const B = ed.bars;
+    if (!B) return;
+    const box = $('edMarks'), view = $('edView'), vr = view.getBoundingClientRect();
+    const band = (a, e, cls) => {
+      const per = new Map();
+      for (const x of ed.els) {
+        if (x.idx < 0 || x.t < a || x.t >= e) continue;
+        const r = rectOf(x.els.flatMap(g => g.querySelectorAll ? [...g.querySelectorAll('path')] : [])) || rectOf(x.els);
+        if (!r) continue;
+        const o = per.get(x.line);
+        per.set(x.line, o ? { left: Math.min(o.left, r.left), right: Math.max(o.right, r.right) } : { left: r.left, right: r.right });
+      }
+      let first = null;
+      for (const [line, o] of per) {
+        const sr = staffRect(line);
+        if (!sr) continue;
+        // fino alle stanghette accanto
+        const bars = [...$('edScore').querySelectorAll('.abcjs-bar.abcjs-l' + line)].map(el => el.getBoundingClientRect()).filter(q => q.width || q.height);
+        const lb = bars.filter(q => q.right <= o.left + 1).map(q => q.right), rb = bars.filter(q => q.left >= o.right - 1).map(q => q.left);
+        const left = lb.length ? Math.max(...lb) + 2 : o.left - 6, right = rb.length ? Math.min(...rb) - 2 : o.right + 6;
+        const dv = document.createElement('div');
+        dv.className = 'edmark' + (cls ? ' ' + cls : '');
+        dv.style.left = (left - vr.left + view.scrollLeft) + 'px';
+        dv.style.width = Math.max(10, right - left) + 'px';
+        dv.style.top = (sr.top - 8 - vr.top + view.scrollTop) + 'px';
+        dv.style.height = (sr.bottom - sr.top + 16) + 'px';
+        box.appendChild(dv);
+        if (!first) first = dv;
+      }
+      return first;
+    };
+    const sp = K.barsSpan(ed.doc, B.a, B.b);
+    const src = band(sp.a, sp.e, '');
+    const c = clipGet();
+    let dst = null;
+    if (c && B.to == null) B.to = barsDefaultTo(c);
+    if (c && B.to != null) { const a = K.barSpan(ed.doc, B.to).s; dst = band(a, a + c.len, 'dest'); }
+    // la fascia del campo che si sta scegliendo resta in vista
+    if (B.scroll) {
+      B.scroll = false;
+      const el = B.focus === 'to' ? dst : src;
+      if (el) { const top = parseFloat(el.style.top), h = parseFloat(el.style.height); if (top < view.scrollTop + 4 || top + h > view.scrollTop + view.clientHeight - 4) view.scrollTop = Math.max(0, top - 30); }
+    }
+  }
+  function barsTap(t) {
+    const B = ed.bars, b = K.barOf(ed.doc, t);
+    if (!B) return;
+    if (B.focus === 'to') B.to = b;
+    else if (B.focus === 'a') { B.a = b; B.b = b; B.focus = 'b'; }
+    else { if (b < B.a) { B.b = B.a; B.a = b; } else B.b = b; B.focus = 'a'; }
+    barsUi(); markSel();
+  }
+  function barsCopy(cut) {
+    const B = ed.bars, c = K.copyBars(ed.doc, B.a, B.b);
+    if (!c) { toast('Queste battute sono dopo la fine della melodia.'); return; }
+    clipSet(c);
+    B.to = null; B.ch = null; B.focus = 'to'; B.scroll = true;
+    const what = barsTxt(B.a, B.b) + ' (' + (c.count ? notesTxt(c.count) : 'solo pause') + ')';
+    if (cut) { edit(() => K.clearBars(ed.doc, B.a, B.b)); toast('Tagliate le ' + what.replace(/^battuta /, 'battuta ') + ': al loro posto ci sono pause. Ora scegli dove incollarle.'); }
+    else { renderAll(true); toast('Copiate le ' + what + '. Ora scegli la battuta da cui incollarle.'); }
+    pasteInView();
+  }
+  // sugli schermi bassi il pulsante per incollare (e l'avviso sopra) entra in vista nel pannello
+  function pasteInView() {
+    const b = $('edBarsPaste');
+    if (b && !$('edBarsPasteBox').hidden && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' });
+  }
+  function barsPaste() {
+    const B = ed.bars, c = clipGet();
+    if (!B || !c || B.to == null) return;
+    const ch = $('edBarsCh').checked, ly = $('edBarsLy').checked, to = B.to;
+    let r = null;
+    edit(() => { r = K.pasteBars(ed.doc, c, to, { chords: ch, lyrics: ly }); });
+    const lastB = K.barOf(ed.doc, r.e - 1);
+    B.a = to; B.b = Math.max(to, Math.min(lastB, K.lastBar(ed.doc))); B.focus = 'a'; B.to = null; B.scroll = true;
+    renderAll(true);
+    toast('Incollate nelle ' + barsTxt(to, lastB) + (r.lost ? '; ' + r.lost + (r.lost === 1 ? ' sillaba non stava' : ' sillabe non stavano') + ' più sulle note ed è stata tolta' : '') + '. Annulla le toglie.');
+  }
+  function barsPick() {
+    const B = ed.bars, sp = K.barsSpan(ed.doc, B.a, B.b), st = K.starts(ed.doc);
+    const list = notes().map((n, i) => i).filter(i => st[i] >= sp.a && st[i] < sp.e);
+    if (!list.length) return;
+    closeSheet();
+    ed.mAnchor = list[0]; ed.mFocus = list[list.length - 1];
+    enterMulti(list, 'kbd');
+    toast(notesTxt(list.length).replace('nota', 'nota scelta').replace('note', 'note scelte') + ' (' + barsTxt(B.a, B.b) + '): ora puoi cambiarle tutte insieme.');
+  }
+  // dalle note scelte (o dalla nota scelta): le battute che le contengono
+  function barsFromSel() {
+    const st = K.starts(ed.doc), list = ed.multi && ed.multi.length ? ed.multi : ed.sel >= 0 ? [ed.sel] : [];
+    if (!list.length) return [null, null];
+    const i = list[0], j = list[list.length - 1];
+    return [K.barOf(ed.doc, st[i]), K.barOf(ed.doc, st[j] + Math.max(1, notes()[j].d) - 1)];
   }
 
   // ---------- ascolto ----------
@@ -1225,6 +1461,27 @@
     on('edPrev', () => move(-1)); on('edNext', () => move(1));
     on('edUp', () => stepTap(1)); on('edDown', () => stepTap(-1));
     on('edOctUp', () => octTap(1)); on('edOctDn', () => octTap(-1));
+    on('edBarsBtn', () => { const [a, b] = barsFromSel(); barsOpen(a, b); });
+    on('edBarsClose', closeSheet);
+    on('edBarsCopy', () => barsCopy(false)); on('edBarsCut', () => barsCopy(true));
+    on('edBarsPick', barsPick); on('edBarsPaste', barsPaste);
+    // scegliere un numero: quel campo diventa quello che si sceglie anche toccando la partitura
+    const barsFocus = k => { if (!ed.bars) return; ed.bars.focus = k; for (const [id, x] of [['edBarsA', 'a'], ['edBarsB', 'b'], ['edBarsTo', 'to']]) $(id).classList.toggle('on', x === k); };
+    for (const [id, k] of [['edBarsA', 'a'], ['edBarsB', 'b'], ['edBarsTo', 'to']]) {
+      $(id).addEventListener('focus', () => barsFocus(k));
+      $(id).addEventListener('change', () => {
+        const B = ed.bars, v = +$(id).value;
+        if (!B) return;
+        if (k === 'a') { B.a = v; if (B.b < v) B.b = v; B.focus = 'b'; }
+        else if (k === 'b') { B.b = v; if (B.a > v) B.a = v; }
+        else B.to = v;
+        if (k !== 'a') B.focus = k;
+        B.scroll = true; barsUi(); markSel();
+        if (k === 'to') pasteInView();
+      });
+    }
+    $('edBarsCh').addEventListener('change', () => { if (ed.bars) { ed.bars.ch = $('edBarsCh').checked; barsUi(); } });
+    $('edBarsLy').addEventListener('change', () => { if (ed.bars) { ed.bars.ly = $('edBarsLy').checked; barsUi(); } });
     on('edFlat', () => accTap(-1)); on('edNat', () => accTap(0)); on('edSharp', () => accTap(1));
     on('edDel', delTap);
     on('edDot', dotTap); on('edRest', restTap); on('edOk', () => commit(ed.cur));
@@ -1303,6 +1560,18 @@
       if (e.target.closest && e.target.closest('input,textarea,select')) return;
       const k = e.key;
       if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      // Ctrl/Cmd + C, X, V: battute intere (quelle delle note scelte); incollare apre il pannello, che avvisa prima
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[cxv]$/i.test(k)) {
+        const kk = k.toLowerCase();
+        if (ed.sheet === 'edBars') { e.preventDefault(); if (kk === 'v') barsPaste(); else barsCopy(kk === 'x'); return; }
+        if (!ed.sheet && ((ed.multi && ed.multi.length) || ed.sel >= 0)) {
+          e.preventDefault();
+          const [a, b] = barsFromSel();
+          if (kk === 'v') { barsOpen(a, b, 'to'); if (clipGet()) { ed.bars.to = a; ed.bars.scroll = true; barsUi(); markSel(); } }
+          else { barsOpen(a, b); barsCopy(kk === 'x'); }
+          return;
+        }
+      }
       // Ctrl/Cmd + frecce su e giù: un'ottava
       if ((e.ctrlKey || e.metaKey) && !ed.sheet && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); octTap(k === 'ArrowUp' ? 1 : -1); return; }
       if (e.ctrlKey || e.metaKey || e.altKey || ed.sheet) return;

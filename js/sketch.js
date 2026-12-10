@@ -318,9 +318,13 @@
         if (bi < b1 - 1) line += ' ';
       }
       body += line + '\n';
-      toks.forEach(tk => {
+      toks.forEach((tk, vi) => {
         while (tk.length && (tk[tk.length - 1] === '*' || tk[tk.length - 1] === '_')) tk.pop();
-        if (tk.some(x => x !== '*' && x !== '_')) body += 'w: ' + tk.map((x, i) => x + (i < tk.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';
+        // una riga senza sillabe ha comunque la sua riga w: (*) se la strofa continua dopo: altrimenti le sillabe della
+        // riga dopo andrebbero sotto le sue note (una riga w: vale per tutte le righe di musica dalla w: precedente)
+        const more = verses[vi].slice(vptr[vi]).some(x => !x.hold && !x.skip);
+        if (!tk.some(x => x !== '*' && x !== '_')) { if (!more) return; if (!tk.length) tk.push('*'); }
+        body += 'w: ' + tk.map((x, i) => x + (i < tk.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('') + '\n';
       });
     }
     return { abc: h + body, pieces, times };
@@ -363,7 +367,7 @@
         const ly = notes[i].ly && notes[i].ly[k];
         const tx = ly && ly.text ? String(ly.text).trim().replace(/[\s~‿]+/g, '_').replace(/^_+|_+$/g, '') : '';
         if (tx) toks.push(tx.replace(/-/g, '\\-') + (ly.syl === 'begin' || ly.syl === 'middle' ? '-' : ''));
-        else toks.push(toks.length ? '_' : '*');
+        else toks.push(toks.some(x => x !== '*') ? '_' : '*');
       }
       while (toks.length && (toks[toks.length - 1] === '_' || toks[toks.length - 1] === '*')) toks.pop();
       doc.lyrics.push(toks.map((x, i) => x + (i < toks.length - 1 && !/[^\\]-$/.test(x) ? ' ' : '')).join('').replace(/ _/g, '_'));
@@ -490,5 +494,140 @@
     }
     return out;
   }
-  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, lyrTok, lyrSetSlots, lyrInsertHold, lyrDropHold, splitAt, splitNote, bearers, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
+  // ---------- battute: copia, taglia, incolla ----------
+  // Le battute si scelgono per numero (la levare è la 0). Gli appunti tengono le note (altezza, durata, legature
+  // interne), gli accordi (con il punto nel tratto) e le sillabe di ogni strofa, nota per nota: così si possono
+  // incollare anche in un altro brano. Incollare scrive sopra quello che c'è, dall'inizio della battuta scelta, per
+  // la lunghezza degli appunti: la musica prima e dopo non si sposta. Tagliare copia e lascia pause (gli accordi
+  // restano, perché l'armonia del brano di solito non cambia).
+  function barsSpan(doc, b1, b2) { return { a: barSpan(doc, b1).s, e: barSpan(doc, b2).e }; }
+  // fa cominciare una nota proprio in t: se t cade dentro una nota la divide in due pezzi legati (si sente uguale,
+  // il secondo pezzo non riceve sillabe, gli accordi dentro la nota vanno al pezzo giusto); oltre la fine aggiunge una
+  // pausa. Restituisce l'indice della nota che comincia in t (la lunghezza della fila se t è la fine)
+  function cutAt(doc, t) {
+    const end = total(doc);
+    if (t >= end) { if (t > end) doc.notes.push({ p: null, d: t - end }); return doc.notes.length; }
+    const at = noteAt(doc, t);
+    if (!at.o) return at.i;
+    const n = doc.notes[at.i], o = at.o;
+    const b = n.p == null ? { p: null, d: n.d - o } : { p: n.p, sp: Object.assign({}, n.sp), d: n.d - o };
+    if (n.p != null && n.tie) b.tie = true;
+    const mids = n.mid || [];
+    const atCut = mids.find(m => m.o === o);
+    if (atCut) b.ch = atCut.sym;
+    const later = mids.filter(m => m.o > o).map(m => ({ o: m.o - o, sym: m.sym }));
+    if (later.length) b.mid = later;
+    const before = mids.filter(m => m.o < o);
+    if (before.length) n.mid = before; else delete n.mid;
+    n.d = o;
+    if (n.p != null) n.tie = true;
+    doc.notes.splice(at.i + 1, 0, b);
+    return at.i + 1;
+  }
+  const isBearer = (ns, i) => ns[i].p != null && !(i > 0 && ns[i - 1].tie && ns[i - 1].p === ns[i].p);
+  const realTok = t => t !== '*' && t !== '_';
+  // sillabe (come nella casella del testo) delle note dalla i alla j esclusa, strofa per strofa
+  function tokensIn(doc, i, j) {
+    const br = bearers(doc), ks = [];
+    br.forEach((x, k) => { if (x >= i && x < j) ks.push(k); });
+    return (doc.lyrics || []).map(t => { const sl = lyricSlots(t); return ks.map(k => sl[k] ? slotTok(sl[k]) : '*'); });
+  }
+  function copyBars(doc, b1, b2) {
+    const d = clone(doc), sp = barsSpan(d, b1, b2), a = sp.a, e = Math.min(sp.e, total(d));
+    if (e <= a) return null;
+    const ia = cutAt(d, a), ie = cutAt(d, e);
+    const ns = d.notes.slice(ia, ie).map(n => {
+      const c = { p: n.p, d: n.d };
+      if (n.p != null) { c.sp = Object.assign({}, n.sp); if (n.tie) c.tie = true; }
+      return c;
+    });
+    delete ns[ns.length - 1].tie;
+    const chords = chordList(d).filter(c => c.t >= a && c.t < e).map(c => ({ t: c.t - a, sym: c.sym }));
+    // una sillaba per ogni nota che la riceve negli appunti; la prima, se continuava una nota legata da prima, non ne ha
+    const lyr = (d.lyrics || []).map(t => {
+      const sl = lyricSlots(t), br = bearers(d), out = [];
+      for (let c = 0; c < ns.length; c++) {
+        if (!isBearer(ns, c)) continue;
+        const k = br.indexOf(ia + c), s = k >= 0 ? sl[k] : null;
+        out.push(s ? slotTok(s) : '*');
+      }
+      if (out[0] === '_') out[0] = '*';
+      return out;
+    });
+    return { v: 1, notes: ns, chords, lyr, len: e - a, b1, b2, title: doc.title || '', count: ns.filter(n => n.p != null).length };
+  }
+  // sostituisce nel testo le sillabe dei posti da j a j+m esclusi con toks (come nella casella): il resto del testo
+  // (a capo, spazi, le altre sillabe) non cambia; i * in fondo (note senza sillaba) si tolgono
+  function lyrSplice(text, j, m, toks) {
+    text = String(text || '');
+    let sl = lyricSlots(text);
+    if (sl.length <= j && !toks.some(realTok)) return text;
+    while (sl.length < j) { text = text.replace(/\s+$/, '') + (text.trim() ? ' ' : '') + '*'; sl = lyricSlots(text); }
+    const a = j < sl.length ? sl[j].a : text.length, last = Math.min(j + m, sl.length) - 1;
+    const e = m > 0 && last >= j ? sl[last].e : a;
+    const glue = (x, y) => x && y && /[^\s]$/.test(x) && !/-$/.test(x) && /^[^\s]/.test(y) ? x + ' ' + y : x + y;
+    let out = glue(glue(text.slice(0, a), toks.join(' ')), text.slice(e));
+    out = out.replace(/[ \t]{2,}/g, ' ').replace(/(^|[\s])(\*[ \t]*)+$/, '$1').replace(/[ \t]+$/, '');
+    return out;
+  }
+  // cosa c'è nel tratto dove si incollerebbe: note (non pause), accordi, sillabe; e se la melodia si allunga
+  function pasteInfo(doc, clip, b) {
+    const a = barSpan(doc, b).s, e = a + clip.len, end = total(doc), st = starts(doc);
+    let notesIn = 0;
+    doc.notes.forEach((n, i) => { if (n.p != null && st[i] < e && st[i] + n.d > a) notesIn++; });
+    const chords = chordList(doc).filter(c => c.t >= a && c.t < e).length;
+    const d = clone(doc), ia = cutAt(d, Math.min(a, end)), ie = e < end ? cutAt(d, e) : d.notes.length;
+    const syl = a < end ? tokensIn(d, ia, ie).reduce((x, ts) => x + ts.filter(realTok).length, 0) : 0;
+    return { a, e, notes: notesIn, chords, syl, ext: e > end, last: barOf(doc, e - 1) };
+  }
+  // incolla gli appunti dalla battuta b. o.chords: anche gli accordi (al posto di quelli che c'erano nel tratto);
+  // o.lyrics: anche le sillabe copiate. Senza, restano accordi e sillabe che c'erano (le sillabe in ordine sulle note
+  // nuove: quelle in più si perdono). Restituisce quante sillabe si sono perse
+  function pasteBars(doc, clip, b, o) {
+    o = o || {};
+    const a = barSpan(doc, b).s, e = a + clip.len;
+    if (!doc.lyrics) doc.lyrics = [''];
+    const ia = cutAt(doc, a), ie = e < total(doc) ? cutAt(doc, e) : doc.notes.length;
+    const cl = chordList(doc);
+    const br0 = bearers(doc), j0 = br0.filter(i => i < ia).length, m = br0.filter(i => i >= ia && i < ie).length;
+    const afterWas = ie < doc.notes.length && isBearer(doc.notes, ie);
+    const oldToks = tokensIn(doc, ia, ie);
+    const add = clip.notes.map(n => { const c = { p: n.p, d: n.d }; if (n.p != null) { c.sp = Object.assign({}, n.sp); if (n.tie) c.tie = true; } return c; });
+    if (ia > 0) delete doc.notes[ia - 1].tie;
+    doc.notes.splice(ia, ie - ia, ...add);
+    // accordi: si tolgono tutti e si rimettono al loro tempo (quelli del tratto dagli appunti, se richiesto)
+    for (const n of doc.notes) { delete n.ch; delete n.mid; }
+    const keep = o.chords ? cl.filter(c => c.t < a || c.t >= e) : cl;
+    for (const c of keep) setChordAt(doc, c.t, c.sym);
+    if (o.chords) for (const c of clip.chords) if (c.t < clip.len) setChordAt(doc, a + c.t, c.sym);
+    // sillabe
+    const nb = bearers(doc).filter(i => i >= ia && i < ia + add.length).length;
+    const ai = ia + add.length, afterNow = ai < doc.notes.length && isBearer(doc.notes, ai);
+    const extra = afterNow && !afterWas ? ['*'] : [];
+    let lost = 0;
+    const nv = Math.max(doc.lyrics.length, o.lyrics ? clip.lyr.length : 0);
+    for (let v = 0; v < nv; v++) {
+      let toks;
+      if (o.lyrics) toks = (clip.lyr[v] || []).slice(0, nb);
+      else { const old = oldToks[v] || []; toks = old.slice(0, nb); lost += old.slice(nb).filter(realTok).length; }
+      while (toks.length < nb) toks.push('*');
+      if (v >= doc.lyrics.length) doc.lyrics.push('');
+      doc.lyrics[v] = lyrSplice(doc.lyrics[v], j0, m, toks.concat(extra));
+    }
+    return { lost, a, e };
+  }
+  // svuota le battute: pause al posto delle note (una per battuta), accordi al loro posto, sillabe tolte
+  function clearBars(doc, b1, b2) {
+    const sp = barsSpan(doc, b1, b2), e = Math.min(sp.e, total(doc));
+    if (e <= sp.a) return false;
+    const rests = [];
+    for (let b = b1; b <= b2; b++) {
+      const x = barSpan(doc, b), s0 = Math.max(x.s, sp.a), s1 = Math.min(x.e, e);
+      if (s1 > s0) rests.push({ p: null, d: s1 - s0 });
+    }
+    pasteBars(doc, { notes: rests, chords: [], lyr: [], len: e - sp.a }, b1, { chords: false, lyrics: true });
+    return true;
+  }
+
+  S.sketch = { CLEFS, clefLine, noteAt, chordList, chordAt, soundingAt, setChordAt, fixMid, barSpan, lastBar, chordSlots, barWidths, emptyDoc, barLen, beatLen, dia, spOfDia, midiOf, keyAlter, nameOf, starts, total, barOf, barStartOf, posLabel, barLines, tailInfo, lyricSlots, lyrTok, lyrSetSlots, lyrInsertHold, lyrDropHold, splitAt, splitNote, bearers, barsSpan, cutAt, copyBars, pasteBars, pasteInfo, clearBars, lyrSplice, toABC, abcKey, fromSong, clone, setKey, transpose, palette };
 })(globalThis.SATB = globalThis.SATB || {});
