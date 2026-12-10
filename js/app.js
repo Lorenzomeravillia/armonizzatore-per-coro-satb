@@ -1173,9 +1173,10 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
-  function openExport() {
+  async function openExport() {
     if (!st.res) return;
-    const inClaude = inClaudeNow(), box = $('expList');
+    // dentro claude.ai senza salvataggio dei file restano solo i pulsanti per copiare il testo
+    const inClaude = inClaudeNow(), canSave = !inClaude || !!(await getDownloads()), box = $('expList');
     const L = [['zip', 'Tutto in un file ZIP', 'MIDI, MusicXML e ABC insieme']];
     if (!inClaude) L.push(['xml', 'MusicXML', 'per MuseScore, Finale, Sibelius, Dorico: da rifinire e stampare'], ['mid', 'MIDI', 'le quattro voci per un programma musicale o una tastiera']);
     L.push(['abc', 'ABC', 'il testo della partitura, si riapre anche in questa pagina']);
@@ -1186,8 +1187,10 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       b.addEventListener('click', () => { $('dlgExp').close(); doExport(k); });
       box.appendChild(b);
     }
-    note('expNote', inClaude ? 'Qui MIDI e MusicXML si salvano dentro lo ZIP.' : '');
-    $('dlgExp').showModal();
+    box.hidden = !canSave;
+    $('expCopyT').textContent = canSave ? 'Oppure copia il testo:' : 'Copia il testo:';
+    note('expNote', !canSave ? 'In questa finestra non si possono salvare file: copia il testo e incollalo in un file o in un programma musicale.' : inClaude ? 'Qui MIDI e MusicXML si salvano dentro lo ZIP.' : '');
+    if (!$('dlgExp').open) $('dlgExp').showModal();
   }
   function doExport(k) {
     if (!st.res) return;
