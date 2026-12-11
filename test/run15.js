@@ -1,0 +1,151 @@
+// Carattere popolare: 0 classico, 1 terze, 2 popolare, 3 a orecchio. Dal livello 1 la seconda voce (quella vicina
+// alla melodia) la segue a terze o seste nella scala, nota per nota anche nei melismi e nelle voci tenute (dove
+// canta le parole), torna nell'accordo alla fine; il basso sta sulla fondamentale; dal livello 2 le quinte e
+// ottave parallele sono tollerate e segnalate come volute. Il livello 0 è identico a prima.
+const path = require('path');
+const assert = require('assert');
+for (const f of ['theory', 'harmonize', 'parsers', 'exporters', 'arrange']) require(path.join(__dirname, '../js', f + '.js'));
+const S = globalThis.SATB, P = S.parsers, A = S.arrange, E = S.engine, T = S.theory, X = S.exporters, mod = T.mod;
+
+const SONGS = {
+  maggiore: `X:1
+T:Maggiore
+M:4/4
+L:1/4
+K:G
+D | "G"G G B d | "C"e2 d B | "G"d B G B | "D"A3 D | "G"G G B d | "C"e2 d B | "G"d B "D7"A A | "G"G3 |]
+w: A-ma-zing grace how sweet the sound that saved a wretch like me I once was lost but now am found was blind but now I see
+w: 'Twas grace that taught my heart to fear and grace my fears re-lieved how pre-cious did that grace ap-pear the hour I first be-lieved`,
+  minore: `X:1
+T:Minore
+M:3/4
+L:1/8
+K:Am
+E2 | "Am"A3 B c2 | "Dm"d3 c B2 | "E"B2 ^G2 E2 | "Am"A4 c2 | "G"B3 A G2 | "C"G2 E2 G2 | "E7"^G3 A B2 | "Am"A4 |]
+w: Quan-do sa-rò la-ssù su-i mon-ti can-te-rò la mia can-zo-ne per te ca-ra`,
+  melisma: `X:1
+T:Melismi
+M:4/4
+L:1/8
+K:D
+"D"F2 (FA) "G"B2 (BA) | "D"A2 (FD) "A"E4 | "D"F2 (FA) "G"B2 (dc) | "A"(BA) "A7"(GE) "D"D4 |]
+w: Va pen-sie-ro sull' a-li do-ra-te va ti po-sa sui cli-vi`,
+  tre4: `X:1
+T:Tre quarti
+M:3/4
+L:1/4
+K:A
+E | "A"A A B | "A"c2 B | "D"d c B | "E"B2 E | "A"A A B | "A"c2 e | "E"d c B | "A"A2 |]
+w: Se tu vens ca-su ta cre-tis la che lor mi han so-te-rat al è un splaz plen di ste-lu-tis`,
+};
+const ranges = E.voiceSetup('amatoriale').ranges;
+function run(name, pop, o) {
+  o = o || {};
+  const song = P.parseABC(SONGS[name]);
+  const vs = E.voiceSetup('amatoriale', o.voci);
+  const n = o.verses || 1;
+  const strofe = Array.from({ length: n }, () => Object.assign({ colore: o.colore || 0, mv: o.mv || 0, mode: o.mode || 'homo', pos: 'sotto' }, pop == null ? {} : { pop }));
+  const arr = A.arrange(song, { strofe, ranges: vs.ranges, red: vs.red, choices: {}, seed: 0 });
+  const res = E.harmonize(arr.song, { sections: arr.sections, preset: 'amatoriale', inv: true, seed: 0, padSyl: 'Uh', diff: 1, voci: o.voci });
+  return { song: arr.song, res, arr };
+}
+const at = (evs, t) => evs.find(e => e.start <= t && t < e.start + e.dur);
+function stats(song, res, mv, j, below) {
+  const V = res.voices, scale = E.keyScale(song);
+  let n = 0, th = 0, outScale = 0, sylMel = 0, sylSec = 0;
+  for (const m of song.melody) {
+    const a = at(V[j], m.start);
+    if (!a || a.midi == null) continue;
+    n++;
+    const d = below ? m.midi - a.midi : a.midi - m.midi;
+    if ([3, 4, 8, 9].includes(d)) th++;
+  }
+  for (const sl of res.slots) {
+    if (sl.rest || !sl.voicing) continue;
+    const pcs = T.chordPcs(sl.ch, true);
+    for (const e of V[j]) if (e.midi != null && e.start >= sl.start && e.start < sl.end && !scale.has(mod(e.midi, 12)) && !pcs.includes(mod(e.midi, 12))) outScale++;
+  }
+  // le sillabe della melodia dove l'accordo suona (sulla levata senza accordo le altre voci tacciono)
+  for (const m of song.melody) if (m.lyric && m.lyric.text && res.slots.some(sl => !sl.rest && sl.start <= m.start && m.start < sl.end)) sylMel++;
+  for (const e of V[j]) if (e.lyric && e.lyric.text && e.lyric.text !== 'Uh') sylSec++;
+  let root = 0, nb = 0;
+  for (const sl of res.slots) if (!sl.rest && sl.voicing && sl.voicing[3] != null && sl.ch.bass == null) { nb++; if (mod(sl.voicing[3], 12) === sl.ch.root) root++; }
+  return { n, th, share: th / Math.max(1, n), outScale, sylMel, sylSec, root: root / Math.max(1, nb) };
+}
+const check = (c, msg) => { if (!c) { console.log('ERRORE', msg); process.exitCode = 1; } };
+
+// 0: identico a prima (senza carattere)
+for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) {
+  const a = run(name, null, { mode, verses: 2, colore: 2 }), b = run(name, 0, { mode, verses: 2, colore: 2 });
+  assert.strictEqual(JSON.stringify(a.res.voices), JSON.stringify(b.res.voices), name + ' ' + mode + ': il carattere classico cambia le voci');
+}
+for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) {
+  const line = [];
+  let prev = null, prev0 = 0, share0 = 0;
+  for (const pop of [0, 1, 2, 3]) {
+    const { song, res } = run(name, pop, { mode });
+    const s = stats(song, res, 0, 1, true);
+    line.push('pop' + pop + ' terze ' + s.th + '/' + s.n + ' basso ' + Math.round(s.root * 100) + '%');
+    // la melodia non cambia, le voci stanno nell'estensione
+    assert.deepStrictEqual(res.voices[0].filter(e => e.midi != null).map(e => e.midi), song.melody.map(m => m.midi), name + ': melodia cambiata');
+    res.voices.forEach((evs, v) => { if (v) for (const e of evs) if (e.midi != null) check(e.midi >= ranges[v][0] - 2 && e.midi <= ranges[v][1] + 2, name + ' pop' + pop + ' voce ' + v + ' fuori estensione ' + T.noteName(e.midi)); });
+    const par = res.warnings.filter(w => /parallele/.test(w.msg));
+    if (pop >= 1) {
+      check(s.share >= (pop === 1 ? 0.7 : 0.8), name + ' ' + mode + ' pop' + pop + ': poche terze ' + s.th + '/' + s.n);
+      check(s.root >= 0.85, name + ' ' + mode + ' pop' + pop + ': basso non sulla fondamentale ' + s.root.toFixed(2));
+      check(s.outScale === 0, name + ' pop' + pop + ': seconda voce fuori scala');
+      // ogni livello popolare ha molte più terze del classico; tra un livello e l'altro le altre voci cambiano
+      // disposizione e qualche terza può non starci (il tenore occupa la sesta): si tollera poco
+      check(s.share >= share0 + 0.25, name + ' ' + mode + ' pop' + pop + ': terze come nel classico');
+      check(s.share >= prev.share - 0.15, name + ' ' + mode + ': più popolare, meno terze');
+    }
+    if (pop <= 1) check(!par.some(w => w.kind !== 'warn'), name + ': parallele volute in classico');
+    if (pop >= 2) check(par.every(w => w.kind === 'info'), name + ' pop' + pop + ': parallele non segnate come volute');
+    // con le voci tenute il controllo guarda le note dell'accordo (anche quelle classiche ne hanno): non di più
+    if (pop === 0) prev0 = par.length;
+    if (pop === 1) check(mode === 'pad' ? par.length <= prev0 : !par.length, name + ' ' + mode + ' pop1: quinte o ottave parallele ' + par.map(w => w.pos).join(','));
+    // ultima nota: la seconda voce nell'accordo
+    const lastSl = res.slots.filter(x => !x.rest).pop(), lastA = res.voices[1].filter(e => e.midi != null).pop();
+    check(T.chordPcs(lastSl.ch, true).includes(mod(lastA.midi, 12)), name + ' pop' + pop + ': ultima nota della seconda voce fuori accordo');
+    // voci tenute: la seconda voce canta tutte le sillabe
+    if (mode === 'pad' && pop >= 1) check(s.sylSec === s.sylMel, name + ' pop' + pop + ': sillabe della seconda voce ' + s.sylSec + '/' + s.sylMel);
+    // la seconda voce non fa una nona minore col basso quando attaccano insieme o su una nota lunga (nel minore:
+    // il Fa sopra il Mi della dominante); le note di passaggio in tempo debole vanno bene
+    if (pop >= 1) for (const a of res.voices[1]) if (a.midi != null) for (const b of res.voices[3]) {
+      if (b.midi == null || !(b.start < a.start + a.dur && a.start < b.start + b.dur)) continue;
+      if (((a.midi - b.midi) % 12 + 12) % 12 === 1 && (a.start === b.start || a.dur >= 8)) check(false, name + ' ' + mode + ' pop' + pop + ': nona minore col basso a ' + a.start + ' ' + T.noteName(a.midi) + '/' + T.noteName(b.midi));
+    }
+    // esportazioni
+    const xml = X.toMusicXML(song, res), abc = X.toABC(song, res, { barsPerLine: 4 }), mid = X.toMIDI(song, res);
+    check(xml.includes('<lyric') && abc.includes('V:') && mid.length > 100, name + ': esportazioni');
+    if (pop === 0) share0 = s.share;
+    prev = s;
+  }
+  console.log(name, mode, line.join(' · '));
+}
+// melodia ai tenori: i contralti sopra, a terze o seste
+{
+  const { song, res } = run('maggiore', 1, { mv: 2 });
+  const s = stats(song, res, 2, 1, false);
+  console.log('tenori, contralti sopra:', s.th + '/' + s.n);
+  check(s.share >= 0.6, 'melodia ai tenori: contralti poco a terze ' + s.th + '/' + s.n);
+}
+// voci ridotte: soprani e contralti
+{
+  const voci = { on: [true, true, false, false], ranges: [null, null, null, null] };
+  const a = run('maggiore', 0, { voci }), b = run('maggiore', 2, { voci });
+  const sa = stats(a.song, a.res, 0, 1, true), sb = stats(b.song, b.res, 0, 1, true);
+  console.log('due voci: classico', sa.th + '/' + sa.n, 'popolare', sb.th + '/' + sb.n);
+  check(sb.share >= 0.8 && sb.share >= sa.share, 'due voci: poche terze');
+}
+// due strofe con caratteri diversi: solo la seconda popolare
+{
+  const song = P.parseABC(SONGS.maggiore), vs = E.voiceSetup('amatoriale');
+  const arr = A.arrange(song, { strofe: [{ colore: 0, mv: 0, mode: 'homo', pop: 0 }, { colore: 0, mv: 0, mode: 'homo', pop: 3 }], ranges: vs.ranges, choices: {}, seed: 0 });
+  const res = E.harmonize(arr.song, { sections: arr.sections, preset: 'amatoriale', inv: true, seed: 0, padSyl: 'Uh', diff: 1 });
+  const L = song.end;
+  const half = (k) => { const mel = arr.song.melody.filter(m => m.start >= k * L && m.start < (k + 1) * L); let n = 0, th = 0; for (const m of mel) { const a = at(res.voices[1], m.start); if (a && a.midi != null) { n++; if ([3, 4, 8, 9].includes(m.midi - a.midi)) th++; } } return th / n; };
+  console.log('strofa classica', half(0).toFixed(2), 'strofa a orecchio', half(1).toFixed(2));
+  check(half(1) > half(0) + 0.2, 'il carattere vale per strofa');
+}
+console.log(process.exitCode ? 'carattere popolare: errori' : 'carattere popolare ok');

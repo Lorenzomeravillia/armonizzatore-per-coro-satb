@@ -162,7 +162,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     for (let i = 0; i < 3; i++) $('diff' + i).setAttribute('aria-pressed', String(i === d));
     $('diffHint').textContent = DIFF_HINT[d];
   }
-  const COLORI = A.LEVELS, MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']], POSIZ = [['sotto', 'Sotto'], ['sopra', 'Sopra']];
+  const COLORI = A.LEVELS, CARATTERI = ['Classico', 'Terze', 'Popolare', 'A orecchio'], MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']], POSIZ = [['sotto', 'Sotto'], ['sopra', 'Sopra']];
   function mkSelect(label, opts, val, on) {
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', label);
@@ -189,6 +189,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         }),
         mkSelect('Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; run(); }),
         mkSelect('Stile' + w, STILI, x.mode, v => { x.mode = v; run(); }));
+      // carattere: dal coro classico al canto popolare (la seconda voce a terze, il basso sulla fondamentale,
+      // poi quinte parallele e sensibile libere)
+      const cr = document.createElement('div'); cr.className = 'spop';
+      const cl = document.createElement('span'); cl.textContent = 'Carattere';
+      cr.append(cl, mkSelect('Carattere' + w, CARATTERI.map((c, i) => [i, c]), x.pop | 0, v => { x.pop = +v; run(); }));
+      box.appendChild(cr);
       if (red) {
         // riga sotto la strofa: le voci armonizzano sotto o sopra la melodia
         const row = document.createElement('div'); row.className = 'spos';
@@ -390,7 +396,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const old = st.opts.strofe, red = E.voiceSetup(st.opts.preset, st.opts.voci).red;
     st.opts.strofe = P.map(([colore, mv, mode], k) => {
       const o = old[Math.min(k, old.length - 1)];
-      return { colore, mv: red ? old[0].mv : mv, mode, pos: o.pos === 'sopra' ? 'sopra' : 'sotto' };
+      return { colore, mv: red ? old[0].mv : mv, mode, pos: o.pos === 'sopra' ? 'sopra' : 'sotto', pop: o.pop | 0 };
     });
     if (P.some(p => p[2] === 'pad') && !st.opts.padSyl) st.opts.padSyl = 'Mm';
     st.opts.choices = {};
@@ -400,8 +406,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function newSongStrofe(base) {
     const n = Math.max(1, Math.min(6, (base && base.verses) || 1));
     st.opts.choices = {};
-    const pos = st.opts.strofe[0] && st.opts.strofe[0].pos === 'sopra' ? 'sopra' : 'sotto';
-    st.opts.strofe = Array.from({ length: n }, () => ({ colore: 0, mv: 0, mode: 'homo', pos }));
+    const pos = st.opts.strofe[0] && st.opts.strofe[0].pos === 'sopra' ? 'sopra' : 'sotto', pop = st.opts.strofe[0] ? st.opts.strofe[0].pop | 0 : 0;
+    st.opts.strofe = Array.from({ length: n }, () => ({ colore: 0, mv: 0, mode: 'homo', pos, pop }));
     strofeUi();
   }
   // le azioni che tolgono le idee armoniche (strofe tornate in Semplice, scelte fatte a mano azzerate) lo dicono

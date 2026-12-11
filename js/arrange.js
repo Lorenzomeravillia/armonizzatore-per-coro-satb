@@ -176,7 +176,7 @@
         out.melody.push(m);
       }
       for (const c of song.chords) out.chords.push({ start: c.start + off, ch: c.ch });
-      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, pos: cfg.pos === 'sopra' ? 'sopra' : 'sotto', level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, shift, idx: k });
+      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, pos: cfg.pos === 'sopra' ? 'sopra' : 'sotto', level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, pop: Math.max(0, Math.min(3, cfg.pop | 0)), shift, idx: k });
     }
     return { song: out, sections: secs };
   }

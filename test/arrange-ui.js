@@ -15,7 +15,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.evaluate(() => localStorage.clear());
     await page.reload(); await sleep(1200);
     const info = () => page.evaluate(() => ({
-      strofe: document.querySelectorAll('#strofe select').length / 3,
+      strofe: document.querySelectorAll('#strofe select[aria-label^="Colore"]').length,
       facts: document.getElementById('facts').textContent,
       ideas: document.getElementById('ideasFacts').textContent,
       items: document.querySelectorAll('#ideas li.on').length,

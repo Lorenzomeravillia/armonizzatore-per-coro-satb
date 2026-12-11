@@ -236,10 +236,11 @@ html.lyropen .pill{display:none}
 .strofe .sn{font:600 14px Inter,sans-serif;text-align:center;color:var(--mute)}
 .strofe select{padding:8px 6px;font-size:15px}
 .fitdo{display:flex;flex-wrap:wrap;gap:6px}
-.strofe .spos{grid-column:2/-1;display:flex;align-items:center;gap:8px;margin:-2px 0 6px}
-.strofe .spos>span{font-size:12.5px;color:var(--mute);font-weight:500}
+.strofe .spos,.strofe .spop{grid-column:2/-1;display:flex;align-items:center;gap:8px;margin:-2px 0 6px}
+.strofe .spos>span,.strofe .spop>span{font-size:12.5px;color:var(--mute);font-weight:500}
 .strofe .spos .seg{flex:1}
 .strofe .spos .seg button{padding:5px 4px;font-size:13.5px}
+.strofe .spop select{flex:1;padding:6px;font-size:14.5px}
 .voci{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center}
 .voci .vh{font-size:12.5px;color:var(--mute);font-weight:500}
 .voci .chk{min-height:36px;font-size:14.5px;gap:8px}
@@ -669,9 +670,10 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p class="hint" id="strofeHint"></p>
       <p><button type="button" class="btn small" id="plan">Proponi un piano per le strofe</button></p>
       <details class="legend">
-        <summary>Che cosa cambia tra i colori e gli stili</summary>
+        <summary>Che cosa cambiano colori, stili e carattere</summary>
         <p class="hint"><b>Semplice</b>: gli accordi come li hai scritti, nessuna idea armonica. <b>Leggero</b>: note di passaggio, la voce vicina alla melodia a terze parallele e al più un tocco di colore ogni otto battute (sesta o nona, quarta e sesta o ritardo alla cadenza) e una linea: un passaggio cromatico in una voce, un basso walking o un basso walking cromatico. <b>Colorito</b>: tocchi di colore e linee ogni quattro battute. <b>Ricco</b>: in più dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno, e ritardi nelle voci. <b>Molto ricco</b>: due idee ogni quattro battute. <b>Audace</b>: anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni, cromatismi nelle voci. Ogni colore propone solo le idee adatte a sé; le puoi togliere tutte o una per una, e quelle tolte non vengono rimpiazzate.</p>
         <p class="hint"><b>Insieme</b>: tutte le voci cantano le sillabe con la melodia. <b>Tenuti</b>: le altre voci tengono l'accordo su una vocale finché cambia.</p>
+        <p class="hint"><b>Carattere</b>, dal coro classico al canto popolare. <b>Classico</b>: le regole del coro classico (niente quinte e ottave parallele, la sensibile sale). <b>Terze</b>: la voce vicina alla melodia la segue a terze (o seste) nella scala, nota per nota, anche dove la terza non è nell'accordo; sulle note lunghe e alla fine torna nell'accordo; il basso sta sulla fondamentale. Con lo stile <b>Tenuti</b> la seconda voce canta le parole con la melodia e le altre tengono l'accordo, come spesso nei cori popolari. <b>Popolare</b>: in più quinte e ottave parallele tollerate (la verifica le segnala come volute) e la sensibile libera. <b>A orecchio</b>: terze quasi sempre e quinte parallele libere, come si canta a orecchio.</p>
         <p class="hint"><b>Armonia sotto o sopra la melodia</b> compare quando nella scheda Coro si tolgono delle voci (per esempio solo una seconda voce): per ogni strofa le voci rimaste cantano tutte sotto la melodia o tutte sopra.</p>
       </details>
     </section>

@@ -71,7 +71,7 @@
   function makeSections(song, opts) {
     const src = opts.sections && opts.sections.length ? opts.sections : [{ start: 0, end: song.end, mv: opts.melVoice, mode: opts.mode, colore: opts.colore || 0 }];
     const on = voiceSetup(opts.preset, opts.voci).on;
-    const secs = src.map(sc => Object.assign({ mv: 0, mode: 'homo', colore: 0, pos: 'sotto' }, sc));
+    const secs = src.map(sc => Object.assign({ mv: 0, mode: 'homo', colore: 0, pos: 'sotto', pop: 0 }, sc));
     for (const sc of secs) { sc.order = voiceOrder(sc.mv, sc.pos, on); sc.red = sc.order.length < 4; }
     secs[0].start = 0; secs[secs.length - 1].end = song.end;
     return secs;
@@ -108,7 +108,7 @@
       let rest = !ch || ch.nc;
       const sounding = melAt(song, s);
       if (sc.mode === 'homo' && !sounding) rest = true;
-      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red };
+      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red };
       if (!rest) {
         const inSpan = song.melody.filter(n => n.start < e && n.start + n.dur > s);
         if (sc.mode === 'homo') slot.ref = sounding.midi;
@@ -136,6 +136,81 @@
     return slots;
   }
 
+  // ---------- carattere popolare ----------
+  // 0 classico, 1 a terze, 2 popolare, 3 a orecchio. La seconda voce è quella vicina alla melodia (sotto i
+  // soprani i contralti, sotto i contralti i tenori, sopra i tenori i contralti; con meno voci quella accanto):
+  // la segue a terze (o seste) diatoniche, anche dove la terza non è nell'accordo, come nei cori popolari
+  function secondOf(slot) {
+    const m = slot.mv, ord = slot.order || [0, 1, 2, 3];
+    if (slot.red) { const k = ord.indexOf(m); const j = ord[k + 1] != null ? ord[k + 1] : ord[k - 1]; return j == null ? null : j; }
+    return m === 2 ? 1 : m + 1;
+  }
+  // la seconda voce sta sotto la melodia?
+  function secondBelow(slot, j) { const ord = slot.order || [0, 1, 2, 3]; return ord.indexOf(j) > ord.indexOf(slot.mv); }
+  // terze e seste diatoniche (nella scala) dalla nota m, sotto o sopra
+  // (sc: la scala del momento, vedi popScale)
+  function diaThirds(ctx, m, below, sixths, sc) {
+    const out = [], S = sc || ctx.scale;
+    for (const d of sixths === false ? [3, 4] : [3, 4, 8, 9]) { const p = below ? m - d : m + d; if (S.has(mod(p, 12))) out.push(p); }
+    return out;
+  }
+  // la scala del momento: nel minore il sesto e il settimo grado seguono l'accordo (Fa diesis e Sol diesis
+  // sulla dominante, Fa e Sol altrove); una nota alterata dell'accordo (il Fa diesis di Re7 in Do) prende il
+  // posto della nota della scala con lo stesso nome
+  function popScale(ctx, slot) {
+    if (slot.psc) return slot.psc;
+    const ch = slot.ch, t = ctx.tonic;
+    if (!ch || ch.nc) return (slot.psc = ctx.scale);
+    const pcs = T.chordPcs(ch, true), has = x => pcs.includes(mod(t + x, 12));
+    let deg = ctx.minor ? [0, 2, 3, 5, 7] : [0, 2, 4, 5, 7, 9, 11];
+    if (ctx.minor) { const sev = has(11) ? 11 : 10, six = has(9) ? 9 : has(8) ? 8 : sev === 11 ? 9 : 8; deg = deg.concat([six, sev]); }
+    const sc = new Set(deg.map(x => mod(t + x, 12)));
+    for (const c of pcs) if (!sc.has(c)) {
+      const L = T.spellInChord(60 + c, ch, ctx.fifths).step;
+      for (const p of [...sc]) if (!pcs.includes(p) && T.spellInKey(60 + p, ctx.fifths).step === L) sc.delete(p);
+      sc.add(c);
+    }
+    return (slot.psc = sc);
+  }
+  const POPW = {
+    third: [0, 14, 18, 22], sixth: [0, 8, 10, 12], other: [0, 6, 9, 12],   // seconda voce: premio a terze e seste
+    nct: [0, 14, 8, 3],                                                    // seconda voce fuori accordo su nota dell'accordo
+    par: [1, 1, 0.3, 0.05], lead: [1, 1, 0.4, 0.2],                        // quinte e ottave parallele, sensibile e settima
+    inv3: [0, 14, 18, 22], inv5: [0, 18, 22, 26],                          // basso sulla terza o sulla quinta
+  };
+  // quanto piace (o no) la disposizione v al carattere popolare della strofa
+  function popCost(ctx, slot, v) {
+    const P = slot.pop;
+    if (!P || slot.ref == null) return 0;
+    let c = 0;
+    const j = secondOf(slot), m = slot.ref, x = j == null ? null : v[j];
+    if (x != null) {
+      const below = secondBelow(slot, j), d = below ? m - x : x - m;
+      const pcs = T.chordPcs(slot.ch, true), inCh = pcs.includes(mod(x, 12)), melIn = pcs.includes(mod(m, 12));
+      const dia = popScale(ctx, slot).has(mod(x, 12));
+      if ((d === 3 || d === 4) && dia) c -= POPW.third[P];
+      else if ((d === 8 || d === 9) && dia) c -= POPW.sixth[P];
+      else c += POPW.other[P];
+      if (!inCh) {
+        c += melIn ? POPW.nct[P] : 0;
+        // sulle note lunghe e sull'ultimo accordo la seconda voce sta nell'accordo
+        if (slot.end - slot.start >= 8) c += 12;
+        if (slot.last) c += 60;
+        // anche sul primo accordo della strofa e sulla nota tenuta delle voci tenute (da lì partono le terze)
+        if (slot.first) c += 30;
+        if (slot.mode === 'pad') c += 80;
+      }
+    }
+    // il basso sulla fondamentale
+    const b = v[3];
+    if (!slot.red && b != null && slot.ch.bass == null) {
+      const t = T.toneOfPc(slot.ch, mod(b, 12));
+      if (t && t.role === 'third') c += POPW.inv3[P];
+      else if (t && t.role === 'fifth') c += POPW.inv5[P];
+    }
+    return c;
+  }
+
   // ---------- generazione delle disposizioni possibili ----------
   function genCands(ctx, slot, relax) {
     const melVoice = slot.mv, ch = slot.ch, ref = slot.ref;
@@ -157,6 +232,11 @@
       const pcs = red ? [...upperPcs] : i === 3 ? bassPcs : [...upperPcs];
       const out = [];
       for (let p = ranges[i][1]; p >= ranges[i][0]; p--) if (pcs.includes(mod(p, 12))) out.push(p);
+      // carattere popolare: la seconda voce può prendere la terza o la sesta della melodia anche fuori accordo
+      if (slot.pop && ref != null && i === secondOf(slot) && i !== 3) {
+        for (const p of diaThirds(ctx, ref, secondBelow(slot, i), undefined, popScale(ctx, slot))) if (p >= ranges[i][0] && p <= ranges[i][1] && !out.includes(p)) out.push(p);
+        out.sort((a, b) => b - a);
+      }
       return out;
     });
     const res = [], v = [null, null, null, null];
@@ -251,7 +331,7 @@
   }
 
   function staticCost(ctx, slot, v, idx) {
-    if (slot.red) return staticCostR(ctx, slot, v, idx);
+    if (slot.red) return staticCostR(ctx, slot, v, idx) + popCost(ctx, slot, v);
     const ch = slot.ch, root = ch.root, m = slot.ref;
     let c = 0;
     const pcs = v.filter(x => x != null).map(x => mod(x, 12));
@@ -316,7 +396,7 @@
       if (above >= 0 && v[above] != null && v[above] < slot.melMax) c += (slot.melMax - v[above]) * 2;
     }
     if (ctx.seed) c += hash([ctx.seed, idx, ...v.map(x => x == null ? -1 : x)]) * 7;
-    return c;
+    return c + popCost(ctx, slot, v);
   }
 
   const perfect = x => x % 12 === 0 || x % 12 === 7;
@@ -362,16 +442,16 @@
       if (pi === C[i] && pj === C[j]) continue;
       const a = Math.abs(pi - pj), b = Math.abs(C[i] - C[j]);
       if (!perfect(a) || !perfect(b) || a % 12 !== b % 12) continue;
-      const di = Math.sign(C[i] - pi), dj = Math.sign(C[j] - pj);
-      if (di !== 0 && di === dj) c += 70;
-      else if (di !== 0 && dj !== 0) c += 25;
-      else c += 10;
+      const di = Math.sign(C[i] - pi), dj = Math.sign(C[j] - pj), pw = POPW.par[slot.pop | 0];
+      if (di !== 0 && di === dj) c += 70 * pw;
+      else if (di !== 0 && dj !== 0) c += 25 * pw;
+      else c += 10 * pw;
     }
     // voci esterne e sovrapposizioni, nell'ordine delle voci di questa strofa
     const ord = slot.order || [0, 1, 2, 3], top = ord[0], bot = ord[ord.length - 1];
     if (top !== bot && P[top] != null && C[top] != null && P[bot] != null && C[bot] != null) {
       const ds = C[top] - pv(top), db = C[bot] - P[bot];
-      if (Math.sign(ds) === Math.sign(db) && ds !== 0 && perfect(C[top] - C[bot]) && Math.abs(ds) > 2) c += 15;
+      if (Math.sign(ds) === Math.sign(db) && ds !== 0 && perfect(C[top] - C[bot]) && Math.abs(ds) > 2) c += 15 * POPW.par[slot.pop | 0];
     }
     if (String(ord) === String(prevSlot.order || [0, 1, 2, 3])) for (let q = 0; q + 1 < ord.length; q++) {
       const i = ord[q], j = ord[q + 1];
@@ -391,7 +471,15 @@
     // passaggio cromatico scelto tra le idee: serve una voce che vada di un tono, con il semitono in mezzo che
     // non stride con le altre voci né con la melodia e non fa quinte o ottave parallele
     if (slot.chrIn) c += chromOk(ctx, P, C, mvA, mvB, pv) ? -4 : 30;
-    const pc = prevSlot.ch, cc = slot.ch;
+    // carattere popolare: la seconda voce e la melodia si muovono insieme a terze o seste
+    if (slot.pop && mvA === mvB) {
+      const j = secondOf(slot), m = mvB;
+      if (j != null && P[m] != null && C[m] != null && P[j] != null && C[j] != null) {
+        const a = Math.abs(P[m] - P[j]), b = Math.abs(C[m] - C[j]), dm = C[m] - P[m], dj = C[j] - P[j];
+        if ([3, 4, 8, 9].includes(a) && [3, 4, 8, 9].includes(b) && Math.sign(dm) === Math.sign(dj) && (dm !== 0 || dj === 0)) c -= [0, 5, 7, 9][slot.pop];
+      }
+    }
+    const pc = prevSlot.ch, cc = slot.ch, lw = POPW.lead[slot.pop | 0];
     if (pc && cc && pc !== cc) {
       const tonic = ctx.tonic, lt = mod(tonic + 11, 12);
       const pr = mod(pc.root - tonic, 12), cr = mod(cc.root - tonic, 12);
@@ -399,14 +487,14 @@
       if ((pr === 7 || pr === 11) && (cr === 0 || cr === 9)) {
         for (let i = 0; i < (slot.red ? 4 : 3); i++) {
           if (skip(i)) continue;
-          if (mod(P[i], 12) === lt && C[i] - P[i] !== 1) c += i === 0 ? 12 : 4;
+          if (mod(P[i], 12) === lt && C[i] - P[i] !== 1) c += (i === 0 ? 12 : 4) * lw;
         }
       } else if (mod(cc.root - pc.root, 12) === 5 && pc.tones.some(t => t.role === 'third' && t.iv === 4) && pc.tones.some(t => t.role === 'sev' && t.iv === 10)) {
         // dominante secondaria: la sua terza sale di semitono
         const l2 = mod(pc.root + 4, 12);
         for (let i = 0; i < (slot.red ? 4 : 3); i++) {
           if (skip(i)) continue;
-          if (mod(P[i], 12) === l2 && C[i] - P[i] !== 1) c += i === 0 ? 10 : 4;
+          if (mod(P[i], 12) === l2 && C[i] - P[i] !== 1) c += (i === 0 ? 10 : 4) * lw;
         }
       }
       const s7 = pc.tones.find(t => t.role === 'sev');
@@ -416,7 +504,7 @@
           if (skip(i)) continue;
           if (mod(P[i], 12) !== spc) continue;
           const dd = C[i] - P[i];
-          if (!(dd === -1 || dd === -2 || dd === 0)) c += i === 3 && !slot.red ? 5 : 10;
+          if (!(dd === -1 || dd === -2 || dd === 0)) c += (i === 3 && !slot.red ? 5 : 10) * lw;
         }
       }
     }
@@ -460,7 +548,13 @@
   // prima coppia di note in moto parallelo di quinta o ottava che coinvolge un abbellimento: {s, v} da togliere
   function ornParallels(voices, slots) {
     const ornAt = new Map();
-    for (const s of slots) if (s.orn) for (const v in s.orn) for (const p of s.orn[v]) { ornAt.set(p.t + ':' + v, { s, v }); ornAt.set(s.end + ':' + v, ornAt.get(s.end + ':' + v) || { s, v }); }
+    // il moto verso una nota la cui colpa è dell'abbellimento: non la prima nota del momento se è quella
+    // dell'accordo (la sceglie la disposizione), ma l'uscita dall'ultima nota verso il momento dopo
+    for (const s of slots) if (s.orn) for (const v in s.orn) if (!(+v === s.ornPop && (s.pop >= 2 || s.orn[v] === s.ornHold))) {
+      const ps = s.orn[v], own = s.voicing ? s.voicing[v] : null;
+      ps.forEach((p, k) => { if (!(k === 0 && p.t === s.start && p.midi === own)) ornAt.set(p.t + ':' + v, { s, v }); });
+      if (ps.length > 1 || ps[0].midi !== own) ornAt.set(s.end + ':' + v, ornAt.get(s.end + ':' + v) || { s, v });
+    }
     if (!ornAt.size) return null;
     const pts = new Set();
     voices.forEach(v => v.forEach(e => pts.add(e.start)));
@@ -482,6 +576,93 @@
       P = C;
     }
     return null;
+  }
+
+  // ---------- carattere popolare: la seconda voce segue la melodia nota per nota ----------
+  // Dentro un momento la melodia può avere più note (melisma, o le voci tenute dello stile «Tenuti»): la seconda
+  // voce le segue a terze (o seste) diatoniche, con le sillabe della melodia quando le altre voci tengono
+  // l'accordo. Se una nota uscirebbe dall'estensione o incrocerebbe la voce accanto, resta com'era.
+  function popThirds(song, ctx, chain) {
+    const fifths = song.key.fifths;
+    for (const node of chain) {
+      const s = node.slot;
+      if (!s.pop || !s.voicing) continue;
+      const j = secondOf(s);
+      // (una linea in un'altra voce, per esempio il basso walking, non toglie le terze)
+      if (j == null || j === 3 || s.voicing[j] == null || (s.orn && s.orn[j]) || (s.line && s.line.voice === j)) continue;
+      const mel = song.melody.filter(n => n.start < s.end && n.start + n.dur > s.start);
+      const pad = s.mode === 'pad';
+      if (!mel.length || (!pad && mel.length < 2)) continue;
+      const below = secondBelow(s, j), x = s.voicing[j], r = ctx.ranges[j];
+      // la voce accanto, dall'altra parte: la seconda voce non la incrocia
+      const ord = s.order || [0, 1, 2, 3], q = ord.indexOf(j), nb = below ? ord[q + 1] : ord[q - 1];
+      const lim = nb != null && s.voicing[nb] != null ? s.voicing[nb] : null;
+      const pcs = T.chordPcs(s.ch, true), sc = popScale(ctx, s);
+      // terza o sesta: quella che la disposizione ha scelto (nelle voci tenute la terza, se ci sta)
+      const d0 = Math.abs(s.ref - x);
+      const kinds = !pad ? ([3, 4].includes(d0) ? ['third'] : [8, 9].includes(d0) ? ['sixth'] : []) : ['third', 'sixth'];
+      const alts = [];
+      // dove la seconda voce deve stare nell'accordo: note lunghe, prima nota della strofa, ultima nota, e nelle
+      // voci tenute l'attacco dell'accordo su una nota dell'accordo
+      const must = n => n.dur >= 8 || (s.last && n === mel[mel.length - 1]) || (s.first && n === mel[0]) ||
+        (pad && n.start <= s.start && pcs.includes(mod(n.midi, 12)));
+      // prima si cerca un tipo (terze o seste) che lo rispetti da solo; poi si mescola
+      for (const strict of [true, false]) for (const kind of alts.length ? [] : kinds) {
+        const out = [];
+        let ok = true, prevP = x, fb = 0;
+        const maxFb = Math.max(1, Math.floor(mel.length / 4));
+        for (const n of mel) {
+          let opts = diaThirds(ctx, n.midi, below, kind === 'sixth' ? undefined : false, sc).filter(p => kind === 'third' ? Math.abs(n.midi - p) <= 4 : Math.abs(n.midi - p) >= 8);
+          const t = Math.max(n.start, s.start);
+          if (!opts.length) { if (n === mel[0]) { ok = false; break; } out.push({ t, midi: prevP, n }); continue; }
+          opts.sort((a, b) => (pcs.includes(mod(b, 12)) - pcs.includes(mod(a, 12))) || Math.abs(a - prevP) - Math.abs(b - prevP));
+          let p = opts[0];
+          // sulle note lunghe e sull'ultima nota della strofa la seconda voce sta nell'accordo: la sesta (o la
+          // terza) se è dell'accordo, altrimenti la nota scelta per l'accordo
+          if (!pcs.includes(mod(p, 12)) && must(n)) {
+            if (strict) { ok = false; break; }
+            const alt = diaThirds(ctx, n.midi, below, undefined, sc).filter(y => pcs.includes(mod(y, 12)) && y >= r[0] && y <= r[1] && !(lim != null && (below ? y <= lim : y >= lim)));
+            p = alt.length ? alt.sort((a, b) => Math.abs(a - prevP) - Math.abs(b - prevP))[0] : x;
+          }
+          if (p < r[0] - 1 || p > r[1] + 1 || (lim != null && (below ? p <= lim : p >= lim))) {
+            // la terza non ci sta (la melodia scende troppo, o c'è la voce vicina): su una nota breve la seconda
+            // voce tiene la sua nota, su una più lunga canta con la melodia; se succede spesso, niente terze
+            const uni = n.midi, okUni = uni >= r[0] && uni <= r[1] && !(lim != null && (below ? uni < lim : uni > lim));
+            if (fb < maxFb && n.dur <= 2 && !must(n)) { p = prevP; fb++; }
+            else if (fb < maxFb && okUni) { p = uni; fb++; }
+            else { ok = false; break; }
+          }
+          out.push({ t, midi: p, n });
+          prevP = p;
+        }
+        if (ok && out.length) alts.push(out);
+      }
+      // la prima nota parte con il momento; note uguali di seguito senza sillaba nuova restano una
+      const merge = list => {
+        list[0].t = s.start;
+        const out = [];
+        for (const pc of list) {
+          const last = out[out.length - 1], ly = pad ? (pc.n.start >= s.start && pc.n.lyric || null) : undefined;
+          if (last && last.midi === pc.midi && !(pad && ly)) continue;
+          out.push(Object.assign({ t: pc.t, midi: pc.midi, spell: pc.midi === x ? undefined : T.spellInKey(pc.midi, fifths) }, pad ? { lyric: ly } : null));
+        }
+        return out;
+      };
+      // nelle voci tenute, se la terza non ci sta (o fa quinte parallele), la seconda voce canta comunque il
+      // testo sulla sua nota
+      const hold = pad ? merge(mel.map(n => ({ t: Math.max(n.start, s.start), midi: x, n }))) : null;
+      // le terze (o le seste) e, se fanno parallele vietate, l'altro tipo e poi la nota tenuta
+      // nelle voci tenute anche le stesse terze accorciate dalla fine, che tornano sulla nota tenuta
+      if (pad && alts.length) for (const base of alts.slice()) for (let k = base.length - 1; k >= 1; k--)
+        alts.push(base.map((pc, i) => i < k ? pc : Object.assign({}, pc, { midi: x })));
+      const list = alts.map(merge).filter(m => pad || m.length >= 2).concat(hold ? [hold] : []);
+      if (!list.length) continue;
+      s.orn = s.orn || {};
+      s.orn[j] = list.shift();
+      s.ornPop = j;
+      s.ornHold = hold;
+      s.ornAlts = list;
+    }
   }
 
   // ---------- abbellimenti: ritardi e note di passaggio nelle voci che non hanno la melodia ----------
@@ -775,9 +956,10 @@
     opts = Object.assign({ mode: 'homo', melVoice: 0, preset: 'amatoriale', inv: true, ext: false, seed: 0, padSyl: 'Uh', diff: 1, colore: 0 }, opts || {});
     const vs = voiceSetup(opts.preset, opts.voci), preset = vs.preset;
     const secs = makeSections(song, opts);
-    const ctx = { ranges: vs.ranges, centers: vs.centers, red: secs.some(sc => sc.red), inv: opts.inv, seed: opts.seed, tonic: T.keyTonic(song.key), diff: Math.max(0, Math.min(2, opts.diff | 0)), scale: keyScale(song) };
+    const ctx = { ranges: vs.ranges, centers: vs.centers, red: secs.some(sc => sc.red), inv: opts.inv, seed: opts.seed, tonic: T.keyTonic(song.key), diff: Math.max(0, Math.min(2, opts.diff | 0)), scale: keyScale(song), minor: song.key.mode === 'minor', fifths: song.key.fifths };
     const slots = buildSlots(song, opts, secs);
     for (const ln of song.lines || []) if (ln.type === 'chr') { const sl = slots.find(x => x.start === ln.e); if (sl) sl.chrIn = true; }
+    secs.forEach((sc, k) => { const own = slots.filter(x => x.sec === k && !x.rest); if (own.length) { own[own.length - 1].last = true; own[0].first = true; } });
     const warnings = [];
     let nPlay = 0;
     for (const sl of slots) if (!sl.rest) nPlay++;
@@ -824,14 +1006,17 @@
     }
     // le linee (basso walking, passaggi cromatici) sono per il coro a quattro voci
     const lines = ctx.red ? [] : applyLines(song, ctx, chain);
+    popThirds(song, ctx, chain);
     if (opts.ornaments !== false) ornament(song, ctx, chain);
     analyse(song, ctx, chain, warnings, secs);
     let voices = buildVoices(song, slots, opts, secs);
-    for (let round = 0; round < 12; round++) {
+    for (let round = 0; round < 60; round++) {
       const bad = ornParallels(voices, slots);
       if (!bad) break;
       const ln = bad.s.line;
-      if (ln && ln.voice === +bad.v) dropLine(ln); else delete bad.s.orn[bad.v];
+      if (ln && ln.voice === +bad.v) dropLine(ln);
+      else if (+bad.v === bad.s.ornPop && bad.s.ornAlts && bad.s.ornAlts.length) bad.s.orn[bad.v] = bad.s.ornAlts.shift();
+      else delete bad.s.orn[bad.v];
       voices = buildVoices(song, slots, opts, secs);
     }
     for (const r of lines) delete r.slots;
@@ -856,14 +1041,19 @@
       }
       if (s.red ? s.relax >= 2 : s.relax >= 1) warnings.push({ kind: 'info', t: s.start, msg: s.red ? (s.relax >= 3 ? 'La voce incrocia la melodia: l\'estensione non basta' : 'Unisono con la melodia: l\'estensione non basta') : s.relax >= 2 ? 'Note al limite dell\'estensione' : 'Spaziatura larga tra le voci' });
       if (k === 0 || chain[k].afterRest) continue;
-      const P = chain[k - 1].slot.voicing;
+      // nelle voci tenute la melodia si muove dentro il momento: al cambio d'accordo conta la nota che suona
+      // davvero (l'ultima del momento prima, quella all'attacco di questo), non la nota di riferimento
+      const ps = chain[k - 1].slot, P = ps.voicing.slice(), C = v.slice();
+      if (ps.mode === 'pad' && ps.lastMel != null && P[ps.mv] != null) P[ps.mv] = ps.lastMel;
+      if (s.mode === 'pad' && C[s.mv] != null) { const n = melAt(song, s.start); if (n) C[s.mv] = n.midi; }
       for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
-        if (P[i] == null || P[j] == null || v[i] == null || v[j] == null) continue;
-        if (P[i] === v[i] && P[j] === v[j]) continue;
-        const a = Math.abs(P[i] - P[j]), b = Math.abs(v[i] - v[j]);
-        const di = Math.sign(v[i] - P[i]), dj = Math.sign(v[j] - P[j]);
+        if (P[i] == null || P[j] == null || C[i] == null || C[j] == null) continue;
+        if (P[i] === C[i] && P[j] === C[j]) continue;
+        const a = Math.abs(P[i] - P[j]), b = Math.abs(C[i] - C[j]);
+        const di = Math.sign(C[i] - P[i]), dj = Math.sign(C[j] - P[j]);
         if (perfect(a) && a % 12 === b % 12 && di !== 0 && di === dj)
-          warnings.push({ kind: 'warn', t: s.start, msg: (a % 12 === 7 ? 'Quinte' : 'Ottave') + ' parallele ' + pairName(i, j) });
+          warnings.push(s.pop >= 2 ? { kind: 'info', t: s.start, msg: (a % 12 === 7 ? 'Quinte' : 'Ottave') + ' parallele ' + pairName(i, j) + ' (volute: carattere popolare)' }
+            : { kind: 'warn', t: s.start, msg: (a % 12 === 7 ? 'Quinte' : 'Ottave') + ' parallele ' + pairName(i, j) });
       }
     }
     for (const sc of secs) {
@@ -908,11 +1098,14 @@
           pieces.forEach((pc, k) => {
             const st0 = pc.t, en = k + 1 < pieces.length ? pieces[k + 1].t : s.end;
             const prev = out[out.length - 1];
+            const own = pc.lyric !== undefined;   // il pezzo ha la sua sillaba (o nessuna): canta il testo
             if (k === 0) {
-              const hold = prev && prev.midi === pc.midi && prev.start + prev.dur === st0 && (pad || !lyric);
+              const hold = !own && prev && prev.midi === pc.midi && prev.start + prev.dur === st0 && (pad || !lyric);
               if (hold) { prev.dur += en - st0; return; }
-              const ly = pad ? (opts.padSyl ? { text: opts.padSyl, syl: 'single' } : null) : lyric;
+              const ly = own ? pc.lyric : pad ? (opts.padSyl ? { text: opts.padSyl, syl: 'single' } : null) : lyric;
               out.push({ start: st0, dur: en - st0, midi: pc.midi, spell: pc.spell || T.spellInChord(pc.midi, s.ch, fifths), lyric: ly });
+            } else if (own) {
+              out.push({ start: st0, dur: en - st0, midi: pc.midi, spell: pc.spell || T.spellInChord(pc.midi, s.ch, fifths), lyric: pc.lyric, melisma: !pc.lyric, orn: true });
             } else {
               out.push({ start: st0, dur: en - st0, midi: pc.midi, spell: pc.spell || T.spellInChord(pc.midi, s.ch, fifths), lyric: null, melisma: !pad && !!lyric, orn: true });
             }

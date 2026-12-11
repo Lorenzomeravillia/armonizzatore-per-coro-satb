@@ -77,10 +77,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     if (name === 'phone' && !(await page.isVisible('#nStrofe'))) { await page.click('#tbStr'); await sleep(300); }
     await page.selectOption('#nStrofe', '2'); await sleep(900);
     const c0 = await info();
-    if (c0.armonia !== 2 || c0.selects !== 6) err(name, 'riga Armonia nelle strofe', c0.armonia, c0.selects);
+    if (c0.armonia !== 2 || c0.selects !== 8) err(name, 'riga Armonia nelle strofe', c0.armonia, c0.selects);
     await page.evaluate(() => {
-      const sel = [...document.querySelectorAll('#strofe select')];
-      sel[4].value = '2'; sel[4].dispatchEvent(new Event('change'));
+      const sel = document.querySelector('#strofe select[aria-label="Melodia della strofa 2"]');
+      sel.value = '2'; sel.dispatchEvent(new Event('change'));
     });
     await sleep(700);
     await page.click('#strofe .spos:nth-of-type(2) button:nth-child(2)').catch(() => {});
