@@ -193,6 +193,13 @@
       else c += POPW.other[P];
       if (!inCh) {
         c += melIn ? POPW.nct[P] : 0;
+        // nel colore Semplice niente note di colore: se la melodia sta nell'accordo ci sta anche la seconda voce
+        // (il Mi sopra il Do di un accordo di Fa è la settima maggiore); fuori accordo solo quando lo è anche la
+        // melodia, come nota di passaggio a terze con lei
+        if (melIn && !slot.colore) c += 300;
+        // negli altri colori la seconda voce può aggiungere colore (il Mi su Fa), ma non una nota mezzo tono sopra
+        // una nota dell'accordo o sopra il basso (il Do sull'accordo di Mi, una nona minore sopra il Si)
+        else if (melIn && (pcs.some(q => mod(x - q, 12) === 1) || (v[3] != null && mod(x - v[3], 12) === 1))) c += 300;
         // sulle note lunghe e sull'ultimo accordo la seconda voce sta nell'accordo
         if (slot.end - slot.start >= 8) c += 12;
         if (slot.last) c += 60;
@@ -604,8 +611,9 @@
       const alts = [];
       // dove la seconda voce deve stare nell'accordo: note lunghe, prima nota della strofa, ultima nota, e nelle
       // voci tenute l'attacco dell'accordo su una nota dell'accordo
+      // nel colore Semplice anche dove la melodia è una nota dell'accordo (niente settime e seste aggiunte)
       const must = n => n.dur >= 8 || (s.last && n === mel[mel.length - 1]) || (s.first && n === mel[0]) ||
-        (pad && n.start <= s.start && pcs.includes(mod(n.midi, 12)));
+        (pad && n.start <= s.start && pcs.includes(mod(n.midi, 12))) || (!s.colore && pcs.includes(mod(n.midi, 12)));
       // prima si cerca un tipo (terze o seste) che lo rispetti da solo; poi si mescola
       for (const strict of [true, false]) for (const kind of alts.length ? [] : kinds) {
         const out = [];
@@ -619,7 +627,10 @@
           let p = opts[0];
           // sulle note lunghe e sull'ultima nota della strofa la seconda voce sta nell'accordo: la sesta (o la
           // terza) se è dell'accordo, altrimenti la nota scelta per l'accordo
-          if (!pcs.includes(mod(p, 12)) && must(n)) {
+          // (in ogni colore, sulla nota dell'accordo della melodia, niente nota mezzo tono sopra l'accordo o il basso)
+          const bassAt = t => { const L = s.orn && s.orn[3]; if (!L) return s.voicing[3]; let m = s.voicing[3]; for (const pc of L) if (pc.t <= t) m = pc.midi; return m; };
+          const b9 = y => pcs.some(q => mod(y - q, 12) === 1) || (bassAt(t) != null && mod(y - bassAt(t), 12) === 1);
+          if (!pcs.includes(mod(p, 12)) && (must(n) || (pcs.includes(mod(n.midi, 12)) && b9(p)))) {
             if (strict) { ok = false; break; }
             const alt = diaThirds(ctx, n.midi, below, undefined, sc).filter(y => pcs.includes(mod(y, 12)) && y >= r[0] && y <= r[1] && !(lim != null && (below ? y <= lim : y >= lim)));
             p = alt.length ? alt.sort((a, b) => Math.abs(a - prevP) - Math.abs(b - prevP))[0] : x;
@@ -828,6 +839,8 @@
           if (x.m == null) continue;
           const iv = mod(x.m - m, 12);
           if (iv === 1 || iv === 11) c += x.mel ? (ct ? 2 : 7) : (ct ? 0 : chr ? 1.5 : 2);
+          // una voce un semitono (una nona minore) sopra il basso stride anche se il basso è nell'accordo
+          if (iv === 1 && !x.mel) c += 6;
         }
         if (dirC && Math.sign(m - prev) === dirC) c -= 0.3;
         if ((dirC > 0 && m > C + 2) || (dirC < 0 && m < C - 2)) c += 1.5;

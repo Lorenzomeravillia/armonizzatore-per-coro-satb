@@ -37,6 +37,15 @@ L:1/4
 K:A
 E | "A"A A B | "A"c2 B | "D"d c B | "E"B2 E | "A"A A B | "A"c2 e | "E"d c B | "A"A2 |]
 w: Se tu vens ca-su ta cre-tis la che lor mi han so-te-rat al è un splaz plen di ste-lu-tis`,
+  // La brigata Garibaldi in Fa: con la melodia ai tenori e l'armonia sopra, sul Do di «for-ti» (accordo di Fa) i
+  // contralti a terze cantavano Mi, la settima maggiore
+  brigata: `X:1
+T:Brigata
+M:2/4
+L:1/8
+K:F
+"F"A,/C/ | "Bb"d3d/d/ | dded | "F"ccAB | "C7"cBAG | "F"F2z2 |]
+w: fug-ge~al-lor, sia-mo fie-ri, sia-mo for-ti per scac-cia-re l'in-va-sor`,
 };
 const ranges = E.voiceSetup('amatoriale').ranges;
 function run(name, pop, o) {
@@ -79,11 +88,14 @@ for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) {
   const a = run(name, null, { mode, verses: 2, colore: 2 }), b = run(name, 0, { mode, verses: 2, colore: 2 });
   assert.strictEqual(JSON.stringify(a.res.voices), JSON.stringify(b.res.voices), name + ' ' + mode + ': il carattere classico cambia le voci');
 }
+// le terze contate qui sono in Leggero, dove la seconda voce può aggiungere colore (il Mi sul Do di un Fa): in
+// Semplice dove la terza sarebbe una nota di colore la seconda voce prende la sesta o un'altra nota dell'accordo
 for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) {
+  if (name === 'brigata') continue;
   const line = [];
   let prev = null, prev0 = 0, share0 = 0;
   for (const pop of [0, 1, 2, 3]) {
-    const { song, res } = run(name, pop, { mode });
+    const { song, res } = run(name, pop, { mode, colore: 1 });
     const s = stats(song, res, 0, 1, true);
     line.push('pop' + pop + ' terze ' + s.th + '/' + s.n + ' basso ' + Math.round(s.root * 100) + '%');
     // la melodia non cambia, le voci stanno nell'estensione
@@ -122,6 +134,55 @@ for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) {
     prev = s;
   }
   console.log(name, mode, line.join(' · '));
+}
+// Semplice: dove la melodia è una nota dell'accordo, le altre voci ci stanno anche loro (niente settime, seste o
+// none aggiunte, come il Mi sopra il Do di un accordo di Fa); fuori accordo solo quando lo è anche la melodia.
+// Negli altri colori la seconda voce può aggiungere colore, ma mai mezzo tono sopra una nota dell'accordo o il basso
+function colourTones(song, res, mv, colore) {
+  const chAt = t => { let c = null; for (const x of song.chords) if (x.start <= t + 1e-9) c = x; return c; };
+  const melAt = t => song.melody.find(n => n.start <= t && t < n.start + n.dur);
+  const out = [];
+  res.voices.forEach((ev, v) => {
+    if (v === mv) return;
+    for (const e of ev) {
+      if (e.midi == null) continue;
+      const c = chAt(e.start), m = melAt(e.start);
+      if (!c || c.ch.nc || !m) continue;
+      const pcs = T.chordPcs(c.ch, true);
+      if (pcs.includes(mod(e.midi, 12)) || !pcs.includes(mod(m.midi, 12))) continue;
+      // (un passaggio cromatico scelto tra le idee è voluto)
+      const sl = res.slots.find(x => x.start <= e.start && e.start < x.end);
+      if (sl && sl.line && sl.line.ok && sl.orn && sl.orn[v] && sl.line.type === 'chr') continue;
+      const b = res.voices[3].find(x => x.midi != null && x.start <= e.start && e.start < x.start + x.dur);
+      const avoid = pcs.some(q => mod(e.midi - q, 12) === 1) || (v !== 3 && b && mod(e.midi - b.midi, 12) === 1);
+      if (colore === 0 || (avoid && v === (mv === 2 ? 1 : mv + 1))) out.push(VN[v] + ' ' + T.noteName(e.midi) + '@' + e.start + ' su ' + c.ch.sym + ' (melodia ' + T.noteName(m.midi) + ')');
+    }
+  });
+  return out;
+}
+const VN = ['S', 'A', 'T', 'B'];
+{
+  let n = 0;
+  for (const name of Object.keys(SONGS)) for (const mv of [0, 2]) for (const pos of ['sotto', 'sopra']) for (const mode of ['homo', 'pad']) for (const pop of [0, 1, 2, 3]) for (const colore of [0, 1, 2]) {
+    const song0 = P.parseABC(SONGS[name]), vs = E.voiceSetup('amatoriale');
+    const arr = A.arrange(song0, { strofe: [{ colore, mv, mode, pos, pop }], ranges: vs.ranges, red: vs.red, choices: {}, seed: 0 });
+    const res = E.harmonize(arr.song, { sections: arr.sections, preset: 'amatoriale', inv: true, seed: 0, padSyl: 'Uh', diff: 1 });
+    const bad = colourTones(arr.song, res, mv, colore);
+    // le linee scelte tra le idee (basso walking, passaggi) e gli abbellimenti dei colori più ricchi sono note di
+    // passaggio volute: qui conta la seconda voce popolare e, in Semplice, ogni voce
+    if (pop >= 1 || colore === 0) check(!bad.length, name + ' mv' + mv + ' ' + pos + ' ' + mode + ' pop' + pop + ' colore ' + colore + ': ' + bad.slice(0, 3).join(', '));
+    n++;
+  }
+  // il caso della Brigata: melodia ai tenori, armonia sopra, terze; sul Do (accordo di Fa) i contralti non fanno Mi
+  for (const mode of ['homo', 'pad']) for (const pop of [1, 2, 3]) {
+    const song0 = P.parseABC(SONGS.brigata), vs = E.voiceSetup('amatoriale');
+    const arr = A.arrange(song0, { strofe: [{ colore: 0, mv: 2, mode, pos: 'sopra', pop }], ranges: vs.ranges, red: vs.red, choices: {}, seed: 0 });
+    const res = E.harmonize(arr.song, { sections: arr.sections, preset: 'amatoriale', inv: true, seed: 0, padSyl: 'Uh', diff: 1 });
+    const f = arr.song.chords.find(c => c.ch.sym === 'F' && c.start > 0);
+    const alto = res.voices[1].filter(e => e.midi != null && e.start >= f.start && e.start < f.start + 4);
+    check(alto.length && alto.every(e => mod(e.midi, 12) !== 4), 'brigata ' + mode + ' pop' + pop + ': Mi dei contralti sull\'accordo di Fa ' + alto.map(e => T.noteName(e.midi)).join(' '));
+  }
+  console.log('note di colore in Semplice: nessuna in', n, 'casi');
 }
 // melodia ai tenori: i contralti sopra, a terze o seste
 {
