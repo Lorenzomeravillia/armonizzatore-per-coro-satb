@@ -77,9 +77,18 @@ function stats(song, res, mv, j, below) {
   // le sillabe della melodia dove l'accordo suona (sulla levata senza accordo le altre voci tacciono)
   for (const m of song.melody) if (m.lyric && m.lyric.text && res.slots.some(sl => !sl.rest && sl.start <= m.start && m.start < sl.end)) sylMel++;
   for (const e of V[j]) if (e.lyric && e.lyric.text && e.lyric.text !== 'Uh') sylSec++;
-  let root = 0, nb = 0;
-  for (const sl of res.slots) if (!sl.rest && sl.voicing && sl.voicing[3] != null && sl.ch.bass == null) { nb++; if (mod(sl.voicing[3], 12) === sl.ch.root) root++; }
-  return { n, th, share: th / Math.max(1, n), outScale, sylMel, sylSec, root: root / Math.max(1, nb) };
+  let root = 0, nb = 0, rc = 0, nc = 0, lastRoot = true;
+  for (const sl of res.slots) if (!sl.rest && sl.voicing && sl.voicing[3] != null && sl.ch.bass == null) {
+    nb++; if (mod(sl.voicing[3], 12) === sl.ch.root) root++;
+    if ((sl.chg || sl.last) && !sl.line) { nc++; if (mod(sl.voicing[3], 12) === sl.ch.root) rc++; }
+    if (sl.last && mod(sl.voicing[3], 12) !== sl.ch.root) lastRoot = false;
+  }
+  // il basso come linea: quanti movimenti per grado, quanti salti più larghi di una quinta (non l'ottava)
+  const B = V[3].filter(e => e.midi != null);
+  let moves = 0, steps = 0, big = 0, pass = 0;
+  for (let k = 1; k < B.length; k++) { const d = Math.abs(B[k].midi - B[k - 1].midi); if (d) { moves++; if (d <= 2) steps++; if (d > 7 && d !== 12) big++; } }
+  for (const sl of res.slots) if (!sl.rest && sl.voicing && sl.voicing[3] != null && !T.chordPcs(sl.ch, true).includes(mod(sl.voicing[3], 12))) pass++;
+  return { n, th, share: th / Math.max(1, n), outScale, sylMel, sylSec, root: root / Math.max(1, nb), rootChg: rc / Math.max(1, nc), lastRoot, step: steps / Math.max(1, moves), big: big / Math.max(1, moves), pass };
 }
 const check = (c, msg) => { if (!c) { console.log('ERRORE', msg); process.exitCode = 1; } };
 
@@ -97,14 +106,18 @@ for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) {
   for (const pop of [0, 1, 2, 3]) {
     const { song, res } = run(name, pop, { mode, colore: 1 });
     const s = stats(song, res, 0, 1, true);
-    line.push('pop' + pop + ' terze ' + s.th + '/' + s.n + ' basso ' + Math.round(s.root * 100) + '%');
+    line.push('pop' + pop + ' terze ' + s.th + '/' + s.n + ' basso fond. ' + Math.round(s.root * 100) + '% (al cambio ' + Math.round(s.rootChg * 100) + '%) grado ' + Math.round(s.step * 100) + '% salti ' + Math.round(s.big * 100) + '% pass. ' + s.pass);
     // la melodia non cambia, le voci stanno nell'estensione
     assert.deepStrictEqual(res.voices[0].filter(e => e.midi != null).map(e => e.midi), song.melody.map(m => m.midi), name + ': melodia cambiata');
     res.voices.forEach((evs, v) => { if (v) for (const e of evs) if (e.midi != null) check(e.midi >= ranges[v][0] - 2 && e.midi <= ranges[v][1] + 2, name + ' pop' + pop + ' voce ' + v + ' fuori estensione ' + T.noteName(e.midi)); });
     const par = res.warnings.filter(w => /parallele/.test(w.msg));
     if (pop >= 1) {
       check(s.share >= (pop === 1 ? 0.7 : 0.8), name + ' ' + mode + ' pop' + pop + ': poche terze ' + s.th + '/' + s.n);
-      check(s.root >= 0.85, name + ' ' + mode + ' pop' + pop + ': basso non sulla fondamentale ' + s.root.toFixed(2));
+      // il basso canta una linea, come negli arrangiamenti per coro popolare presi a modello: la fondamentale dove l'accordo
+      // cambia e sull'ultimo accordo, per il resto rivolti e (dal Leggero) note di passaggio; pochi salti larghi
+      check(s.rootChg >= 0.7, name + ' ' + mode + ' pop' + pop + ': basso non sulla fondamentale dove cambia l\'accordo ' + s.rootChg.toFixed(2));
+      check(s.lastRoot, name + ' ' + mode + ' pop' + pop + ': ultimo accordo senza la fondamentale al basso');
+      check(s.big <= 0.15, name + ' ' + mode + ' pop' + pop + ': salti larghi nel basso ' + s.big.toFixed(2));
       check(s.outScale === 0, name + ' pop' + pop + ': seconda voce fuori scala');
       // ogni livello popolare ha molte più terze del classico; tra un livello e l'altro le altre voci cambiano
       // disposizione e qualche terza può non starci (il tenore occupa la sesta): si tollera poco
@@ -208,5 +221,57 @@ const VN = ['S', 'A', 'T', 'B'];
   const half = (k) => { const mel = arr.song.melody.filter(m => m.start >= k * L && m.start < (k + 1) * L); let n = 0, th = 0; for (const m of mel) { const a = at(res.voices[1], m.start); if (a && a.midi != null) { n++; if ([3, 4, 8, 9].includes(m.midi - a.midi)) th++; } } return th / n; };
   console.log('strofa classica', half(0).toFixed(2), 'strofa a orecchio', half(1).toFixed(2));
   check(half(1) > half(0) + 0.2, 'il carattere vale per strofa');
+}
+// come negli arrangiamenti per coro popolare presi a modello: il basso canta una linea (dal Leggero con note di passaggio, che
+// arrivano e se ne vanno per grado), la voce interna tiene la nota sullo stesso accordo, in Popolare i tenori
+// cantano il basso all'unisono o all'ottava, a orecchio una voce canta la melodia all'ottava
+{
+  let passN = 0, passBad = [], innerPairs = 0, innerLeaps = 0;
+  const dblB = [], dblV = [], noisy = [];
+  for (const name of Object.keys(SONGS)) for (const pop of [1, 2, 3]) for (const colore of [0, 1]) {
+    const { song, res } = run(name, pop, { colore });
+    // i raddoppi voluti non riempiono i controlli di ottave parallele
+    const oct = res.warnings.filter(w => /^Ottave parallele (Soprani–Tenori|Tenori–Bassi)/.test(w.msg)).length;
+    if (pop >= 2 && oct > 2) noisy.push(name + ' pop' + pop + ' colore ' + colore + ': ' + oct);
+    const sl = res.slots.filter(x => !x.rest && x.voicing);
+    // note di passaggio del basso: solo dal Leggero, per grado
+    const B = res.voices[3].filter(e => e.midi != null);
+    B.forEach((e, k) => {
+      const s = sl.find(x => x.start <= e.start && e.start < x.end);
+      if (!s || e.orn || T.chordPcs(s.ch, true).includes(mod(e.midi, 12)) || s.line) return;
+      passN++;
+      const ok = colore >= 1 && k > 0 && k + 1 < B.length && Math.abs(e.midi - B[k - 1].midi) <= 2 && Math.abs(B[k + 1].midi - e.midi) <= 2 && Math.abs(e.midi - B[k - 1].midi) >= 1;
+      if (!ok) passBad.push(name + ' pop' + pop + ' colore ' + colore + ' a ' + e.start + ' ' + T.noteName(e.midi));
+    });
+    // la voce interna (i tenori, con la melodia ai soprani e i contralti seconda voce) sullo stesso accordo
+    if (pop === 1) for (let k = 1; k < sl.length; k++) {
+      const a = sl[k - 1], b = sl[k];
+      if (a.ch.sym !== b.ch.sym || a.voicing[2] == null || b.voicing[2] == null) continue;
+      innerPairs++;
+      if (Math.abs(a.voicing[2] - b.voicing[2]) > 2) innerLeaps++;
+    }
+    // tenori col basso (Popolare) e melodia all'ottava (a orecchio)
+    if (pop === 2) dblB.push(sl.filter(x => x.voicing[2] - x.voicing[3] === 12 || x.voicing[2] === x.voicing[3]).length / sl.length);
+    if (pop === 3) {
+      const T2 = res.voices[2];
+      const mel = song.melody.filter(m => sl.some(x => !x.last && x.start <= m.start && m.start < x.end));
+      dblV.push(mel.filter(m => { const e = at(T2, m.start); return e && e.midi === m.midi - 12; }).length / mel.length);
+    }
+  }
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  console.log('basso di passaggio:', passN, 'note, fuori regola', passBad.length, '| voce interna sullo stesso accordo: salti', innerLeaps + '/' + innerPairs,
+    '| tenori col basso', Math.round(avg(dblB) * 100) + '%', '| melodia all\'ottava', Math.round(avg(dblV) * 100) + '%');
+  check(passN >= 5, 'il basso non ha note di passaggio');
+  check(!passBad.length, 'note di passaggio del basso fuori regola: ' + passBad.slice(0, 5).join('; '));
+  check(innerLeaps <= innerPairs * 0.25, 'la voce interna salta sullo stesso accordo ' + innerLeaps + '/' + innerPairs);
+  check(avg(dblB) >= 0.3, 'Popolare: tenori poco col basso');
+  check(Math.min(...dblV) >= 0.8, 'a orecchio: melodia poco raddoppiata ' + dblV.map(x => x.toFixed(2)).join(' '));
+  check(!noisy.length, 'raddoppi segnalati come ottave parallele: ' + noisy.join('; '));
+  // melodia ai tenori, a orecchio: i bassi la cantano un'ottava sotto
+  const { song, res } = run('brigata', 3, { mv: 2 });
+  const mel = song.melody.filter(m => res.slots.some(x => !x.rest && !x.last && x.start <= m.start && m.start < x.end));
+  const share = mel.filter(m => { const e = at(res.voices[3], m.start); return e && e.midi === m.midi - 12; }).length / mel.length;
+  console.log('melodia ai tenori, a orecchio: bassi all\'ottava', Math.round(share * 100) + '%');
+  check(share >= 0.8, 'a orecchio con la melodia ai tenori: bassi poco all\'ottava');
 }
 console.log(process.exitCode ? 'carattere popolare: errori' : 'carattere popolare ok');

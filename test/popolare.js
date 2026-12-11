@@ -1,6 +1,6 @@
 // Carattere delle strofe (computer e telefono): il menu «Carattere» di ogni strofa va dal coro classico al canto
 // popolare. Cambiarlo cambia solo quella strofa: la voce vicina alla melodia la segue a terze (o seste), il basso
-// sta sulla fondamentale; resta salvato. Con lo stile Tenuti la seconda voce canta le parole con la melodia mentre
+// attacca ogni accordo sulla fondamentale (in mezzo può muoversi per grado); resta salvato. Con lo stile Tenuti la seconda voce canta le parole con la melodia mentre
 // le altre tengono l'accordo. Sul telefono la riga sta nella larghezza dello schermo.
 const { chromium, devices } = require('playwright');
 const path = require('path');
@@ -40,7 +40,7 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
       if (!(await page.isVisible('#strofe'))) { await page.click('#tbStr'); await sleep(300); }
     };
     // per ogni strofa: quota di note della melodia con la seconda voce (contralti) a terza o sesta, basso sulla
-    // fondamentale, sillabe dei contralti
+    // fondamentale dove l'accordo cambia, sillabe dei contralti
     const state = () => page.evaluate(() => {
       const S = SATB._st, r = S.res, T = SATB.theory, secs = S.arr.sections;
       const at = (v, t) => r.voices[v].find(e => e.start <= t && t < e.start + e.dur);
@@ -56,6 +56,7 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
         for (const b of r.voices[3]) {
           if (b.midi == null || b.start < sc.start || b.start >= sc.end) continue;
           const c = chs.filter(x => x.start <= b.start).pop(); if (!c || !c.ch || c.ch.nc || c.ch.bass != null) continue;
+          if (c.start !== b.start) continue;
           nb++; if (T.mod(b.midi - c.ch.root, 12) === 0) root++;
         }
         return { th: n ? th / n : 0, root: nb ? root / nb : 0, syl, alto };
@@ -75,13 +76,13 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
     ok(a.sel.join() === '0,0' && a.opts.join() === 'Classico,Terze,Popolare,A orecchio', name, 'menu Carattere', JSON.stringify(a.sel), a.opts.join());
     ok(a.notes > 40, name, 'partitura', a.notes);
 
-    // strofa 1 popolare: terze e basso sulla fondamentale solo lì
+    // strofa 1 popolare: terze e basso sulla fondamentale (dove cambia l'accordo) solo lì
     await pick('Carattere della strofa 1', '2');
     const b = await state();
     console.log(name, 'strofa 1 popolare', JSON.stringify(b.per), 'info', b.info);
     ok(b.pop.join() === '2,0' && b.saved.join() === '2,0', name, 'carattere salvato', b.pop, b.saved);
     ok(b.per[0].th >= 0.8 && b.per[0].th > a.per[0].th + 0.2, name, 'terze nella strofa 1', a.per[0].th, b.per[0].th);
-    ok(b.per[0].root >= 0.9, name, 'basso sulla fondamentale nella strofa 1', b.per[0].root);
+    ok(b.per[0].root >= 0.8, name, 'basso sulla fondamentale nella strofa 1', b.per[0].root);
     ok(Math.abs(b.per[1].th - a.per[1].th) <= 0.15, name, 'la strofa 2 non cambia', a.per[1].th, b.per[1].th);
     ok(b.notes > 40, name, 'partitura dopo il cambio', b.notes);
 
