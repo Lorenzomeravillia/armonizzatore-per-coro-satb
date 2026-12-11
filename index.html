@@ -315,6 +315,13 @@ details.legend{border-top:0;margin:0;padding:0}
 .ilist .p{color:var(--mute);font-size:12.5px}
 .ilist .c{font-weight:600}
 .ilist .play1{min-width:40px;min-height:36px;padding:0 8px;font-size:13px}
+/* livello delle idee: verde Leggero, arancio Ricco, rosso Audace (il nome c'è sempre, il colore aiuta) */
+.lv{display:inline-block;font-size:11.5px;font-weight:600;line-height:1.25;padding:1px 7px;border-radius:999px;border:1px solid currentColor;white-space:nowrap;vertical-align:1px}
+.lv1{color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.lv3{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.lv5{color:var(--err);background:color-mix(in srgb,var(--err) 10%,transparent)}
+.ilist li.extra{border-style:dashed}
+.ilist li.extra.on{border-style:solid}
 .diffest{font-size:14px;margin-top:8px}
 /* intestazione del risultato */
 .head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding:12px max(3vw,16px) 10px}
@@ -376,6 +383,8 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 .viewbar.open{display:flex}
 }
 .toast.show{opacity:1}
+.toast.act.show{pointer-events:auto}
+.toast .tact{font:inherit;font-weight:600;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 55%,transparent);border-radius:7px;padding:6px 12px;min-height:36px;margin-left:10px;cursor:pointer}
 @media(max-width:600px){
 .top{padding:10px 14px;flex-wrap:nowrap;gap:10px}
 .top h1{font-size:19px}
@@ -786,9 +795,10 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       </div>
       <div class="ibody" id="ideasBody">
         <div class="ibar">
-          <p class="hint" id="ideasHint">Spunta un'idea per usarla, togli la spunta per tornare all'accordo scritto; ▶ fa sentire quel punto.</p>
+          <p class="hint" id="ideasHint">Spunta un'idea per usarla, togli la spunta per tornare all'accordo scritto; ▶ fa sentire quel punto. L'etichetta dice da quale colore l'idea entra da sola: <span class="lv lv1">Leggero</span> <span class="lv lv3">Ricco</span> <span class="lv lv5">Audace</span>.</p>
           <span class="acts">
             <button type="button" class="btn small" id="ideasAll" aria-pressed="false">Mostra le alternative</button>
+            <button type="button" class="btn small" id="ideasMore" aria-pressed="false" hidden title="Anche le idee che entrano da sole solo con un colore più ricco: le spunti una a una">Tutti i colori</button>
             <button type="button" class="btn small" id="ideasNone" hidden>Togli tutte</button>
             <button type="button" class="btn small" id="ideasReset" hidden>Torna alle scelte automatiche</button>
           </span>

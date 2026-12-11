@@ -18,6 +18,8 @@
     { max: 3, per: 4, t: 2, c: 2, h: 2, l: 2, voice: 3 },
   ];
   const lvOf = c => LV[Math.max(0, Math.min(LV.length - 1, c | 0))];
+  // il colore più semplice in cui un'idea di questo livello entra da sola: 1 Leggero, 2 Ricco, 3 Audace
+  const needOf = lvl => Math.max(1, LV.findIndex(v => v.max >= lvl));
   // i livelli prima di Leggero e Molto ricco: Semplice, Colorito, Ricco, Audace
   const FROM_OLD = [0, 2, 3, 5];
   // idee che colorano senza cambiare la funzione dell'accordo / idee che cambiano l'armonia
@@ -525,12 +527,16 @@
     const s2 = ex.song, secs = ex.sections;
     // solo le idee adatte al colore della strofa: in Semplice nessuna, in Audace tutte
     // con meno di quattro voci niente linee (basso walking, passaggi cromatici): sono scritte per il coro intero
-    const list = s2.chords.length ? ideas(s2, secs, cfg.ranges).filter(x => x.lvl <= lvOf(secs[x.sec].level).max && !(cfg.red && x.line)) : [];
-    const chosen = select(list, secs, s2, cfg.choices || {}, cfg.seed || 0);
+    // le idee dei colori più ricchi (`more`) si mostrano a parte: entrano solo se le si sceglie a mano
+    const ch = cfg.choices || {};
+    const all = s2.chords.length ? ideas(s2, secs, cfg.ranges).filter(x => !(cfg.red && x.line)) : [];
+    for (const x of all) { x.need = needOf(x.lvl); x.extra = x.lvl > lvOf(secs[x.sec].level).max; }
+    const list = all.filter(x => !x.extra || ch[x.key] === true), more = all.filter(x => x.extra && ch[x.key] !== true);
+    const chosen = select(list, secs, s2, ch, cfg.seed || 0);
     const chords = applyIdeas(s2.chords, chosen, s2.end);
     // le linee scelte vanno al motore, che le scrive nelle voci dopo aver disposto gli accordi
     const lines = chosen.filter(x => x.line).map(x => ({ key: x.key, type: x.type, s: x.s, e: x.e }));
-    return { song: Object.assign({}, s2, { chords, lines }), sections: secs, ideas: list, chosen };
+    return { song: Object.assign({}, s2, { chords, lines }), sections: secs, ideas: list, more, chosen };
   }
 
   // ---------- difficoltà stimata di ogni parte (solo le note di armonia: la melodia è quella che è) ----------
@@ -559,5 +565,5 @@
     });
   }
 
-  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, LINE, octaveFor, melodyFit, proposeKey, octaveSuspects };
+  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, needOf, LINE, octaveFor, melodyFit, proposeKey, octaveSuspects };
 })(globalThis.SATB = globalThis.SATB || {});
