@@ -162,7 +162,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     for (let i = 0; i < 3; i++) $('diff' + i).setAttribute('aria-pressed', String(i === d));
     $('diffHint').textContent = DIFF_HINT[d];
   }
-  const COLORI = A.LEVELS, CARATTERI = ['Classico', 'Terze', 'Popolare', 'A orecchio'], MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']], POSIZ = [['sotto', 'Sotto'], ['sopra', 'Sopra']];
+  const COLORI = A.LEVELS, CARATTERI = ['Classico', 'Terze', 'Popolare', 'A orecchio'], MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']], BASSI = [['', 'Come le altre voci'], ['bom', 'Bom bom sui tempi']], POSIZ = [['sotto', 'Sotto'], ['sopra', 'Sopra']];
   function mkSelect(label, opts, val, on) {
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', label);
@@ -177,27 +177,33 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     box.innerHTML = '';
     // con meno voci: per ogni strofa le voci armonizzano sotto o sopra la melodia
     const red = E.voiceSetup(st.opts.preset, st.opts.voci).red;
-    for (const t of ['', 'Colore', 'Melodia ai', 'Stile']) { const h = document.createElement('span'); h.className = 'sh'; h.textContent = t; box.appendChild(h); }
+    // ogni strofa in un riquadro, con l'etichetta sopra ogni menu: colore e carattere, chi ha la melodia e lo stile,
+    // poi i bassi (o, con meno voci, l'armonia sotto o sopra la melodia)
+    const field = (lab, el, wide) => {
+      const f = document.createElement('label'); f.className = 'sf' + (wide ? ' wide' : '');
+      const t = document.createElement('span'); t.textContent = lab;
+      f.append(t, el); return f;
+    };
     sf.forEach((x, k) => {
-      const n = document.createElement('span'); n.className = 'sn'; n.textContent = String(k + 1);
       const w = ' della strofa ' + (k + 1);
-      box.append(n,
-        mkSelect('Colore' + w, COLORI.map((c, i) => [i, c]), x.colore, v => {
+      const card = document.createElement('div'); card.className = 'scard';
+      card.setAttribute('role', 'group'); card.setAttribute('aria-label', 'Strofa ' + (k + 1));
+      const tt = document.createElement('div'); tt.className = 'stit'; tt.textContent = 'Strofa ' + (k + 1);
+      const grid = document.createElement('div'); grid.className = 'sgrid';
+      grid.append(
+        field('Colore', mkSelect('Colore' + w, COLORI.map((c, i) => [i, c]), x.colore, v => {
           const prev = harmSnap(), was = x.colore;
           x.colore = +v; run();
           if (!x.colore && was) harmUndo(prev, (sf.length > 1 ? 'Strofa ' + (k + 1) + ' in' : 'Colore') + ' Semplice: restano gli accordi scritti, senza idee armoniche.', 'Annulla', true);
-        }),
-        mkSelect('Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; run(); }),
-        mkSelect('Stile' + w, STILI, x.mode, v => { x.mode = v; run(); }));
-      // carattere: dal coro classico al canto popolare (la seconda voce a terze, il basso sulla fondamentale,
-      // poi quinte parallele e sensibile libere)
-      const cr = document.createElement('div'); cr.className = 'spop';
-      const cl = document.createElement('span'); cl.textContent = 'Carattere';
-      cr.append(cl, mkSelect('Carattere' + w, CARATTERI.map((c, i) => [i, c]), x.pop | 0, v => { x.pop = +v; run(); }));
-      box.appendChild(cr);
+        })),
+        // carattere: dal coro classico al canto popolare (la seconda voce a terze, il basso che canta una linea,
+        // poi quinte parallele e sensibile libere)
+        field('Carattere', mkSelect('Carattere' + w, CARATTERI.map((c, i) => [i, c]), x.pop | 0, v => { x.pop = +v; run(); })),
+        field('Melodia ai', mkSelect('Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; run(); })),
+        field('Stile', mkSelect('Stile' + w, STILI, x.mode, v => { x.mode = v; run(); })));
       if (red) {
-        // riga sotto la strofa: le voci armonizzano sotto o sopra la melodia
-        const row = document.createElement('div'); row.className = 'spos';
+        // con meno voci: le voci armonizzano sotto o sopra la melodia
+        const f = document.createElement('div'); f.className = 'sf wide spos';
         const lb = document.createElement('span'); lb.textContent = 'Armonia'; lb.id = 'sposL' + k;
         const seg = document.createElement('div'); seg.className = 'seg'; seg.setAttribute('role', 'group'); seg.setAttribute('aria-labelledby', 'sposL' + k);
         seg.setAttribute('aria-label', 'Voci sotto o sopra la melodia' + w);
@@ -207,8 +213,13 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
           b.addEventListener('click', () => { if ((x.pos || 'sotto') === val) return; x.pos = val; strofeUi(); run(); });
           seg.appendChild(b);
         }
-        row.append(lb, seg); box.appendChild(row);
+        f.append(lb, seg); grid.appendChild(f);
+      } else {
+        // bom bom: i bassi battono i tempi su «bom» (solo con il coro completo: con meno voci il basso non c'è)
+        grid.appendChild(field('Bassi', mkSelect('Bassi' + w, BASSI, x.bom ? 'bom' : '', v => { x.bom = v === 'bom'; run(); }), true));
       }
+      card.append(tt, grid);
+      box.appendChild(card);
     });
     $('padRow').hidden = !sf.some(x => x.mode === 'pad');
     const base = st.tab === 'abc' ? st.abcSong : st.fileSong, nv = (base && base.verses) || 1;
@@ -396,7 +407,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const old = st.opts.strofe, red = E.voiceSetup(st.opts.preset, st.opts.voci).red;
     st.opts.strofe = P.map(([colore, mv, mode], k) => {
       const o = old[Math.min(k, old.length - 1)];
-      return { colore, mv: red ? old[0].mv : mv, mode, pos: o.pos === 'sopra' ? 'sopra' : 'sotto', pop: o.pop | 0 };
+      return { colore, mv: red ? old[0].mv : mv, mode, pos: o.pos === 'sopra' ? 'sopra' : 'sotto', pop: o.pop | 0, bom: !!o.bom };
     });
     if (P.some(p => p[2] === 'pad') && !st.opts.padSyl) st.opts.padSyl = 'Mm';
     st.opts.choices = {};
@@ -407,7 +418,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const n = Math.max(1, Math.min(6, (base && base.verses) || 1));
     st.opts.choices = {};
     const pos = st.opts.strofe[0] && st.opts.strofe[0].pos === 'sopra' ? 'sopra' : 'sotto', pop = st.opts.strofe[0] ? st.opts.strofe[0].pop | 0 : 0;
-    st.opts.strofe = Array.from({ length: n }, () => ({ colore: 0, mv: 0, mode: 'homo', pos, pop }));
+    const bom = !!(st.opts.strofe[0] && st.opts.strofe[0].bom);
+    st.opts.strofe = Array.from({ length: n }, () => ({ colore: 0, mv: 0, mode: 'homo', pos, pop, bom }));
     strofeUi();
   }
   // le azioni che tolgono le idee armoniche (strofe tornate in Semplice, scelte fatte a mano azzerate) lo dicono
@@ -1353,12 +1365,24 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       add('ok', '', 'Nessuna quinta o ottava parallela, tutte le voci nella loro estensione.');
       return;
     }
-    const seen = new Set();
-    for (const w of ws.slice(0, 40)) {
+    // prima i problemi veri, poi le note; le scelte volute del carattere popolare vanno in una riga
+    // per tipo, con l'elenco delle battute, così non coprono l'avviso che conta
+    const seen = new Set(), rank = w => w.kind === 'err' ? 0 : w.kind === 'warn' ? 1 : 2, vol = new Map(), list = [];
+    for (const w of ws) {
       const k = w.pos + w.msg; if (seen.has(k)) continue; seen.add(k);
-      add(w.kind, w.pos, w.msg, w.fit);
+      const m = /^(.*?)\s*\((?:voluto|volute): carattere popolare\)$/.exec(w.msg);
+      if (!m) { list.push(w); continue; }
+      const g = /senza terza/.test(m[1]) ? 'accordi senza terza' : m[1].replace(/^Quinte/, 'quinte').replace(/^Ottave/, 'ottave');
+      const b = /batt\. (\d+)/.exec(w.pos || ''); if (!vol.has(g)) vol.set(g, []);
+      if (b && !vol.get(g).includes(b[1])) vol.get(g).push(b[1]);
     }
-    if (ws.length > 40) add('info', '', 'e altre ' + (ws.length - 40) + ' segnalazioni');
+    list.sort((x, y) => rank(x) - rank(y) || x.t - y.t);
+    for (const w of list.slice(0, 40)) add(w.kind, w.pos, w.msg, w.fit);
+    if (list.length > 40) add('info', '', 'e altre ' + (list.length - 40) + ' segnalazioni');
+    for (const [g, bs] of vol) {
+      const shown = bs.slice(0, 12).join(', ') + (bs.length > 12 ? ' e altre ' + (bs.length - 12) : '');
+      add('info', '', 'Scelte volute del carattere popolare: ' + g + (bs.length ? ' (batt. ' + shown + ')' : '') + '.');
+    }
   }
   function ladder() {
     const box = $('ladder'); box.innerHTML = '';
@@ -1494,7 +1518,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   const PLAY_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M5 3l12 7-12 7z"/></svg>';
   const PAUSE_ICON = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="4" y="3.5" width="4.2" height="13" rx="1"/><rect x="11.8" y="3.5" width="4.2" height="13" rx="1"/></svg>';
   $('play').innerHTML = PLAY_ICON;
-  $('sheetPlay').innerHTML = PLAY_ICON + 'Ascolta';
+  $('sheetPlay').innerHTML = PLAY_ICON + '<span class="lbl">Ascolta</span>'; $('sheetPlay').setAttribute('aria-label', 'Ascolta');
   $('rew').innerHTML = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3.5" y="4" width="2.4" height="12" rx=".8"/><path d="M16.5 4v12L7 10z"/></svg>';
   const audible = v => synth.solo >= 0 ? synth.solo === v : !synth.mute[v];
   const coarse = matchMedia('(pointer: coarse)');
@@ -1574,7 +1598,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     keepAwake(on);
     $('play').innerHTML = on ? PAUSE_ICON : PLAY_ICON;
     $('play').setAttribute('aria-label', on ? 'Pausa' : 'Ascolta');
-    $('sheetPlay').innerHTML = (on ? PAUSE_ICON : PLAY_ICON) + (on ? 'Pausa' : 'Ascolta');
+    $('sheetPlay').innerHTML = (on ? PAUSE_ICON : PLAY_ICON) + '<span class="lbl">' + (on ? 'Pausa' : 'Ascolta') + '</span>';
+    $('sheetPlay').setAttribute('aria-label', on ? 'Pausa' : 'Ascolta');
   }
   let raf = 0;
   function play(from) {

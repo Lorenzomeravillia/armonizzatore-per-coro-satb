@@ -176,7 +176,7 @@
         out.melody.push(m);
       }
       for (const c of song.chords) out.chords.push({ start: c.start + off, ch: c.ch });
-      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, pos: cfg.pos === 'sopra' ? 'sopra' : 'sotto', level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, pop: Math.max(0, Math.min(3, cfg.pop | 0)), shift, idx: k });
+      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, pos: cfg.pos === 'sopra' ? 'sopra' : 'sotto', level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, pop: Math.max(0, Math.min(3, cfg.pop | 0)), bom: !!cfg.bom, shift, idx: k });
     }
     return { song: out, sections: secs };
   }
@@ -338,10 +338,11 @@
       const bq = b && !b.ch.nc ? quality(b.ch) : null;
       const cad = b && isDom(a.ch) && isTon(b.ch);
 
-      // 1. note aggiunte: sesta, nona, settime
+      // 1. note aggiunte: sesta, nona, settime (la sesta aggiunta solo dal colore Ricco: nei colori leggeri e
+      // nel canto popolare suona poco popolare)
       if (plain(a.ch) && nb >= 2) {
         if (q === 'maj' && r !== 7) {
-          for (const [suf, iv, lv, nm] of [['6', 9, 1, 'sesta'], ['add9', 2, 1, 'nona'], ['maj7', 11, 2, 'settima maggiore']]) {
+          for (const [suf, iv, lv, nm] of [['6', 9, 2, 'sesta'], ['add9', 2, 1, 'nona'], ['maj7', 11, 2, 'settima maggiore']]) {
             if (iv === 11 && melHas(a.ch.root, a.start, a.end)) continue;
             add('tens', lv, a.start, a.end, [{ start: a.start, sym: R + suf }], suf, nm, 2.5 + (melHas(mod(a.ch.root + iv, 12), a.start, a.end) ? 2.5 : 0) + (!b ? 1 : 0));
           }
@@ -440,8 +441,9 @@
       if (cad && !bLast && isBar(b.start)) add('dec', 2, b.start, b.end, [{ start: b.start, sym: K.minor ? degName(K, 5, 0) : degName(K, 5, 0) + 'm' }], 'dec', '', 3);
       // 15. basso walking verso l'accordo dopo: una nota per tempo (nell'ultima battuta dell'accordo);
       //     e la stessa linea con le note cromatiche, che arriva al nuovo accordo per semitono
+      //     (non dove i bassi fanno bom bom: lì il basso batte i tempi)
       const bassA = a.ch.bass != null ? a.ch.bass : a.ch.root;
-      if (b && bq && secs[a.sec].mv !== 3 && beat >= 4 && L >= 2 * beat && L % beat === 0 && onBeat(a.start) && (b.ch.bass != null ? b.ch.bass : b.ch.root) !== bassA) {
+      if (b && bq && secs[a.sec].mv !== 3 && !secs[a.sec].bom && beat >= 4 && L >= 2 * beat && L % beat === 0 && onBeat(a.start) && (b.ch.bass != null ? b.ch.bass : b.ch.root) !== bassA) {
         const ws = Math.max(a.start, a.end - bl), to = [{ start: ws, sym: a.ch.sym }], dep = { t: b.start, bass: b.ch.bass != null ? b.ch.bass : b.ch.root };
         const iv = mod((b.ch.bass != null ? b.ch.bass : b.ch.root) - bassA, 12), tn = b.ch.sym.replace(/\/.*$/, '');
         const v0 = 3.2 + (isBar(b.start) ? 0.5 : 0) + (iv === 5 || iv === 7 ? 0.4 : 0) + (secs[a.sec].mode === 'pad' ? 0.5 : 0);

@@ -110,6 +110,52 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
     const e = await state();
     ok(Math.abs(e.per[0].th - a.per[0].th) < 1e-9, name, 'Classico come all\'inizio', a.per[0].th, e.per[0].th);
 
+    // bassi «bom bom» nella strofa 2: i bassi cantano «bom» solo lì, sotto il loro rigo; resta salvato
+    const bom = () => page.evaluate(() => {
+      const S = SATB._st, secs = S.arr.sections, B = S.res.voices[3].filter(e => e.midi != null);
+      const inSec = (e, k) => e.start >= secs[k].start && e.start < secs[k].end;
+      return { sel: [...document.querySelectorAll('#strofe select[aria-label^="Bassi"]')].map(x => x.value),
+        armonia: document.querySelectorAll('#strofe [aria-label^="Voci sotto o sopra"]').length,
+        b1: B.filter(e => inSec(e, 0) && e.lyric && e.lyric.text === 'bom').length,
+        b2: B.filter(e => inSec(e, 1)).length, bom2: B.filter(e => inSec(e, 1) && e.lyric && e.lyric.text === 'bom').length,
+        svg: [...document.querySelectorAll('#score text')].filter(t => t.textContent.trim() === 'bom').length,
+        saved: (JSON.parse(localStorage.getItem('satb-armonizzatore-v1')).opts.strofe || []).map(x => !!x.bom) };
+    });
+    const f0 = await bom();
+    ok(f0.sel.join() === ',' && f0.b1 === 0 && f0.bom2 === 0, name, 'all\'inizio niente bom', JSON.stringify(f0));
+    await pick('Bassi della strofa 2', 'bom');
+    const f1 = await bom();
+    console.log(name, 'bom bom nella strofa 2', JSON.stringify(f1));
+    ok(f1.sel.join() === ',bom' && f1.saved.join() === 'false,true', name, 'menu Bassi salvato', JSON.stringify(f1));
+    ok(f1.b2 >= 20 && f1.bom2 === f1.b2 && f1.b1 === 0, name, '«bom» solo nella strofa 2', JSON.stringify(f1));
+    ok(f1.svg >= 20, name, '«bom» scritto in partitura', f1.svg);
+    await page.reload(); await sleep(1800);
+    await openStrofe();
+    const f2 = await bom();
+    ok(f2.sel.join() === ',bom' && f2.bom2 === f1.bom2, name, 'bom bom dopo il ricaricamento', JSON.stringify(f2));
+    if (name === 'phone') {
+      const bx = await page.evaluate(() => {
+        const s = document.querySelector('#strofe select[aria-label="Bassi della strofa 2"]'); s.scrollIntoView({ block: 'center' });
+        const r = s.getBoundingClientRect(), o = s.options[s.selectedIndex];
+        return { left: r.left, right: r.right, h: r.height, w: innerWidth, fits: s.scrollWidth <= s.clientWidth + 1, txt: o.textContent };
+      });
+      ok(bx.left >= 0 && bx.right <= bx.w && bx.h >= 30, name, 'menu Bassi sul telefono', JSON.stringify(bx));
+    }
+    // con meno voci (solo una seconda voce) al posto di Bassi c'è «Armonia»; tornando a 4 voci il bom bom torna
+    await page.click('#tbCoro'); await sleep(300);
+    if (!(await page.isVisible('#vociDuo'))) { await page.click('#tbCoro'); await sleep(300); }
+    await page.click('#vociDuo'); await sleep(1200);
+    await openStrofe();
+    const f3 = await bom();
+    ok(f3.sel.length === 0 && f3.armonia === 2 && f3.svg === 0, name, 'con meno voci niente menu Bassi né bom', JSON.stringify(f3));
+    await page.click('#tbCoro'); await sleep(300);
+    if (!(await page.isVisible('#vociAll'))) { await page.click('#tbCoro'); await sleep(300); }
+    await page.click('#vociAll'); await sleep(1200);
+    await openStrofe();
+    const f4 = await bom();
+    ok(f4.sel.join() === ',bom' && f4.bom2 >= 20, name, 'a 4 voci il bom bom torna', JSON.stringify(f4));
+    await pick('Bassi della strofa 2', '');
+
     if (name === 'phone') {
       // la riga sta nello schermo e il menu è comodo da toccare
       const box = await page.evaluate(() => {

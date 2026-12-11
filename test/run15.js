@@ -67,7 +67,13 @@ function stats(song, res, mv, j, below) {
     if (!a || a.midi == null) continue;
     n++;
     const d = below ? m.midi - a.midi : a.midi - m.midi;
-    if ([3, 4, 8, 9].includes(d)) th++;
+    if ([3, 4, 8, 9].includes(d)) { th++; continue; }
+    // prima del colore Ricco la terza sotto che sarebbe la sesta aggiunta (il La sotto il Do di un accordo di Do)
+    // è vietata dove si sente come accordo (in battere, da un quarto in su): lì la seconda voce prende un'altra
+    // nota, e conta come terza
+    const sl = res.slots.find(x => !x.rest && x.voicing && x.start <= m.start && m.start < x.end);
+    if (below && sl && sl.colore < 2 && T.chordPcs(sl.ch, true).includes(mod(m.midi, 12)) && (m.dur >= 4 || (sl.down && sl.start === m.start)) &&
+      [3, 4].some(k => scale.has(mod(m.midi - k, 12)) && mod(m.midi - k - sl.ch.root, 12) === 9)) th++;
   }
   for (const sl of res.slots) {
     if (sl.rest || !sl.voicing) continue;
@@ -167,7 +173,9 @@ function colourTones(song, res, mv, colore) {
       const sl = res.slots.find(x => x.start <= e.start && e.start < x.end);
       if (sl && sl.line && sl.line.ok && sl.orn && sl.orn[v] && sl.line.type === 'chr') continue;
       const b = res.voices[3].find(x => x.midi != null && x.start <= e.start && e.start < x.start + x.dur);
-      const avoid = pcs.some(q => mod(e.midi - q, 12) === 1) || (v !== 3 && b && mod(e.midi - b.midi, 12) === 1);
+      // (e prima del colore Ricco la sesta aggiunta dove si sente come accordo: in battere e da un quarto in su)
+      const heard = m.dur >= 4 || (sl && sl.down && e.start === sl.start && m.start === sl.start);
+      const avoid = pcs.some(q => mod(e.midi - q, 12) === 1) || (v !== 3 && b && mod(e.midi - b.midi, 12) === 1) || (colore < 3 && heard && mod(e.midi - c.ch.root, 12) === 9);
       if (colore === 0 || (avoid && v === (mv === 2 ? 1 : mv + 1))) out.push(VN[v] + ' ' + T.noteName(e.midi) + '@' + e.start + ' su ' + c.ch.sym + ' (melodia ' + T.noteName(m.midi) + ')');
     }
   });
@@ -196,6 +204,30 @@ const VN = ['S', 'A', 'T', 'B'];
     check(alto.length && alto.every(e => mod(e.midi, 12) !== 4), 'brigata ' + mode + ' pop' + pop + ': Mi dei contralti sull\'accordo di Fa ' + alto.map(e => T.noteName(e.midi)).join(' '));
   }
   console.log('note di colore in Semplice: nessuna in', n, 'casi');
+  // le seste aggiunte (Do6, Lam6, le linee che ci passano) solo dal colore Ricco: tra le idee e negli accordi scelti
+  let six = 0;
+  for (const name of Object.keys(SONGS)) for (const colore of [1, 2, 3, 4]) {
+    const song0 = P.parseABC(SONGS[name]), vs = E.voiceSetup('amatoriale');
+    const arr = A.arrange(song0, { strofe: [{ colore, mv: 0, mode: 'homo', pos: 'sotto', pop: 1 }], ranges: vs.ranges, red: vs.red, choices: {}, seed: 0 });
+    const hasSix = ch => ch && !ch.nc && ch.tones.some(t => t.role === 'sixth');
+    const low = arr.ideas.filter(x => x.lvl < 2 && x.to.some(c => hasSix(c.ch)));   // livello 2: Ricco e Molto ricco
+    check(!low.length, name + ': idee con la sesta prima di Ricco ' + low.map(x => x.to.map(c => c.sym).join(' ')).join('; '));
+    const orig = new Set(song0.chords.map(c => c.sym));
+    const chosen = arr.song.chords.filter(c => hasSix(c.ch) && !orig.has(c.sym));
+    if (colore < 3) check(!chosen.length, name + ' colore ' + colore + ': sesta aggiunta ' + chosen.map(c => c.sym).join(' '));
+    else six += arr.ideas.filter(x => x.to.some(c => hasSix(c.ch))).length;
+  }
+  // da Ricco la seconda voce a terze può di nuovo aggiungere la sesta (il La sotto il Do di un accordo di Do)
+  let six2 = 0;
+  for (const name of Object.keys(SONGS)) for (const pop of [1, 2, 3]) {
+    const song0 = P.parseABC(SONGS[name]), vs = E.voiceSetup('amatoriale');
+    const arr = A.arrange(song0, { strofe: [{ colore: 3, mv: 0, mode: 'homo', pos: 'sotto', pop }], ranges: vs.ranges, red: vs.red, choices: {}, seed: 0 });
+    const res = E.harmonize(arr.song, { sections: arr.sections, preset: 'amatoriale', inv: true, seed: 0, padSyl: 'Uh', diff: 1 });
+    for (const sl of res.slots) if (!sl.rest && sl.voicing && sl.voicing[1] != null && !T.chordPcs(sl.ch, true).includes(mod(sl.voicing[1], 12)) && mod(sl.voicing[1] - sl.ch.root, 12) === 9) six2++;
+  }
+  console.log('seste aggiunte: nessuna prima di Ricco; idee con la sesta da Ricco', six, '| seconda voce sulla sesta in Ricco', six2);
+  check(six2 > 0, 'Ricco: la seconda voce non aggiunge mai la sesta');
+  check(six > 0, 'da Ricco nessuna idea con la sesta');
 }
 // melodia ai tenori: i contralti sopra, a terze o seste
 {

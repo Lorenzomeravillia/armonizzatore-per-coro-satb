@@ -78,7 +78,7 @@ a{color:var(--v3)}
   .spanels{transition:transform .18s ease}
   html.panel-on .spanels{animation:sheetUp .2s ease-out}
   @keyframes sheetUp{from{transform:translateY(28px);opacity:.5}}
-  .shead .acts{display:flex;gap:8px}
+  .shead .acts{display:flex;gap:8px;flex-wrap:nowrap}
   .shead .btn svg{width:12px;height:12px;vertical-align:-1px;margin-right:6px}
   .main{padding-bottom:calc(var(--tb,64px) + 28px)}
   /* col pannello aperto la barra d'ascolto scorre via: lo spazio sopra il pannello resta alla partitura */
@@ -231,16 +231,17 @@ html.chopen .pill{display:none}
 html.lyropen .pill{display:none}
 .pill{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:31;border:0;border-radius:999px;background:var(--hl);color:#15171c;font:600 15px Inter,sans-serif;padding:0 20px;min-height:46px;box-shadow:0 8px 24px -8px rgba(0,0,0,.5);cursor:pointer;white-space:nowrap}
 /* strofe */
-.strofe{display:grid;grid-template-columns:22px repeat(3,minmax(0,1fr));gap:6px;align-items:center}
-.strofe .sh{font-size:12.5px;color:var(--mute);font-weight:500}
-.strofe .sn{font:600 14px Inter,sans-serif;text-align:center;color:var(--mute)}
+.strofe{display:grid;gap:10px}
+.strofe .scard{border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;background:var(--bg)}
+.strofe .stit{font:600 13px Inter,sans-serif;color:var(--ink);margin:0 0 6px}
+.strofe .sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.strofe .sf{display:grid;gap:3px;min-width:0;align-content:start}
+.strofe .sf>span{font-size:12.5px;color:var(--mute);font-weight:500}
+.strofe .sf.wide{grid-column:1/-1}
 .strofe select{padding:8px 6px;font-size:15px}
 .fitdo{display:flex;flex-wrap:wrap;gap:6px}
-.strofe .spos,.strofe .spop{grid-column:2/-1;display:flex;align-items:center;gap:8px;margin:-2px 0 6px}
-.strofe .spos>span,.strofe .spop>span{font-size:12.5px;color:var(--mute);font-weight:500}
-.strofe .spos .seg{flex:1}
-.strofe .spos .seg button{padding:5px 4px;font-size:13.5px}
-.strofe .spop select{flex:1;padding:6px;font-size:14.5px}
+.strofe .seg button{padding:6px 4px;font-size:13.5px}
+@media(max-width:360px){.strofe .scard{padding:8px 8px 9px}.strofe select{padding:8px 3px 8px 5px}}
 .voci{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center}
 .voci .vh{font-size:12.5px;color:var(--mute);font-weight:500}
 .voci .chk{min-height:36px;font-size:14.5px;gap:8px}
@@ -255,6 +256,10 @@ label.f.inl select{width:auto;min-width:96px}
 details.legend{border-top:0;margin:0;padding:0}
 .legend summary{font-size:14px;font-weight:500;min-height:30px}
 .legend .hint{margin-top:6px}
+.legend h3{font:600 13.5px Inter,sans-serif;letter-spacing:0;color:var(--ink);margin:12px 0 4px}
+.legend ul{margin:0;padding:0;list-style:none;display:grid;gap:5px}
+.legend li{font-size:13.5px;line-height:1.45;color:var(--mute);padding-left:10px;border-left:2px solid var(--line)}
+.legend li b{color:var(--ink);font-weight:600}
 .fit{margin:10px 0 4px;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);font-size:14px;line-height:1.45}
 .fit.ok{background:color-mix(in srgb,var(--v2) 10%,transparent)}
 .fit p{margin:0 0 6px}.fit p:last-child{margin-bottom:0}.fit .btn{margin-top:4px}
@@ -423,7 +428,7 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
 .tempo{gap:5px}
 .tempo .eq{display:none}
 .tempo input{width:50px;padding:6px 5px}
-.pos{font-size:12px}
+.pos{font-size:11.5px;line-height:1.15;max-height:3.45em}
 .player .upd{padding:0 10px}.player .upd span{display:none}
 .supd span{display:none}.supd{padding:7px 10px}
 /* intestazione bassa anche col telefono in orizzontale */
@@ -441,6 +446,23 @@ pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-
   textarea,select,input:not([type=checkbox]):not([type=radio]):not([type=file]){font-size:16px!important}
   html{touch-action:manipulation}
   .sheet,.player,.stabs,.shead{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+}
+/* telefono stretto (iPhone SE): l'intestazione del pannello resta su una riga, Ascolta solo con l'icona;
+   in alto «Editor» senza «della melodia»; la barra d'ascolto resta di una riga (senza la scritta della posizione:
+   la nota che suona è già evidenziata in partitura) */
+@media(max-width:360px){
+  .shead{font-size:16px;gap:6px}
+  .shead .acts{gap:6px}
+  .shead #sheetPlay .lbl{display:none}
+  .shead #sheetPlay svg{margin-right:0}
+  .shead .btn.small{padding:7px 10px}
+  .topacts .xl{display:none}
+}
+@media(max-width:380px){
+  .player{column-gap:6px;padding-left:8px;padding-right:8px}
+  .player .pos{display:none}
+  .player .upd{margin-left:auto}
+  .tempo input{width:46px}
 }
 @media(prefers-reduced-motion:reduce){.toast{transition:none}.spanels{transition:none}html.panel-on .spanels{animation:none}}
 /* editor della melodia */
@@ -601,7 +623,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
     <h1>Armonizzatore SATB</h1>
     <p>Melodia e accordi dentro, quattro voci miste fuori: raddoppi corretti, niente quinte e ottave parallele, ogni sezione nella sua estensione.</p>
   </div>
-  <div class="topacts"><button type="button" class="btn" id="openEd2">✎ Editor della melodia</button><div class="parts" aria-hidden="true"><span style="background:var(--p0)">S</span><span style="background:var(--p1)">C</span><span style="background:var(--p2)">T</span><span style="background:var(--p3)">B</span></div></div>
+  <div class="topacts"><button type="button" class="btn" id="openEd2" aria-label="Editor della melodia">✎ Editor<span class="xl"> della melodia</span></button><div class="parts" aria-hidden="true"><span style="background:var(--p0)">S</span><span style="background:var(--p1)">C</span><span style="background:var(--p2)">T</span><span style="background:var(--p3)">B</span></div></div>
 </header>
 
 <div class="wrap">
@@ -659,7 +681,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <label class="f inl" for="nStrofe"><span>Quante strofe</span>
         <select id="nStrofe"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
       </label>
-      <div class="strofe" id="strofe" role="group" aria-label="Colore, melodia e stile di ogni strofa"></div>
+      <div class="strofe" id="strofe" role="group" aria-label="Colore, carattere, melodia, stile e bassi di ogni strofa"></div>
       <label class="f inl" id="padRow" for="padSyl" hidden><span>Vocale degli accordi tenuti</span>
         <select id="padSyl"><option>Uh</option><option>Oh</option><option>Ah</option><option>Mm</option><option value="">nessuna</option></select>
       </label>
@@ -670,11 +692,36 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p class="hint" id="strofeHint"></p>
       <p><button type="button" class="btn small" id="plan">Proponi un piano per le strofe</button></p>
       <details class="legend">
-        <summary>Che cosa cambiano colori, stili e carattere</summary>
-        <p class="hint"><b>Semplice</b>: gli accordi come li hai scritti, nessuna idea armonica. <b>Leggero</b>: note di passaggio, la voce vicina alla melodia a terze parallele e al più un tocco di colore ogni otto battute (sesta o nona, quarta e sesta o ritardo alla cadenza) e una linea: un passaggio cromatico in una voce, un basso walking o un basso walking cromatico. <b>Colorito</b>: tocchi di colore e linee ogni quattro battute. <b>Ricco</b>: in più dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno, e ritardi nelle voci. <b>Molto ricco</b>: due idee ogni quattro battute. <b>Audace</b>: anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni, cromatismi nelle voci. Ogni colore propone solo le idee adatte a sé; le puoi togliere tutte o una per una, e quelle tolte non vengono rimpiazzate.</p>
-        <p class="hint"><b>Insieme</b>: tutte le voci cantano le sillabe con la melodia. <b>Tenuti</b>: le altre voci tengono l'accordo su una vocale finché cambia.</p>
-        <p class="hint"><b>Carattere</b>, dal coro classico al canto popolare. <b>Classico</b>: le regole del coro classico (niente quinte e ottave parallele, la sensibile sale). <b>Terze</b>: la voce vicina alla melodia la segue a terze (o seste) nella scala, nota per nota, anche dove la terza non è nell'accordo; sulle note lunghe e alla fine torna nell'accordo. Con il colore <b>Semplice</b>, dove la melodia è una nota dell'accordo la seconda voce ci sta anche lei (sul Do di un accordo di Fa canta La o Fa, non Mi); negli altri colori può aggiungere colore, ma mai mezzo tono sopra una nota dell'accordo. Con lo stile <b>Tenuti</b> la seconda voce canta le parole con la melodia e le altre tengono l'accordo, come spesso nei cori popolari. In tutti e tre i livelli popolari il basso canta una linea, come negli arrangiamenti per coro popolare presi a modello: fondamentale dove cambia l'accordo, poi per grado (dal colore Leggero anche con note di passaggio); la voce interna tiene la nota finché l'accordo non cambia. <b>Popolare</b>: in più quinte e ottave parallele tollerate (la verifica le segnala come volute), la sensibile libera e, con la melodia ai soprani, i tenori col basso. <b>A orecchio</b>: terze quasi sempre e una voce che canta la melodia all'ottava (i tenori sotto i soprani, i bassi sotto i tenori), come si canta a orecchio.</p>
-        <p class="hint"><b>Armonia sotto o sopra la melodia</b> compare quando nella scheda Coro si tolgono delle voci (per esempio solo una seconda voce): per ogni strofa le voci rimaste cantano tutte sotto la melodia o tutte sopra.</p>
+        <summary>Che cosa cambiano i menu di ogni strofa</summary>
+        <h3>Colore: quante idee armoniche</h3>
+        <ul>
+          <li><b>Semplice</b>: gli accordi come li hai scritti, nessuna idea armonica.</li>
+          <li><b>Leggero</b>: note di passaggio, la voce vicina alla melodia a terze parallele; ogni otto battute al più un tocco di colore (nona o settima, quarta e sesta o ritardo alla cadenza) e una linea (passaggio cromatico in una voce, basso walking, anche cromatico).</li>
+          <li><b>Colorito</b>: tocchi di colore e linee ogni quattro battute.</li>
+          <li><b>Ricco</b>: in più le seste aggiunte (prima suonano poco popolari), dominanti secondarie, sottodominante minore, diminuite di passaggio, linee cromatiche, cadenza d'inganno, ritardi nelle voci.</li>
+          <li><b>Molto ricco</b>: due idee ogni quattro battute.</li>
+          <li><b>Audace</b>: anche ♭VI–♭VII, sostituzione di tritono, tonicizzazioni, cromatismi nelle voci.</li>
+        </ul>
+        <p class="hint">Ogni colore propone solo le idee adatte a sé; le puoi togliere tutte o una per una, e quelle tolte non vengono rimpiazzate.</p>
+        <h3>Carattere: dal coro classico al canto popolare</h3>
+        <ul>
+          <li><b>Classico</b>: le regole del coro classico (niente quinte e ottave parallele, la sensibile sale).</li>
+          <li><b>Terze</b>: la voce vicina alla melodia la segue a terze (o seste) nella scala, nota per nota; sulle note lunghe e alla fine torna nell'accordo. In <b>Semplice</b>, dove la melodia è una nota dell'accordo, ci sta anche lei (sul Do di un accordo di Fa canta La o Fa, non Mi); negli altri colori può aggiungere colore, ma mai mezzo tono sopra una nota dell'accordo.</li>
+          <li><b>Popolare</b>: in più quinte e ottave parallele tollerate (il controllo le elenca come volute), la sensibile libera e, con la melodia ai soprani, i tenori col basso.</li>
+          <li><b>A orecchio</b>: terze quasi sempre e una voce che canta la melodia all'ottava (i tenori sotto i soprani, i bassi sotto i tenori).</li>
+        </ul>
+        <p class="hint">Nei tre livelli popolari il basso canta una linea, come negli arrangiamenti per coro popolare presi a modello: la fondamentale dove cambia l'accordo, poi per grado (da Leggero anche con note di passaggio); la voce interna tiene la nota finché l'accordo non cambia. Con lo stile Tenuti la seconda voce canta le parole con la melodia e le altre tengono l'accordo.</p>
+        <h3>Stile</h3>
+        <ul>
+          <li><b>Insieme</b>: tutte le voci cantano le sillabe con la melodia.</li>
+          <li><b>Tenuti</b>: le altre voci tengono l'accordo su una vocale finché cambia.</li>
+        </ul>
+        <h3>Bassi</h3>
+        <ul>
+          <li><b>Come le altre voci</b>: i bassi seguono lo stile della strofa.</li>
+          <li><b>Bom bom sui tempi</b>: i bassi cantano «bom» su ogni tempo (in 6/8 su ogni tempo puntato): la fondamentale quando cambia l'accordo e in battere, poi fondamentale e quinta alternate; sull'ultima nota un bom lungo. Il basso non fa walking né note di passaggio.</li>
+        </ul>
+        <p class="hint"><b>Armonia sotto o sopra la melodia</b> prende il posto di Bassi quando nella scheda Coro si tolgono delle voci (per esempio solo una seconda voce): per ogni strofa le voci rimaste cantano tutte sotto la melodia o tutte sopra.</p>
       </details>
     </section>
 

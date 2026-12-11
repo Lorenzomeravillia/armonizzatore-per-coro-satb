@@ -68,10 +68,13 @@
 
   // ---------- sezioni (strofe): voce della melodia, stile e colore di ciascuna ----------
   function secIndex(secs, t) { let k = 0; for (let i = 0; i < secs.length; i++) if (secs[i].start <= t) k = i; return k; }
+  // bom bom: i bassi battono i tempi su «bom» mentre le altre voci cantano (le parole o l'accordo tenuto); solo
+  // con il coro a quattro voci e quando i bassi non hanno la melodia
+  const bomOf = sc => !!sc.bom && !sc.red && sc.mv !== 3;
   function makeSections(song, opts) {
     const src = opts.sections && opts.sections.length ? opts.sections : [{ start: 0, end: song.end, mv: opts.melVoice, mode: opts.mode, colore: opts.colore || 0 }];
     const on = voiceSetup(opts.preset, opts.voci).on;
-    const secs = src.map(sc => Object.assign({ mv: 0, mode: 'homo', colore: 0, pos: 'sotto', pop: 0 }, sc));
+    const secs = src.map(sc => Object.assign({ mv: 0, mode: 'homo', colore: 0, pos: 'sotto', pop: 0, bom: false }, sc));
     for (const sc of secs) { sc.order = voiceOrder(sc.mv, sc.pos, on); sc.red = sc.order.length < 4; }
     secs[0].start = 0; secs[secs.length - 1].end = song.end;
     return secs;
@@ -108,7 +111,7 @@
       let rest = !ch || ch.nc;
       const sounding = melAt(song, s);
       if (sc.mode === 'homo' && !sounding) rest = true;
-      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red };
+      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red, bom: bomOf(sc) };
       if (!rest) {
         const inSpan = song.melody.filter(n => n.start < e && n.start + n.dur > s);
         if (sc.mode === 'homo') slot.ref = sounding.midi;
@@ -125,6 +128,8 @@
           slot.melMax = Math.max(...inSpan.map(n => n.midi));
         }
         if (sounding && sounding.start === s && sounding.lyric) slot.lyric = sounding.lyric;
+        // la nota della melodia all'attacco dura almeno un quarto (si sente come accordo, non come passaggio)
+        slot.refLong = !!sounding && sounding.start + sounding.dur - s >= 4;
         const endMel = melAt(song, e - 1);
         slot.lastMel = endMel ? endMel.midi : null;
       }
@@ -196,6 +201,9 @@
         // (il Mi sopra il Do di un accordo di Fa è la settima maggiore); fuori accordo solo quando lo è anche la
         // melodia, come nota di passaggio a terze con lei
         if (melIn && !slot.colore) c += 300;
+        // la sesta aggiunta (il La sopra un accordo di Do) solo dal colore Ricco: prima suona poco popolare; dove si
+        // sente come accordo (in battere o su una nota da un quarto in su), non sulle crome di passaggio a terze
+        else if (melIn && slot.colore < 2 && (slot.down || slot.refLong) && mod(x - slot.ch.root, 12) === 9) c += 300;   // colore della voce 2: Ricco
         // negli altri colori la seconda voce può aggiungere colore (il Mi su Fa), ma non una nota mezzo tono sopra
         // una nota dell'accordo o sopra il basso (il Do sull'accordo di Mi, una nona minore sopra il Si)
         else if (melIn && pcs.some(q => mod(x - q, 12) === 1)) c += 300;
@@ -239,7 +247,8 @@
     if (ch.bass != null) bassPcs = [ch.bass];
     else {
       bassPcs = [ch.root];
-      if (ctx.inv) for (const t of ch.tones) if (['third', 'fifth', 'sev'].includes(t.role)) bassPcs.push(mod(ch.root + t.iv, 12));
+      // bom bom: il basso batte la fondamentale (e la quinta in mezzo, la scrive buildVoices)
+      if (ctx.inv && !slot.bom) for (const t of ch.tones) if (['third', 'fifth', 'sev'].includes(t.role)) bassPcs.push(mod(ch.root + t.iv, 12));
     }
     const order = slot.order || [0, 1, 2, 3], red = !!slot.red;
     const lists = [0, 1, 2, 3].map(i => {
@@ -657,7 +666,7 @@
   // voce le segue a terze (o seste) diatoniche, con le sillabe della melodia quando le altre voci tengono
   // l'accordo. Se una nota uscirebbe dall'estensione o incrocerebbe la voce accanto, resta com'era.
   function popThirds(song, ctx, chain) {
-    const fifths = song.key.fifths;
+    const fifths = song.key.fifths, bset = new Set(allBars(song));
     for (const node of chain) {
       const s = node.slot;
       if (!s.pop || !s.voicing) continue;
@@ -698,10 +707,19 @@
           const bassAt = t => { const L = s.orn && s.orn[3]; if (!L) return s.voicing[3]; let m = s.voicing[3]; for (const pc of L) if (pc.t <= t) m = pc.midi; return m; };
           const b9 = y => pcs.some(q => mod(y - q, 12) === 1) || (bassAt(t) != null && mod(y - bassAt(t), 12) === 1);
           const b9b = y => bassAt(t) != null && mod(y - bassAt(t), 12) === 1;
-          if (!pcs.includes(mod(p, 12)) && (must(n) || (pcs.includes(mod(n.midi, 12)) && b9(p)) || b9b(p))) {
+          // e prima del colore Ricco niente sesta aggiunta (il La su un accordo di Do) dove la melodia è nell'accordo
+          // e si sente come accordo: in battere e sulle note da un quarto in su (sulle crome a terze resta una nota
+          // di passaggio, come nel canto a terze)
+          const six = y => s.colore < 2 && mod(y - s.ch.root, 12) === 9 && (n.dur >= 4 || bset.has(t));   // 2: Ricco
+          if (!pcs.includes(mod(p, 12)) && (must(n) || (pcs.includes(mod(n.midi, 12)) && (b9(p) || six(p))) || b9b(p))) {
             if (strict) { ok = false; break; }
-            const alt = diaThirds(ctx, n.midi, below, undefined, sc).filter(y => pcs.includes(mod(y, 12)) && y >= r[0] && y <= r[1] && !(lim != null && (below ? y <= lim : y >= lim)));
-            p = alt.length ? alt.sort((a, b) => Math.abs(a - prevP) - Math.abs(b - prevP))[0] : x;
+            const fits = y => y >= r[0] && y <= r[1] && !(lim != null && (below ? y <= lim : y >= lim));
+            const alt = diaThirds(ctx, n.midi, below, undefined, sc).filter(y => pcs.includes(mod(y, 12)) && fits(y));
+            // se né la terza né la sesta dell'accordo ci stanno, la nota dell'accordo più vicina dalla sua parte
+            // (la quinta sotto la fondamentale) invece dell'unisono con la melodia
+            const near = [];
+            if (!alt.length) for (let d = 2; d <= 9; d++) { const y = below ? n.midi - d : n.midi + d; if (pcs.includes(mod(y, 12)) && fits(y) && !b9(y)) near.push(y); }
+            p = alt.length ? alt.sort((a, b) => Math.abs(a - prevP) - Math.abs(b - prevP))[0] : near.length ? near.sort((a, b) => Math.abs(a - prevP) - Math.abs(b - prevP))[0] : x;
           }
           if (p < r[0] - 1 || p > r[1] + 1 || (lim != null && (below ? p <= lim : p >= lim))) {
             // la terza non ci sta (la melodia scende troppo, o c'è la voce vicina): su una nota breve la seconda
@@ -843,6 +861,7 @@
         if (i === s.mv || i === ps.mv || P[i] == null || C[i] == null) continue;
         if (i !== 3 && !ps.red && (ps.colore < 2 || D === 0)) continue;
         if (ps.red && String(ps.order) !== String(s.order)) continue;
+        if (i === 3 && (s.bom || ps.bom)) continue;
         if (ps.orn || (s.orn && s.orn[i])) continue;
         if (dbl(s, i) || dbl(ps, i)) continue;
         const d = C[i] - P[i], ad = Math.abs(d), dir = Math.sign(d);
@@ -1029,7 +1048,7 @@
       if (!nodes.length || nodes[0].slot.start > ws || nodes[nodes.length - 1].slot.end !== e) continue;
       let ok = nodes.every((nd, k) => k === 0 || (!nd.afterRest && nodes[k - 1].slot.end === nd.slot.start));
       const mv = fs.mv;
-      ok = ok && mv !== 3 && nodes.every(nd => nd.slot.mv === mv && nd.slot.voicing[3] != null) && fs.voicing[3] != null;
+      ok = ok && mv !== 3 && nodes.every(nd => nd.slot.mv === mv && nd.slot.voicing[3] != null && !nd.slot.bom) && fs.voicing[3] != null && !fs.bom;
       if (!ok) continue;
       const times = Array.from({ length: n }, (_, j) => ws + j * beat);
       const ndAt = t => t >= e ? fs : (nodes.find(nd => nd.slot.start <= t && t < nd.slot.end) || nodes[0]).slot;
@@ -1085,8 +1104,10 @@
         // raddoppi all'ottava, come negli arrangiamenti presi a modello: in Popolare, con la melodia ai soprani, i
         // tenori cantano la linea del basso un'ottava sopra (dove l'accordo è completo anche senza di loro); a
         // orecchio una voce canta la melodia all'ottava (i tenori sotto i soprani, i bassi sotto i tenori)
-        sl.dblB = sl.pop === 2 && !sl.red && sl.mv === 0;
+        sl.dblB = sl.pop === 2 && !sl.red && sl.mv === 0 && !sl.bom;
         sl.dblV = sl.pop === 3 && !sl.red ? ({ 0: 2, 2: 3, 3: 2 })[sl.mv] : undefined;
+        // con il bom bom i bassi battono i tempi: niente note di passaggio né melodia raddoppiata nel basso
+        if (sl.bom) { sl.passOk = false; if (sl.dblV === 3) sl.dblV = undefined; }
         pr = sl;
       }
     }
@@ -1140,7 +1161,7 @@
     popDouble(song, ctx, chain);
     if (opts.ornaments !== false) ornament(song, ctx, chain);
     analyse(song, ctx, chain, warnings, secs);
-    let voices = buildVoices(song, slots, opts, secs);
+    let voices = buildVoices(song, slots, opts, secs, ctx.ranges);
     for (let round = 0; round < 60; round++) {
       const bad = ornParallels(voices, slots);
       if (!bad) break;
@@ -1148,7 +1169,7 @@
       if (ln && ln.voice === +bad.v) dropLine(ln);
       else if (+bad.v === bad.s.ornPop && bad.s.ornAlts && bad.s.ornAlts.length) bad.s.orn[bad.v] = bad.s.ornAlts.shift();
       else delete bad.s.orn[bad.v];
-      voices = buildVoices(song, slots, opts, secs);
+      voices = buildVoices(song, slots, opts, secs, ctx.ranges);
     }
     for (const r of lines) delete r.slots;
     // le voci che cantano in almeno una strofa (le altre restano mute e non si mostrano)
@@ -1169,10 +1190,15 @@
         const tone = p => (ch.tones.find(t => mod(ch.root + t.iv, 12) === mod(p, 12)) || {}).role;
         // nel carattere popolare, su una nota di passaggio della melodia (con la seconda voce a terze, e a orecchio
         // la melodia raddoppiata) l'accordo resta senza terza per un momento: si sente così anche nei cori popolari
-        const passing = s.pop && s.ref != null && !T.chordPcs(ch, true).includes(mod(s.ref, 12));
+        // (o su una croma in levare dove è la seconda voce a passare, a terze con la melodia)
+        const j2 = secondOf(s);
+        const passing = s.pop && s.ref != null && (!T.chordPcs(ch, true).includes(mod(s.ref, 12)) ||
+          (!s.down && !s.refLong && j2 != null && v[j2] != null && !T.chordPcs(ch, true).includes(mod(v[j2], 12))));
         // e (Popolare, a orecchio) con la melodia sulla settima o sulla nona la seconda voce a terze prende la quinta
         // o la settima: l'accordo senza terza è voluto, come negli arrangiamenti presi a modello
-        const color = s.pop >= 2 && s.ref != null && ['sev', 'sixth', 'ext'].includes(tone(s.ref));
+        // e lo stesso fuori dal battere, quando è la seconda voce a terze (o seste) con la melodia a uscire dall'accordo
+        const color = s.pop >= 2 && s.ref != null && (['sev', 'sixth', 'ext'].includes(tone(s.ref)) ||
+          (!s.down && j2 != null && v[j2] != null && !T.chordPcs(ch, true).includes(mod(v[j2], 12)) && [3, 4, 8, 9].includes(Math.abs(s.ref - v[j2]) % 12)));
         if (!s.red) { if (color) warnings.push({ kind: 'info', t: s.start, msg: 'Accordo «' + ch.sym + '» senza terza (voluto: carattere popolare)' }); else if (!passing) warnings.push({ kind: 'warn', t: s.start, msg: 'Accordo «' + ch.sym + '» senza terza' }); }
         else if (s.relax < 2 && !(hv.length === 1 && ['sev', 'sixth', 'ext'].includes(tone(v[hv[0]])))) warnings.push({ kind: 'info', t: s.start, msg: 'Accordo «' + ch.sym + '» senza terza: la suona l\'accompagnamento' });
       }
@@ -1208,13 +1234,14 @@
     for (const w of warnings) w.pos = posLabel(song, w.t);
   }
 
-  function buildVoices(song, slots, opts, secs) {
+  function buildVoices(song, slots, opts, secs, ranges) {
     const fifths = song.key.fifths;
     const voices = [[], [], [], []];
     for (let i = 0; i < 4; i++) {
       const out = voices[i];
       const rest = (s, d) => { const prev = out[out.length - 1]; if (prev && prev.midi == null && prev.start + prev.dur === s) prev.dur += d; else out.push({ start: s, dur: d, midi: null }); };
       for (const sc of secs) {
+        if (i === 3 && bomOf(sc)) { bomBass(song, slots, sc, voices, rest, ranges); continue; }
         if (sc.mv === i) {
           // la melodia, con il suo ritmo
           let t = sc.start;
@@ -1255,6 +1282,66 @@
       }
     }
     return voices;
+  }
+
+  // ---------- bom bom: i bassi battono i tempi su «bom» ----------
+  // un «bom» per tempo (in 6/8 per tempo puntato, in 2/2 per minima; nei tempi in ottavi uno per battuta), e uno
+  // dove cambia l'accordo: la fondamentale in battere e al cambio d'accordo, in mezzo la quinta (sotto se ci sta,
+  // se no sopra, se no l'ottava) alternata con la fondamentale, come l'«um-pa» dei cori popolari. La quinta si
+  // lascia (resta la fondamentale) se farebbe quinte o ottave parallele con un'altra voce o la incrocerebbe
+  function bomBass(song, slots, sc, voices, rest, ranges) {
+    const out = voices[3], fifths = song.key.fifths, beat = beatLen(song), bl = barLen(song);
+    const pulse = beat >= 4 ? beat : bl, bars = allBars(song), bset = new Set(bars), r = ranges ? ranges[3] : [36, 64];
+    // la griglia dei tempi riparte da ogni stanghetta (battute irregolari e levare)
+    const pts = new Set();
+    bars.forEach((b0, k) => { const b1 = k + 1 < bars.length ? bars[k + 1] : Math.max(song.end, b0 + bl); for (let t = b0; t < b1 - 1e-6; t += pulse) pts.add(t); });
+    const up = t => [0, 1, 2].map(v => { const e = voices[v].find(x => x.start <= t && t < x.start + x.dur); return e && e.midi != null ? e.midi : null; });
+    const own = slots.filter(s => s.start >= sc.start && s.start < sc.end);
+    // gli attacchi: dove cambia l'accordo, dopo una pausa, e su ogni tempo
+    const atk = [];
+    let prevS = null;
+    for (const s of own) {
+      if (s.rest || !s.voicing || s.voicing[3] == null) { atk.push({ t: s.start, s, rest: true }); prevS = null; continue; }
+      const fresh = !prevS || s.chg || prevS.ch.sym !== s.ch.sym;
+      if (fresh || pts.has(s.start)) atk.push({ t: s.start, s, fresh: fresh || bset.has(s.start) });
+      // sull'ultimo accordo della strofa un «bom» lungo
+      if (!s.last) for (const t of pts) if (t > s.start && t < s.end) atk.push({ t, s, fresh: bset.has(t) });
+      prevS = s;
+    }
+    atk.sort((a, b) => a.t - b.t);
+    const uniq = atk.filter((a, k) => k === 0 || a.t !== atk[k - 1].t);
+    // le note: fondamentale sugli attacchi «nuovi», poi quinta e fondamentale alternate
+    let k = 0, last = null;
+    const parallel = (b0, b1, t) => {
+      if (b0 == null) return false;
+      const P = up(t - 1e-3), C = up(t);
+      return P.some((p, v) => { const c = C[v]; if (p == null || c == null || p === c || b0 === b1) return false; const a = Math.abs(p - b0) % 12, b = Math.abs(c - b1) % 12; return (a === 0 || a === 7) && a === b && Math.sign(c - p) === Math.sign(b1 - b0); });
+    };
+    const notes = uniq.map((a, j) => {
+      if (a.rest) { last = null; k = 0; return null; }
+      const root = a.s.voicing[3];
+      if (a.fresh) k = 0; else k++;
+      let m = root;
+      if (k % 2 === 1) {
+        const fi = a.s.ch.tones.find(t => t.role === 'fifth'), fpc = mod(a.s.ch.root + (fi ? fi.iv : 7), 12);
+        const cand = [];
+        for (let p = root - 1; p >= root - 9; p--) if (mod(p, 12) === fpc) { cand.push(p); break; }
+        for (let p = root + 1; p <= root + 9; p++) if (mod(p, 12) === fpc) { cand.push(p); break; }
+        cand.push(root - 12, root + 12);
+        const ten = up(a.t)[2];
+        const nxt = uniq[j + 1];
+        m = cand.find(p => p >= r[0] && p <= r[1] && (ten == null || p < ten) && !parallel(last, p, a.t) &&
+          !(nxt && !nxt.rest && parallel(p, nxt.s.voicing[3], nxt.t))) || root;   // dopo la quinta torna la fondamentale
+      }
+      last = m;
+      return m;
+    });
+    uniq.forEach((a, j) => {
+      const end = j + 1 < uniq.length ? uniq[j + 1].t : sc.end;
+      if (a.rest) { rest(a.t, end - a.t); return; }
+      out.push({ start: a.t, dur: end - a.t, midi: notes[j], spell: T.spellInChord(notes[j], a.s.ch, fifths), lyric: { text: 'bom', syl: 'single' }, bom: true });
+    });
+    if (!uniq.length) rest(sc.start, sc.end - sc.start);
   }
 
   function transposeSong(song, k) {
