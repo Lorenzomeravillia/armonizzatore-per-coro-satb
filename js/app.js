@@ -1220,17 +1220,45 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const pos = E.posLabel(st.song, chs.t), multi = st.arr && st.arr.sections.length > 1;
     if (sym != null && chs.cur && !idea && sym === chs.cur.ch.sym) { chClose(); return; }
     const cl = P.parseChordLine($('chords').value, base);
-    let list = cl.chords;
+    let list = cl.chords, back = null;
     // togliere un accordo di un'idea spegne l'idea: torna quello scritto
     if (sym != null || !idea) list = list.filter(c => Math.abs(c.start - tb) > 1e-6);
     if (sym != null) {
       let ch = T.parseChord(sym);
       if (tr) ch = T.transposeChord(ch, -tr, base.key.fifths);
+      // l'accordo che suonava qui (scritto qui o che continuava da prima): se il nuovo andrebbe oltre la battuta,
+      // alla battuta dopo torna quello di prima (cambiare un accordo vale per la sua battuta, come una cadenza
+      // d'inganno); «Tienilo anche dopo» lo fa continuare fino all'accordo scritto dopo
+      const before = cl.chords.filter(c => c.start <= tb + 1e-6).pop();
+      const barEnd = E.allBars(base).find(x => x > tb + 1e-6), next = list.find(c => c.start > tb + 1e-6);
+      if (before && !before.ch.nc && barEnd != null && barEnd < base.end - 1e-6 && (!next || next.start > barEnd + 1e-6) && before.ch.sym !== ch.sym)
+        back = { start: barEnd, ch: before.ch };
       list.push({ start: tb, ch });
+      if (back) list.push(back);
       list.sort((a, b) => a.start - b.start);
     }
     if (idea) st.opts.choices[idea] = false;
     chClose();
+    chWrite(base, list);
+    const where = multi ? ', in tutte le strofe' : '';
+    if (back) {
+      const backSym = fmtSym(tr ? T.transposeChord(back.ch, tr, st.song.key.fifths).sym : back.ch.sym);
+      const backPos = E.posLabel(st.song, chs.t - tb + back.start);
+      toastAct('Accordo ' + fmtSym(sym) + ' a ' + pos + where + '; ' + backPos.replace(/^batt\./, 'dalla batt.') + ' torna ' + backSym, 'Tienilo anche dopo', () => {
+        const b2 = baseSong();
+        if (!b2) return;
+        const cur = P.parseChordLine($('chords').value, b2).chords;
+        chWrite(b2, cur.filter(c => !(Math.abs(c.start - back.start) < 1e-6 && c.ch.sym === back.ch.sym)));
+        toast(fmtSym(sym) + ' continua fino all\'accordo scritto dopo', 3200);
+      });
+      return;
+    }
+    toast(sym != null ? 'Accordo ' + fmtSym(sym) + ' a ' + pos + where
+      : idea ? 'Tolta l\'idea armonica a ' + pos + ': torna l\'accordo scritto'
+      : 'Tolto l\'accordo a ' + pos + where, 3200);
+  }
+  // scrive gli accordi (tempi del brano di partenza) nella riga degli accordi e, nella scheda ABC, nell'ABC
+  function chWrite(base, list) {
     const src = Object.assign({}, base, { chords: list });
     if (st.tab === 'abc') {
       const K = S.sketch, doc = K.fromSong(src, list.map(c => ({ start: c.start, sym: c.ch.sym })));
@@ -1241,9 +1269,6 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     }
     $('chords').value = list.length ? P.formatChordLine(src) : '';
     save(); run();
-    toast(sym != null ? 'Accordo ' + fmtSym(sym) + ' a ' + pos + (multi ? ', in tutte le strofe' : '')
-      : idea ? 'Tolta l\'idea armonica a ' + pos + ': torna l\'accordo scritto'
-      : 'Tolto l\'accordo a ' + pos + (multi ? ', in tutte le strofe' : ''), 3200);
   }
   {
     const inp = $('chIn');

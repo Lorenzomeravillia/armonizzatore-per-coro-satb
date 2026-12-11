@@ -2,7 +2,8 @@
 // scritta a mano, anche all'italiana) o toglierla; tenendo premuto nella riga delle sigle sopra una nota se ne
 // aggiunge una. La modifica va nella riga degli accordi e nell'ABC e vale per tutte le strofe; con il brano
 // trasportato la sigla scelta si legge nella tonalità della partitura; un accordo di un'idea armonica, tolto,
-// spegne l'idea. In più: scrivendo nel pannello sul telefono il pannello diventa la pagina (niente posizione
+// spegne l'idea. Cambiare (o aggiungere) un accordo vale per la sua battuta: se l'accordo di prima continuava,
+// alla battuta dopo torna (come per una cadenza d'inganno), e l'avviso ha «Tienilo anche dopo». In più: scrivendo nel pannello sul telefono il pannello diventa la pagina (niente posizione
 // fissa, che su iPhone spostava il cursore) e finito di scrivere tutto torna allo stesso punto.
 const { chromium, devices } = require('playwright');
 const path = require('path');
@@ -76,13 +77,20 @@ const saved = (o) => ({ v: 1, tab: 'abc', abc: ABC, chords: null, opts: opts(o),
     await tap('#chChips button[aria-label^="Bm "]'); await sleep(1300);
     b = await bar();
     if (b.open) err(name + ': la barra resta aperta dopo la scelta');
-    eq(await line(), '| | Bm | | G | | | A7 | D |', name + ': riga degli accordi dopo Bm');
-    eq(await abcChords(), '"Bm""G""A7""D"', name + ': accordi nell\'ABC dopo Bm');
+    // il Re continuava nella battuta 2: lì torna
+    eq(await line(), '| | Bm | D | G | | | A7 | D |', name + ': riga degli accordi dopo Bm (alla battuta 2 torna D)');
+    eq(await abcChords(), '"Bm""D""G""A7""D"', name + ': accordi nell\'ABC dopo Bm');
     let toastTxt = await page.evaluate(() => document.getElementById('toast').textContent);
-    eq(toastTxt, 'Accordo Bm a batt. 1, in tutte le strofe', name + ': avviso dopo il cambio');
+    eq(toastTxt, 'Accordo Bm a batt. 1, in tutte le strofe; dalla batt. 2 torna D Tienilo anche dopo', name + ': avviso dopo il cambio');
     // le due strofe hanno lo stesso accordo: nella seconda la sigla è ancora Bm
     const both = await page.evaluate(() => SATB._st.song.chords.filter(c => c.ch.sym === 'Bm').map(c => c.start));
     eq(both.length, 2, name + ': Bm in tutte e due le strofe');
+    // «Tienilo anche dopo»: il Si minore continua fino al Sol
+    await tap('#toast.show .tact'); await sleep(1300);
+    eq(await line(), '| | Bm | | G | | | A7 | D |', name + ': Tienilo anche dopo');
+    eq(await abcChords(), '"Bm""G""A7""D"', name + ': accordi nell\'ABC con Bm tenuto');
+    toastTxt = await page.evaluate(() => document.getElementById('toast').textContent);
+    eq(toastTxt, 'Bm continua fino all\'accordo scritto dopo', name + ': avviso dopo Tienilo anche dopo');
 
     // ---------- dalla seconda strofa, su un punto vuoto: si aggiunge, scritto all'italiana ----------
     let spot = await page.evaluate(() => {
@@ -135,13 +143,36 @@ const saved = (o) => ({ v: 1, tab: 'abc', abc: ABC, chords: null, opts: opts(o),
     toastTxt = await page.evaluate(() => document.getElementById('toast').textContent);
     eq(toastTxt, 'Tolto l\'accordo a batt. 2, in tutte le strofe', name + ': avviso dopo Togli');
 
+    // ---------- un accordo nuovo a metà della battuta 3: alla battuta 4 torna il Sol, che continuava ----------
+    const spot3 = async () => {
+      await page.evaluate(() => SATB._st.map.find(q => q.v === 0 && !q.rest && q.t === 24).els[0].scrollIntoView({ block: 'center' }));
+      await sleep(350);
+      return page.evaluate(() => {
+        const S = SATB._st, it = S.map.find(q => q.v === 0 && !q.rest && q.t === 24), sy = S.systems[it.sys];
+        const top = Math.min(...[...document.querySelectorAll('#score .abcjs-staff.abcjs-l' + sy.line)].map(e => e.getBoundingClientRect().top));
+        const r = it.els[0].getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: top - 12 };
+      });
+    };
+    spot = await spot3();
+    await hold(spot.x, spot.y);
+    b = await bar();
+    eq(b.pos, 'Nuovo accordo · batt. 3 (2° tempo)', name + ': nuovo accordo a metà della battuta 3');
+    await tap('#chChips button[aria-label^="Em "]'); await sleep(1300);
+    const mid = await page.evaluate(() => SATB._st.song.chords.filter(c => c.start >= 18 && c.start < 34).map(c => c.ch.sym + '@' + c.start));
+    eq(mid, ['G@18', 'Em@24', 'G@26'], name + ': Em a metà battuta, poi torna G');
+    toastTxt = await page.evaluate(() => document.getElementById('toast').textContent);
+    eq(toastTxt, 'Accordo Em a batt. 3 (2° tempo), in tutte le strofe; dalla batt. 4 torna G Tienilo anche dopo', name + ': avviso del nuovo accordo');
+
     // ---------- brano trasportato: la sigla si legge nella tonalità della partitura ----------
     await load({ transpose: 2 });
     c = await chordAt(0);
     eq(c.txt, 'E', name + ': prima sigla trasportata');
     await hold(c.x, c.y);
     await tap('#chChips button[aria-label^="A "]'); await sleep(1300); // IV di Mi
-    eq(await line(), '| | G | | G | | | A7 | D |', name + ': nella riga resta la tonalità originale (G = IV di Re)');
+    eq(await line(), '| | G | D | G | | | A7 | D |', name + ': nella riga resta la tonalità originale (G = IV di Re), e alla battuta 2 torna D');
+    toastTxt = await page.evaluate(() => document.getElementById('toast').textContent);
+    eq(toastTxt, 'Accordo A a batt. 1, in tutte le strofe; dalla batt. 2 torna E Tienilo anche dopo', name + ': nell\'avviso l\'accordo che torna è nella tonalità della partitura');
     const shown = await page.evaluate(() => SATB._st.song.chords[0].ch.sym);
     eq(shown, 'A', name + ': in partitura A');
 
