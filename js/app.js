@@ -51,7 +51,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
 
   const toastEl = $('toast');
   let toastT = 0;
-  function toast(s) { toastEl.textContent = s; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), 2600); }
+  function toast(s, ms) { toastEl.textContent = s; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('show'), ms || 2600); }
 
   // ---------- stato salvato ----------
   // ciò che serve per rifare l'armonizzazione (va anche nell'archivio condiviso); la vista resta di chi guarda
@@ -1779,15 +1779,40 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }
 
   // ---------- file ----------
+  // che file è: dal contenuto (i primi byte), poi dal nome. iOS non conosce .abc e .mxl, quindi lì si può scegliere
+  // qualunque file e il tipo si riconosce qui; un PDF o una foto dello spartito si dicono, invece di finire nell'ABC
+  async function fileKind(f) {
+    const head = new Uint8Array(await f.slice(0, 1024).arrayBuffer());
+    const b4 = String.fromCharCode(...head.slice(0, 4)), name = f.name || '';
+    if (b4 === 'MThd') return 'mid';
+    if (b4 === 'PK\x03\x04') return /\.(zip)$/i.test(name) ? 'zip' : 'mxl';
+    if (b4 === '%PDF') return 'pdf';
+    if ((head[0] === 0xFF && head[1] === 0xD8) || b4 === '\x89PNG' || b4 === 'GIF8' || String.fromCharCode(...head.slice(4, 8)) === 'ftyp') return 'img';
+    if (head.includes(0)) return null;
+    const txt = new TextDecoder().decode(head).replace(/^\uFEFF/, '');
+    if (/<score-(partwise|timewise)|<!DOCTYPE score-/i.test(txt) || (/^\s*<\?xml/.test(txt) && /\.(musicxml|xml)$/i.test(name))) return 'xml';
+    if (/^[ \t]*[XTMLKQCPVw]:/m.test(txt) || /\.(abc|txt)$/i.test(name)) return 'abc';
+    if (/\.(mid|midi)$/i.test(name)) return 'mid';
+    return null;
+  }
   async function loadFile(f) {
-    unlink();
     const name = f.name;
+    let kind = null;
+    try { kind = await fileKind(f); } catch (e) { kind = null; }
+    if (kind !== 'mid' && kind !== 'mxl' && kind !== 'xml' && kind !== 'abc') {
+      const why = kind === 'pdf' ? 'è un PDF' : kind === 'img' ? 'è un\'immagine' : kind === 'zip' ? 'è un archivio ZIP' : 'non è un file di musica che so leggere';
+      const msg = '«' + name + '» ' + why + ': servono un MIDI, un MusicXML o un ABC.' + (kind === 'pdf' || kind === 'img' ? ' Uno spartito in PDF o in foto va prima trascritto.' : '');
+      $('fileName').textContent = msg;
+      toast(msg, 6000);
+      return;
+    }
+    unlink();
     st.fileName = name;
     $('fileName').textContent = 'File: ' + name;
     $('midiSel').hidden = true; $('partSel').hidden = true;
     try {
-      if (/\.(mid|midi|mxl|musicxml|xml)$/i.test(name)) setTab('file');
-      if (/\.(mid|midi)$/i.test(name)) {
+      if (kind !== 'abc') setTab('file');
+      if (kind === 'mid') {
         st.mid = P.readMIDI(await f.arrayBuffer()); st.xml = null;
         const g = P.guessTracks(st.mid);
         const opt = (t) => (t.name || 'Traccia ' + (t.index + 1)) + ' · ' + t.notes.length + ' note';
@@ -1802,9 +1827,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         mel.value = String(g.melody); chs.value = String(g.chords);
         $('midiSel').hidden = false;
         fromMidi();
-      } else if (/\.(mxl)$/i.test(name)) {
+      } else if (kind === 'mxl') {
         st.xml = await P.unzipMXL(await f.arrayBuffer()); st.mid = null; fromXml(true);
-      } else if (/\.(musicxml|xml)$/i.test(name)) {
+      } else if (kind === 'xml') {
         st.xml = await f.text(); st.mid = null; fromXml(true);
       } else {
         $('abc').value = await f.text(); setTab('abc'); st.fileSong = null; runSoon(0); return;
@@ -1941,6 +1966,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('openEdLyr').addEventListener('click', () => openEditor(false, 'edLyr'));
 
   $('example').addEventListener('click', () => { unlink(); $('abc').value = EXAMPLE; st.abcFor = null; st.abcChordSig = null; st.opts.transpose = 0; st.seed = 0; st.pendingNew = true; runSoon(0); });
+  // su iPhone e iPad il filtro dei tipi ingrigisce i file .abc e .mxl (tipi che iOS non conosce): lì niente filtro
+  if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) $('file').removeAttribute('accept');
   $('file').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); e.target.value = ''; });
   const drop = $('drop');
   drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
