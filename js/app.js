@@ -1781,8 +1781,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // ---------- file ----------
   // che file è: dal contenuto (i primi byte), poi dal nome. iOS non conosce .abc e .mxl, quindi lì si può scegliere
   // qualunque file e il tipo si riconosce qui; un PDF o una foto dello spartito si dicono, invece di finire nell'ABC
+  // lettura del file anche dove Blob.arrayBuffer e Blob.text mancano (Safari prima di iOS 14)
+  const readBuf = b => b.arrayBuffer ? b.arrayBuffer() : new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsArrayBuffer(b); });
+  const readText = b => b.text ? b.text() : new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ko(r.error); r.readAsText(b); });
   async function fileKind(f) {
-    const head = new Uint8Array(await f.slice(0, 1024).arrayBuffer());
+    const head = new Uint8Array(await readBuf(f.slice(0, 1024)));
     const b4 = String.fromCharCode(...head.slice(0, 4)), name = f.name || '';
     if (b4 === 'MThd') return 'mid';
     if (b4 === 'PK\x03\x04') return /\.(zip)$/i.test(name) ? 'zip' : 'mxl';
@@ -1797,6 +1800,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }
   async function loadFile(f) {
     const name = f.name;
+    $('fileName').textContent = 'Apro «' + name + '»…';
     let kind = null;
     try { kind = await fileKind(f); } catch (e) { kind = null; }
     if (kind !== 'mid' && kind !== 'mxl' && kind !== 'xml' && kind !== 'abc') {
@@ -1813,7 +1817,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     try {
       if (kind !== 'abc') setTab('file');
       if (kind === 'mid') {
-        st.mid = P.readMIDI(await f.arrayBuffer()); st.xml = null;
+        st.mid = P.readMIDI(await readBuf(f)); st.xml = null;
         const g = P.guessTracks(st.mid);
         const opt = (t) => (t.name || 'Traccia ' + (t.index + 1)) + ' · ' + t.notes.length + ' note';
         const mel = $('melTrack'), chs = $('chordTrack');
@@ -1828,11 +1832,11 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         $('midiSel').hidden = false;
         fromMidi();
       } else if (kind === 'mxl') {
-        st.xml = await P.unzipMXL(await f.arrayBuffer()); st.mid = null; fromXml(true);
+        st.xml = await P.unzipMXL(await readBuf(f)); st.mid = null; fromXml(true);
       } else if (kind === 'xml') {
-        st.xml = await f.text(); st.mid = null; fromXml(true);
+        st.xml = await readText(f); st.mid = null; fromXml(true);
       } else {
-        $('abc').value = await f.text(); setTab('abc'); st.fileSong = null; runSoon(0); return;
+        $('abc').value = await readText(f); setTab('abc'); st.fileSong = null; runSoon(0); return;
       }
     } catch (e) {
       st.fileSong = null;

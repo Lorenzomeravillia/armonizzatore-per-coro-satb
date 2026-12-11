@@ -64,6 +64,15 @@ w: len-te o-gnun si par-tì.
     await put('note.bin', Uint8Array.from([1, 2, 0, 3, 4]));
     s = await state();
     if (!/non è un file di musica che so leggere/.test(s.file)) err(name, 'file sconosciuto', s.file);
+    // Safari vecchio (prima di iOS 14): senza Blob.arrayBuffer e Blob.text si legge con FileReader
+    await page.evaluate(() => { delete Blob.prototype.arrayBuffer; delete Blob.prototype.text; });
+    await page.click('#example').catch(() => {}); await sleep(800);
+    await put('o-gorizia.abc', GORIZIA);
+    s = await state();
+    if (!/^Mi minore/.test(s.facts) || s.mel !== 39) err(name, 'ABC senza Blob.text', JSON.stringify(s));
+    await put('prova.mid', Uint8Array.from(ex.mid));
+    s = await state();
+    if (!s.midi || s.file !== 'File: prova.mid') err(name, 'MIDI senza Blob.arrayBuffer', JSON.stringify(s));
     for (const e of errs) err(name, 'pageerror:', e);
     console.log(name, 'ok:', JSON.stringify({ accept: accept && accept.slice(0, 30) }));
     await ctx.close();
