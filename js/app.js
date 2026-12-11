@@ -94,8 +94,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function setSheet(on) {
     const h = document.documentElement, was = sheetOn();
     on = !!on && narrow();
+    if (!on) typingOff();
     h.classList.toggle('panel-on', on);
-    if (!on) h.classList.remove('typing');
     coverVars();
     if (on && !was) sheetW = closer(() => { sheetW = null; setSheet(false); });
     if (!on && sheetW) { const w = sheetW; sheetW = null; w.destroy(); }
@@ -120,12 +120,30 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     h.setProperty('--tb', $('stabs').offsetHeight + 'px');
     h.setProperty('--bb', $('side').offsetHeight + 'px');
   }
-  // scrivendo nel pannello (ABC, accordi) sul telefono: il pannello prende lo spazio sopra la tastiera
+  // scrivendo nel pannello (ABC, accordi) sul telefono il pannello diventa la pagina: il resto si nasconde e il
+  // campo resta nel flusso normale, che è il caso che iPhone gestisce bene (cursore al posto giusto, la pagina
+  // scorre da sola per tenerlo sopra la tastiera). Un pannello fisso spostato dietro alla tastiera, come prima,
+  // su iPhone disegnava il cursore una riga e mezza più in basso di dove finivano le lettere.
+  // Finito di scrivere tutto torna com'era, allo stesso punto della pagina e del pannello.
   const TYPE_SEL = 'textarea, input[type=text], input[type=number]';
-  function vvSync() {
-    const vv = window.visualViewport, h = document.documentElement.style;
-    if (!vv) return;
-    h.setProperty('--vvt', vv.offsetTop + 'px'); h.setProperty('--vvh', vv.height + 'px');
+  let typingAt = null;
+  const typing = () => document.documentElement.classList.contains('typing');
+  function typingOn(el) {
+    const h = document.documentElement;
+    if (h.classList.contains('typing')) return;
+    typingAt = { y: window.scrollY, box: $('spanels').scrollTop };
+    h.classList.add('typing');
+    // il campo in alto nello schermo, con sopra il suo titolo: la tastiera copre la parte bassa
+    const r = el.getBoundingClientRect();
+    window.scrollTo(0, Math.max(0, window.scrollY + r.top - 64));
+  }
+  function typingOff() {
+    const h = document.documentElement;
+    if (!h.classList.contains('typing')) return;
+    h.classList.remove('typing');
+    const at = typingAt; typingAt = null;
+    if (st.redraw) { st.redraw = false; drawScore(); }
+    if (at) { $('spanels').scrollTop = at.box; window.scrollTo(0, at.y); }
   }
   const DIFF_HINT = [
     'Salti piccoli, niente note cromatiche raggiunte per salto, tensioni sempre preparate, pochi abbellimenti.',
@@ -546,6 +564,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // Con "Adatta" lo zoom si sceglie perché nello schermo stiano sistemi interi, almeno due.
   function drawScore() {
     if (!st.song || !st.res) return;
+    // scrivendo nel pannello (telefono) la partitura è nascosta e non si può misurare: si ridisegna dopo
+    if (typing()) { st.redraw = true; return; }
     let z = effZoom();
     let crowd = renderAt(z);
     if (!crowd) return;
@@ -563,6 +583,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     st.zoomNow = z; viewUi();
     sysBoxes = null; fol.sys = -1;
     if (lyr.open) lyrMark(false);
+    if (chs.open) chMark(false);
     if (!synth.playing) showCue();
   }
   // disegna; se un sistema esce dal bordo o ha le sillabe attaccate, le sue battute contano di più e si reimpagina
@@ -761,6 +782,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const tp = tap; tap = null;
     if (!tp || e.pointerId !== tp.id || !st.res) return;
     if (performance.now() - tp.t > 700 || Math.abs(window.scrollY - tp.sy) > 3 || Math.hypot(e.clientX - tp.x, e.clientY - tp.y) > 10) return;
+    // con la barra di un accordo aperta un tocco sulla partitura la chiude e basta
+    if (chs.open) { chClose(); return; }
     const it = itemAt(e.clientX, e.clientY, e.target);
     // una sillaba del testo: si corregge lì (le note si toccano per ascoltare da lì)
     const hit = lyrHit(e.target, it);
@@ -768,6 +791,35 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (it) play(it.t);
   });
   scoreEl.addEventListener('click', () => { if (lyr.open && performance.now() - lyr.at < 600) $('lyrIn').focus(); });
+  // tocco lungo (o tasto destro) su una sigla o nella riga delle sigle: la barra dell'accordo
+  const LONG_MS = 480;
+  let press = null;
+  const pressEnd = () => { if (press) { clearTimeout(press.timer); press = null; } };
+  function longHit(x, y, target) {
+    const hit = chordHit(x, y, target);
+    if (!hit) return false;
+    tap = null; chs.pressAt = performance.now();
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) { /* niente vibrazione */ }
+    chOpen(hit);
+    return true;
+  }
+  scoreEl.addEventListener('pointerdown', e => {
+    pressEnd();
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0) || !st.res) return;
+    if (e.pointerType !== 'mouse' && performance.now() - fol.lastUserScroll < 160) return;
+    const x = e.clientX, y = e.clientY, target = e.target;
+    press = { id: e.pointerId, x, y, timer: setTimeout(() => { press = null; if (!pinch) longHit(x, y, target); }, LONG_MS) };
+  });
+  scoreEl.addEventListener('pointermove', e => { if (press && e.pointerId === press.id && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) pressEnd(); });
+  scoreEl.addEventListener('pointerup', pressEnd);
+  scoreEl.addEventListener('pointercancel', pressEnd);
+  scoreEl.addEventListener('touchstart', e => { if (e.touches.length > 1) pressEnd(); }, { passive: true });
+  scoreEl.addEventListener('contextmenu', e => {
+    // il tocco lungo di Android manda anche questo: l'accordo è già aperto
+    if (performance.now() - chs.pressAt < 1500) { e.preventDefault(); return; }
+    pressEnd();
+    if (longHit(e.clientX, e.clientY, e.target)) e.preventDefault();
+  });
 
   // ---------- testo dalla partitura ----------
   // Un tocco su una sillaba apre una barra con la sillaba da correggere; Invio, spazio o › passano alla nota dopo,
@@ -808,6 +860,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     return 'batt. ' + (E.hasPickup(st.song) ? b : b + 1);
   }
   function lyrOpen(k, j) {
+    if (chs.open) chClose();
     if (lyr.open) lyrCommit();
     // si corregge a musica ferma: riparte dal punto in cui era
     if (synth.playing) pause();
@@ -941,6 +994,220 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('lyrPrev').addEventListener('click', () => { lyrCommit(); lyrGo(-1); });
     $('lyrNext').addEventListener('click', () => lyrGo(1, lyrCommit()));
     $('lyrClose').addEventListener('click', lyrClose);
+  }
+
+  // ---------- accordi dalla partitura ----------
+  // Tenendo premuto su una sigla si apre una barra per cambiarla o toglierla; tenendo premuto nella riga delle sigle,
+  // dove non ce n'è una, se ne aggiunge una sopra la nota più vicina. Gli accordi nuovi vanno nella riga degli
+  // accordi e, scrivendo in ABC, anche nell'ABC (come quando si torna dall'editor): valgono per tutte le strofe.
+  // Un accordo che viene da un'idea armonica, cambiato o tolto, spegne quell'idea.
+  const chs = { open: false, t: 0, tb: 0, cur: null, own: false, at: 0, pressAt: 0, w: null, mark: null };
+  // l'evento (nota o pausa, in qualsiasi voce) del sistema disegnato nella riga l più vicino in orizzontale a x
+  function itemNear(l, x) {
+    const sy = st.systems.find(q => q.line === l);
+    if (!sy) return null;
+    let best = null, bd = Infinity;
+    for (const it of sy.items) {
+      const e = it.els[0]; if (!e) continue;
+      const r = e.getBoundingClientRect(); if (!r.width) continue;
+      const d = Math.abs((r.left + r.right) / 2 - x);
+      if (d < bd - 0.5 || (Math.abs(d - bd) <= 0.5 && it.t < best.t)) { bd = d; best = it; }
+    }
+    return best;
+  }
+  // le sigle disegnate col loro tempo: sono nello stesso ordine degli accordi del brano (riga per riga, da sinistra)
+  function chordMarks() {
+    const lineOf = e => +(((e.getAttribute('class') || '').match(/abcjs-l(\d+)/) || [0, 0])[1]);
+    const ms = [...scoreEl.querySelectorAll('text.abcjs-chord')].filter(e => e.textContent.trim())
+      .map(e => ({ el: e, l: lineOf(e), r: e.getBoundingClientRect() }));
+    ms.sort((a, b) => a.l - b.l || a.r.left - b.r.left);
+    const cs = st.song ? st.song.chords : [];
+    if (ms.length === cs.length) ms.forEach((m, i) => { m.t = cs[i].start; });
+    else for (const m of ms) { const it = itemNear(m.l, (m.r.left + m.r.right) / 2); m.t = it ? it.t : null; }
+    return ms.filter(m => m.t != null);
+  }
+  // scala del disegno e cima del primo rigo di un sistema (la riga delle sigle sta appena sopra)
+  function svgScale() {
+    const svg = scoreEl.querySelector('svg'), vb = svg && svg.viewBox && svg.viewBox.baseVal;
+    return vb && vb.width ? svg.getBoundingClientRect().width / vb.width : 1;
+  }
+  function staffTop(l) {
+    let top = Infinity;
+    for (const e of scoreEl.querySelectorAll('.abcjs-staff.abcjs-l' + l)) { const r = e.getBoundingClientRect(); if (r.height) top = Math.min(top, r.top); }
+    return isFinite(top) ? top : null;
+  }
+  // che cosa c'è sotto il dito: una sigla, o un punto della riga delle sigle (il tempo della nota più vicina)
+  function chordHit(x, y, target) {
+    if (!st.song || !st.res || !st.arr) return null;
+    const ms = chordMarks();
+    const el = target && target.closest ? target.closest('.abcjs-chord') : null;
+    let m = el ? ms.find(q => q.el === el) || null : null;
+    if (!m) {
+      let bd = 12;
+      for (const q of ms) {
+        const d = Math.hypot(Math.max(q.r.left - x, 0, x - q.r.right), Math.max(q.r.top - y, 0, y - q.r.bottom));
+        if (d < bd) { bd = d; m = q; }
+      }
+    }
+    if (m) return { t: m.t };
+    const sc = svgScale();
+    for (const sy of st.systems) {
+      const top = staffTop(sy.line);
+      if (top == null || y > top - 2 || y < top - 40 * sc) continue;
+      const it = itemNear(sy.line, x);
+      if (it) return { t: it.t };
+    }
+    return null;
+  }
+  // dove segnare l'accordo scelto: la sua sigla, o il posto sopra la nota dove andrà
+  function chRect(t) {
+    const m = chordMarks().find(q => Math.abs(q.t - t) < 1e-6);
+    if (m) return { l: m.r.left, r: m.r.right, t: m.r.top, b: m.r.bottom };
+    const it = st.map.find(q => Math.abs(q.t - t) < 1e-6 && q.els[0] && q.els[0].getBoundingClientRect().width);
+    if (!it) return null;
+    const sy = st.systems[it.sys], top = sy ? staffTop(sy.line) : null, sc = svgScale();
+    if (top == null) return null;
+    const r = it.els[0].getBoundingClientRect(), cx = (r.left + r.right) / 2;
+    return { l: cx - 11 * sc, r: cx + 11 * sc, t: top - 28 * sc, b: top - 8 * sc };
+  }
+  function chMark(scroll) {
+    if (chs.mark) { chs.mark.remove(); chs.mark = null; }
+    if (!chs.open) return;
+    const q = chRect(chs.t);
+    if (!q) return;
+    const base = wrapEl.getBoundingClientRect();
+    const d = document.createElement('i');
+    d.className = 'lyrmark' + (chs.cur ? '' : ' nuovo');
+    d.style.left = (q.l - base.left - 6).toFixed(1) + 'px'; d.style.top = (q.t - base.top - 5).toFixed(1) + 'px';
+    d.style.width = (q.r - q.l + 12).toFixed(1) + 'px'; d.style.height = (q.b - q.t + 10).toFixed(1) + 'px';
+    wrapEl.appendChild(d); chs.mark = d;
+    if (scroll) {
+      const vv = window.visualViewport, top = (vv ? vv.offsetTop : 0) + playerH() + 8;
+      const bot = (vv ? vv.offsetTop + vv.height : window.innerHeight) - $('chBar').offsetHeight - 12;
+      if (q.t - 5 < top || q.b + 5 > bot) window.scrollBy({ top: (q.t + q.b) / 2 - (top + bot) / 2, behavior: 'instant' });
+    }
+  }
+  function chPlace() {
+    if (!chs.open) return;
+    const vv = window.visualViewport;
+    $('chBar').style.bottom = (vv ? Math.max(0, window.innerHeight - (vv.offsetTop + vv.height)) : 0) + 'px';
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', chPlace); visualViewport.addEventListener('scroll', chPlace); }
+  // la sigla scritta a mano: iniziale maiuscola (am7 → Am7) e anche i nomi italiani (Lam7 → Am7, Sib → Bb)
+  const IT_ROOT = { do: 'C', re: 'D', mi: 'E', fa: 'F', sol: 'G', la: 'A', si: 'B' };
+  function readSym(v) {
+    v = String(v || '').trim().replace(/\s+/g, '');
+    if (!v) return null;
+    const en = v[0].toUpperCase() + v.slice(1), ch = T.parseChord(en);
+    if (ch && !ch.unknown) return ch;
+    const m = /^(do|re|mi|fa|sol|la|si)(.*)$/i.exec(v);
+    if (m) { const c2 = T.parseChord(IT_ROOT[m[1].toLowerCase()] + m[2]); if (c2 && !c2.unknown) return c2; }
+    return ch;
+  }
+  function chOpen(hit) {
+    if (lyr.open) lyrClose();
+    if (synth.playing) pause();
+    const k = st.arr.sections.findIndex(q => hit.t >= q.start - 1e-6 && hit.t < q.end);
+    const base = baseSong();
+    if (k < 0 || !base) return;
+    const tb = hit.t - st.arr.sections[k].start;
+    const cl = P.parseChordLine($('chords').value, base);
+    chs.open = true; chs.t = hit.t; chs.tb = tb; chs.at = performance.now();
+    chs.cur = st.song.chords.find(c => Math.abs(c.start - hit.t) < 1e-6) || null;
+    chs.own = cl.chords.some(c => Math.abs(c.start - tb) < 1e-6) || !!(chs.cur && chs.cur.idea);
+    if (!chs.w) chs.w = closer(() => { chs.w = null; chClose(); });
+    const sym = chs.cur ? chs.cur.ch.sym : '';
+    $('chIn').value = sym;
+    $('chPos').textContent = (chs.cur ? 'Accordo' : 'Nuovo accordo') + ' · ' + E.posLabel(st.song, hit.t);
+    $('chDel').disabled = !chs.own;
+    $('chDel').title = chs.own ? '' : 'Qui l\'accordo continua quello di prima: cambialo dove comincia';
+    const box = $('chChips');
+    box.innerHTML = '';
+    for (const [s, deg] of S.sketch.palette(st.song.key)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = '<span></span><small></small>';
+      b.firstChild.textContent = fmtSym(s); b.lastChild.textContent = deg;
+      b.setAttribute('aria-label', s + ' (' + deg + ')');
+      b.setAttribute('aria-pressed', String(s === sym));
+      b.addEventListener('click', () => chApply(s));
+      box.appendChild(b);
+    }
+    chHintSet();
+    $('chBar').hidden = false;
+    document.documentElement.classList.add('chopen');
+    chPlace(); chMark(true);
+    // con il mouse si scrive subito; sul telefono la tastiera si apre solo toccando la casella
+    if (!coarse.matches) { const inp = $('chIn'); inp.focus({ preventScroll: true }); inp.select(); }
+  }
+  function chHintSet(err) {
+    const h = $('chHint'), n = st.arr ? st.arr.sections.length : 1;
+    h.className = 'hint' + (err ? ' warn' : '');
+    h.textContent = err || ((chs.cur && chs.cur.idea ? 'Viene da un\'idea armonica: cambiandolo o togliendolo l\'idea si spegne. ' : '')
+      + (coarse.matches ? 'Tocca' : 'Scegli') + ' una sigla o scrivila' + (n > 1 ? '; vale per tutte le strofe.' : '.'));
+  }
+  function chClose() {
+    if (!chs.open) return;
+    chs.open = false;
+    if (chs.w) { const w = chs.w; chs.w = null; w.destroy(); }
+    $('chBar').hidden = true;
+    document.documentElement.classList.remove('chopen');
+    $('chIn').blur();
+    if (chs.mark) { chs.mark.remove(); chs.mark = null; }
+  }
+  function chCommit() {
+    if (!chs.open) return;
+    const v = $('chIn').value.trim(), shown = chs.cur ? chs.cur.ch.sym : '';
+    if (v === shown) { chClose(); return; }
+    if (!v) { if (chs.own) chApply(null); else chClose(); return; }
+    const ch = readSym(v);
+    if (!ch) { chHintSet('«' + v + '» non è una sigla: per esempio C, Am, G7, F/A, Dsus4 o, all\'italiana, Do, Lam, Sol7.'); return; }
+    if (ch.unknown) { chHintSet('In «' + v + '» non capisco «' + ch.unknown + '».'); return; }
+    chApply(ch.sym);
+  }
+  // sym: la sigla come si legge in partitura (nella tonalità trasportata); null: togliere l'accordo
+  function chApply(sym) {
+    if (!chs.open) return;
+    const base = baseSong();
+    if (!base) { chClose(); return; }
+    const tb = chs.tb, idea = chs.cur && chs.cur.idea, tr = st.opts.transpose || 0;
+    const pos = E.posLabel(st.song, chs.t), multi = st.arr && st.arr.sections.length > 1;
+    if (sym != null && chs.cur && !idea && sym === chs.cur.ch.sym) { chClose(); return; }
+    const cl = P.parseChordLine($('chords').value, base);
+    let list = cl.chords;
+    // togliere un accordo di un'idea spegne l'idea: torna quello scritto
+    if (sym != null || !idea) list = list.filter(c => Math.abs(c.start - tb) > 1e-6);
+    if (sym != null) {
+      let ch = T.parseChord(sym);
+      if (tr) ch = T.transposeChord(ch, -tr, base.key.fifths);
+      list.push({ start: tb, ch });
+      list.sort((a, b) => a.start - b.start);
+    }
+    if (idea) st.opts.choices[idea] = false;
+    chClose();
+    const src = Object.assign({}, base, { chords: list });
+    if (st.tab === 'abc') {
+      const K = S.sketch, doc = K.fromSong(src, list.map(c => ({ start: c.start, sym: c.ch.sym })));
+      const tempo = +$('tempo').value;
+      if (tempo) doc.tempo = tempo;
+      $('abc').value = K.toABC(doc).abc;
+      st.abcFor = null; st.abcChordSig = null;
+    }
+    $('chords').value = list.length ? P.formatChordLine(src) : '';
+    save(); run();
+    toast(sym != null ? 'Accordo ' + fmtSym(sym) + ' a ' + pos + (multi ? ', in tutte le strofe' : '')
+      : idea ? 'Tolta l\'idea armonica a ' + pos + ': torna l\'accordo scritto'
+      : 'Tolto l\'accordo a ' + pos + (multi ? ', in tutte le strofe' : ''), 3200);
+  }
+  {
+    const inp = $('chIn');
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); chCommit(); }
+      else if (e.key === 'Escape') { e.preventDefault(); chClose(); }
+    });
+    inp.addEventListener('input', () => { if ($('chHint').classList.contains('warn')) chHintSet(); });
+    $('chClose').addEventListener('click', chCommit);
+    $('chDel').addEventListener('click', () => chApply(null));
   }
 
   // ---------- riepilogo, controlli, tessiture ----------
@@ -1148,7 +1415,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('rew').innerHTML = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><rect x="3.5" y="4" width="2.4" height="12" rx=".8"/><path d="M16.5 4v12L7 10z"/></svg>';
   const audible = v => synth.solo >= 0 ? synth.solo === v : !synth.mute[v];
   const coarse = matchMedia('(pointer: coarse)');
-  const idleHint = () => (coarse.matches ? 'Tocca' : 'Clicca') + (compact() ? ' una nota: parte da lì' : ' una nota per ascoltare da lì, una sillaba per correggerla');
+  const idleHint = () => (coarse.matches ? 'Tocca' : 'Clicca') + (compact() ? ' una nota: parte da lì' : ' una nota per ascoltare da lì, una sillaba per correggerla; tieni premuto su una sigla per cambiarla');
   // note accese: solo quelle delle voci che si sentono davvero. Le note sono già colorate per voce,
   // quindi si accendono con un segno giallo da evidenziatore dietro testa, gambo e sillaba.
   let litItems = [], litCls = 'on';
@@ -1352,6 +1619,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }
   // how: 'show' = solo se non si vede; 'turn' = anche quando è l'ultimo sistema intero in vista; 'top' = sempre in alto
   function followTo(k, how) {
+    if (typing()) return; // scrivendo nel pannello la partitura è nascosta: la pagina non si muove
     const f = frame(), r = targetBox(k, f);
     if (!r) return;
     const fits = r.height <= f.bottom - f.top;
@@ -2032,7 +2300,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const head = document.querySelector('.shead'), box = $('spanels');
     let id = null, y0 = 0, t0 = 0, dy = 0;
     head.addEventListener('pointerdown', e => {
-      if (!sheetOn() || document.documentElement.classList.contains('typing') || e.target.closest('button')) return;
+      if (!sheetOn() || typing() || e.target.closest('button')) return;
       id = e.pointerId; y0 = e.clientY; t0 = performance.now(); dy = 0;
       head.setPointerCapture(id); box.style.transition = 'none';
     });
@@ -2058,12 +2326,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   qualEl.addEventListener('click', () => { setSheet(false); $('checksBox').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' }); });
   $('sheetClose').addEventListener('click', () => { setSheet(false); $('tb' + st.view.panel).focus({ preventScroll: true }); });
   $('spanels').addEventListener('focusin', e => {
-    if (narrow() && coarse.matches && e.target.matches && e.target.matches(TYPE_SEL)) { vvSync(); document.documentElement.classList.add('typing'); }
+    if (narrow() && coarse.matches && sheetOn() && e.target.matches && e.target.matches(TYPE_SEL)) typingOn(e.target);
   });
+  // si esce un po' dopo: un tocco su un pulsante del pannello arriva prima che la pagina cambi sotto il dito
   $('spanels').addEventListener('focusout', () => {
-    setTimeout(() => { const a = document.activeElement; if (!(a && $('spanels').contains(a) && a.matches(TYPE_SEL))) document.documentElement.classList.remove('typing'); }, 0);
+    setTimeout(() => { const a = document.activeElement; if (!(a && $('spanels').contains(a) && a.matches(TYPE_SEL))) typingOff(); }, 120);
   });
-  if (window.visualViewport) { visualViewport.addEventListener('resize', vvSync); visualViewport.addEventListener('scroll', vvSync); }
   new ResizeObserver(coverVars).observe($('side'));
   addEventListener('resize', () => { if (!narrow() && sheetOn()) setSheet(false); coverVars(); });
   document.addEventListener('keydown', e => {
