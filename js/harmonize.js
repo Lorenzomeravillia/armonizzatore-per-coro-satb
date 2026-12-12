@@ -74,7 +74,7 @@
   function makeSections(song, opts) {
     const src = opts.sections && opts.sections.length ? opts.sections : [{ start: 0, end: song.end, mv: opts.melVoice, mode: opts.mode, colore: opts.colore || 0 }];
     const on = voiceSetup(opts.preset, opts.voci).on;
-    const secs = src.map(sc => Object.assign({ mv: 0, mode: 'homo', colore: 0, pos: 'sotto', pop: 0, bom: false }, sc));
+    const secs = src.map(sc => Object.assign({ mv: 0, mode: 'homo', colore: 0, pos: 'sotto', pop: 0, bom: false, inno: false }, sc));
     for (const sc of secs) { sc.order = voiceOrder(sc.mv, sc.pos, on); sc.red = sc.order.length < 4; }
     secs[0].start = 0; secs[secs.length - 1].end = song.end;
     return secs;
@@ -111,7 +111,7 @@
       let rest = !ch || ch.nc;
       const sounding = melAt(song, s);
       if (sc.mode === 'homo' && !sounding) rest = true;
-      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red, bom: bomOf(sc) };
+      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red, bom: bomOf(sc), inno: !!sc.inno && !sc.red };
       if (!rest) {
         const inSpan = song.melody.filter(n => n.start < e && n.start + n.dur > s);
         if (sc.mode === 'homo') slot.ref = sounding.midi;
@@ -417,26 +417,34 @@
       else if (role === 'third') d = minorish ? 2 : 6;
       else if (role === 'sev') d = 25;
       else d = 12;
+      // Inno: nel primo rivolto si raddoppia volentieri anche la terza (la nota del basso), nel secondo la quinta
+      if (slot.inno && v[3] != null && +k === mod(v[3], 12) && (role === 'third' || role === 'fifth')) d = role === 'third' && !minorish ? 1 : 0;
       if (+k === lt && isDom) d += 30;
       else if (role === 'third' && dom7) d += 25; // terza delle dominanti secondarie: è una sensibile
-      c += d * (n - 1) + (n >= 3 ? 15 * (n - 2) : 0);
+      // Inno: la fondamentale triplicata, senza quinta, va bene (la sensibile che sale alla tonica)
+      c += d * (n - 1) + (n >= 3 ? (slot.inno && role === 'root' ? 5 : 15) * (n - 2) : 0);
     }
     const bassNote = v[3];
     if (bassNote != null && ch.bass == null) {
       const t = T.toneOfPc(ch, mod(bassNote, 12));
-      if (t && t.role === 'third') c += 5;
-      else if (t && t.role === 'fifth') c += 22;
+      if (t && t.role === 'third') c += slot.inno ? INNO.third : 5;
+      // Inno: la quarta e sesta di cadenza (la I in un tempo forte prima della V che va alla I)
+      else if (t && t.role === 'fifth') c += slot.c64 ? -INNO.c64 : 22;
       else if (t && t.role === 'sev') c += 14;
+      // Inno: l'accordo finale con la fondamentale al basso (negli inni 97 volte su 100)
+      if (slot.inno && slot.last && (!t || t.role !== 'root')) c += 60;
     }
     for (let i = 0; i < 4; i++) {
       if (i === slot.mv || v[i] == null) continue;
       const d = v[i] - ctx.centers[i];
-      c += (i === 3 ? 0.04 : 0.06) * d * d;
+      c += (i === 3 ? 0.04 : slot.inno ? INNO.center : 0.06) * d * d;
     }
     const g01 = v[0] != null && v[1] != null ? v[0] - v[1] : 0, g12 = v[1] != null && v[2] != null ? v[1] - v[2] : 0;
     if (g01 > 7) c += (g01 - 7) * 0.8;
     if (g12 > 7) c += (g12 - 7) * 0.6;
-    for (let i = 0; i < 3; i++) if (v[i] != null && v[i] === v[i + 1] && !(dT && i === 2)) c += 10;
+    // Inno: le voci di sopra strette (contralti a una terza, quarta o sesta dai soprani, tenori entro l'ottava)
+    if (slot.inno) { if (g01 > INNO.gap) c += (g01 - INNO.gap) * INNO.gapW; if (g12 > INNO.gap) c += (g12 - INNO.gap) * INNO.gapW; }
+    for (let i = 0; i < 3; i++) if (v[i] != null && v[i] === v[i + 1] && !(dT && i === 2)) c += slot.inno && i === 0 ? 3 : 10;
     if (m != null && !T.chordPcs(ch, true).includes(mod(m, 12))) {
       for (let i = 0; i < 4; i++) {
         if (i === slot.mv || v[i] == null) continue;
@@ -482,6 +490,30 @@
   }
 
   const perfect = x => x % 12 === 0 || x % 12 === 7;
+  // ---------- Inno ----------
+  // misurato su 321 inni a quattro voci dell'Open Hymnal (pubblico dominio): voci di sopra strette, il basso che
+  // va per grado con i rivolti, la quarta e sesta di cadenza e quelle di passaggio, sul basso fermo o con il basso
+  // che salta alla quinta sullo stesso accordo, la sensibile che sale anche nelle voci interne
+  const INNO = { center: 0.035, gap: 9, gapW: 1.5, lead: 7, third: 4, c64: 10, step: 1.5, arp: 10, ped: 12, passIn: 7, passOut: 7, leapOut: 6 };
+  function innoBass(P, C, ps, s) {
+    const b0 = P[3], b1 = C[3];
+    if (b0 == null || b1 == null || !s.ch || !ps.ch || s.ch.nc || ps.ch.nc) return 0;
+    const role = (ch, b) => { if (ch.bass != null) return null; const t = T.toneOfPc(ch, mod(b, 12)); return t ? t.role : null; };
+    const r0 = role(ps.ch, b0), r1 = role(s.ch, b1), ad = Math.abs(b1 - b0), same = ps.ch.sym === s.ch.sym;
+    let c = 0;
+    // il basso va per grado dove cambia l'accordo
+    if (!same && ad >= 1 && ad <= 2) c -= INNO.step;
+    // quarta e sesta: sullo stesso accordo dopo la fondamentale, sul basso fermo, di passaggio
+    if (r1 === 'fifth' && !s.c64) {
+      if (same && r0 === 'root') c -= INNO.arp;
+      else if (!same && ad === 0 && !s.down) c -= INNO.ped;
+      else if (!same && ad >= 1 && ad <= 2 && !s.down) c -= INNO.passIn;
+    }
+    // e se ne va per grado
+    if (r0 === 'fifth' && !ps.c64 && !same) c += ad >= 1 && ad <= 2 ? -INNO.passOut : ad > 2 ? INNO.leapOut : 0;
+    return c;
+  }
+
   // difficoltà: 0 facile, 1 media, 2 impegnativa
   function transCost(ctx, P, C, prevSlot, slot, afterRest) {
     let c = 0;
@@ -519,6 +551,7 @@
     const lm = prevSlot.lastMel != null && P[mvA] != null ? prevSlot.lastMel : null;
     const pv = i => (i === mvA && lm != null ? lm : P[i]);
     if (slot.pop && !slot.red) c += popLine(ctx, P, C, prevSlot, slot, pv(mvA));
+    if (slot.inno && prevSlot.inno) c += innoBass(P, C, prevSlot, slot);
     for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
       const pi = pv(i), pj = pv(j);
       if (pi == null || pj == null || C[i] == null || C[j] == null) continue;
@@ -570,7 +603,7 @@
       if ((pr === 7 || pr === 11) && (cr === 0 || cr === 9)) {
         for (let i = 0; i < (slot.red ? 4 : 3); i++) {
           if (skip(i)) continue;
-          if (mod(P[i], 12) === lt && C[i] - P[i] !== 1) c += (i === 0 ? 12 : 4) * lw;
+          if (mod(P[i], 12) === lt && C[i] - P[i] !== 1) c += (i === 0 ? 12 : slot.inno ? INNO.lead : 4) * lw;
         }
       } else if (mod(cc.root - pc.root, 12) === 5 && pc.tones.some(t => t.role === 'third' && t.iv === 4) && pc.tones.some(t => t.role === 'sev' && t.iv === 10)) {
         // dominante secondaria: la sua terza sale di semitono
@@ -1083,6 +1116,34 @@
     rep.ok = false; rep.why = 'parallele';
   }
 
+  // Inno: la I (accordo perfetto, senza basso scritto) seguita dalla V (o V7) che va alla I in battere: dal suo
+  // tempo forte (il battere o la metà della battuta) e per al più mezza battuta (o due tempi) negli inni è in
+  // quarta e sesta due volte su tre. Se la I comincia prima, in un tempo debole, la quarta e sesta arriva sul
+  // tempo forte
+  function innoCad(song, ctx, slots) {
+    const bl = barLen(song), beat = beatLen(song), bars = new Set(allBars(song));
+    const strong = t => { if (bars.has(t)) return true; const b0 = [...bars].filter(b => b <= t).pop(); return [12, 16, 24, 32].includes(bl) && (t - b0) * 2 === bl; };
+    const segs = [];
+    for (const sl of slots) {
+      if (sl.rest) { segs.push(null); continue; }
+      const g = segs[segs.length - 1];
+      if (g && !sl.chg && g.end === sl.start) { g.slots.push(sl); g.end = sl.end; }
+      else segs.push({ ch: sl.ch, sec: sl.sec, start: sl.start, end: sl.end, slots: [sl] });
+    }
+    const tonic = ctx.tonic;
+    const plainTriad = ch => ch && !ch.nc && ch.bass == null && ch.tones.some(t => t.role === 'third') && !ch.tones.some(t => ['sev', 'sixth', 'ext', 'sus'].includes(t.role) || (t.role === 'fifth' && t.altered));
+    for (let k = 0; k + 2 < segs.length; k++) {
+      const g = segs[k], h = segs[k + 1], n = segs[k + 2];
+      if (!g || !h || !n || !g.slots[0].inno || g.sec !== h.sec || h.sec !== n.sec || h.start !== g.end || n.start !== h.end) continue;
+      if (!plainTriad(g.ch) || g.ch.root !== tonic) continue;
+      const lim = Math.max(2 * beat, bl / 2), from = g.slots.find(sl => strong(sl.start) && g.end - sl.start <= lim);
+      if (!from) continue;
+      const hq = h.ch && !h.ch.nc && h.ch.bass == null && mod(h.ch.root - tonic, 12) === 7 && h.ch.tones.some(t => t.role === 'third' && t.iv === 4);
+      if (!hq || !n.ch || n.ch.nc || n.ch.root !== tonic || !bars.has(n.start)) continue;
+      for (const sl of g.slots) if (sl.start >= from.start) sl.c64 = true;
+    }
+  }
+
   function harmonize(song, opts) {
     opts = Object.assign({ mode: 'homo', melVoice: 0, preset: 'amatoriale', inv: true, ext: false, seed: 0, padSyl: 'Uh', diff: 1, colore: 0 }, opts || {});
     const vs = voiceSetup(opts.preset, opts.voci), preset = vs.preset;
@@ -1111,6 +1172,7 @@
         pr = sl;
       }
     }
+    innoCad(song, ctx, slots);
     const warnings = [];
     let nPlay = 0;
     for (const sl of slots) if (!sl.rest) nPlay++;
@@ -1374,5 +1436,5 @@
     return best;
   }
 
-  S.engine = { harmonize, walkLine, buildSlots, makeSections, voiceSetup, voiceOrder, keyScale, transposeSong, suggestTranspose, PRESETS, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
+  S.engine = { harmonize, walkLine, buildSlots, makeSections, voiceSetup, voiceOrder, keyScale, transposeSong, suggestTranspose, PRESETS, INNO, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
 })(globalThis.SATB = globalThis.SATB || {});

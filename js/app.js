@@ -162,7 +162,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     for (let i = 0; i < 3; i++) $('diff' + i).setAttribute('aria-pressed', String(i === d));
     $('diffHint').textContent = DIFF_HINT[d];
   }
-  const COLORI = A.LEVELS, CARATTERI = ['Classico', 'Terze', 'Popolare', 'A orecchio'], MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']], BASSI = [['', 'Come le altre voci'], ['bom', 'Bom bom sui tempi']], POSIZ = [['sotto', 'Sotto'], ['sopra', 'Sopra']];
+  const COLORI = A.LEVELS, CARATTERI = [[0, 'Classico'], [4, 'Inno'], [1, 'Terze'], [2, 'Popolare'], [3, 'A orecchio']], MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']], BASSI = [['', 'Come le altre voci'], ['bom', 'Bom bom sui tempi']], POSIZ = [['sotto', 'Sotto'], ['sopra', 'Sopra']];
   function mkSelect(label, opts, val, on) {
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', label);
@@ -197,8 +197,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
           if (!x.colore && was) harmUndo(prev, (sf.length > 1 ? 'Strofa ' + (k + 1) + ' in' : 'Colore') + ' Semplice: restano gli accordi scritti, senza idee armoniche.', 'Annulla', true);
         })),
         // carattere: dal coro classico al canto popolare (la seconda voce a terze, il basso che canta una linea,
-        // poi quinte parallele e sensibile libere)
-        field('Carattere', mkSelect('Carattere' + w, CARATTERI.map((c, i) => [i, c]), x.pop | 0, v => { x.pop = +v; run(); })),
+        // poi quinte parallele e sensibile libere); Inno (valore 4, dopo Classico nel menu) è la scrittura degli inni
+        field('Carattere', mkSelect('Carattere' + w, CARATTERI, x.pop | 0, v => { x.pop = +v; run(); })),
         field('Melodia ai', mkSelect('Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; run(); })),
         field('Stile', mkSelect('Stile' + w, STILI, x.mode, v => { x.mode = v; run(); })));
       if (red) {

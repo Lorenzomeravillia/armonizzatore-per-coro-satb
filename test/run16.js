@@ -44,7 +44,7 @@ for (const name of ['maggiore', 'minore']) {
 
 // 2. le regole del bom bom su tutti i brani, stili, caratteri e colori
 let atkN = 0, fifthN = 0, rootChg = 0, chgN = 0, cross = 0, offGrid = [], noLyr = 0, lastBad = [], par = [];
-for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) for (const pop of [0, 2, 3]) for (const colore of [0, 2, 4]) {
+for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) for (const pop of [0, 2, 3, 4]) for (const colore of [0, 2, 4]) {
   const { song, res, arr } = run(name, { strofa: { colore, pop, mode, bom: true } });
   const id = name + ' ' + mode + ' pop' + pop + ' col' + colore;
   const B = res.voices[3], pulse = pulseOf(song);

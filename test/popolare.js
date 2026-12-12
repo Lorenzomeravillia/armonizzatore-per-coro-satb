@@ -73,7 +73,7 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
     await openStrofe();
     const a = await state();
     console.log(name, 'classico', JSON.stringify(a.per));
-    ok(a.sel.join() === '0,0' && a.opts.join() === 'Classico,Terze,Popolare,A orecchio', name, 'menu Carattere', JSON.stringify(a.sel), a.opts.join());
+    ok(a.sel.join() === '0,0' && a.opts.join() === 'Classico,Inno,Terze,Popolare,A orecchio', name, 'menu Carattere', JSON.stringify(a.sel), a.opts.join());
     ok(a.notes > 40, name, 'partitura', a.notes);
 
     // strofa 1 popolare: terze e basso sulla fondamentale (dove cambia l'accordo) solo lì
@@ -109,6 +109,20 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
     await pick('Carattere della strofa 1', '0');
     const e = await state();
     ok(Math.abs(e.per[0].th - a.per[0].th) < 1e-9, name, 'Classico come all\'inizio', a.per[0].th, e.per[0].th);
+
+    // Inno nella strofa 1: salvato, voci diverse dal Classico solo lì, partitura intera; tornando a Classico come prima
+    const voci = () => page.evaluate(() => { const S = SATB._st, sc = S.arr.sections; return { v: sc.map(x => JSON.stringify(S.res.voices.map(vv => vv.filter(e => e.start >= x.start && e.start < x.end).map(e => e.midi)))), rest2: JSON.stringify(S.res.voices.map(vv => vv.filter(e => e.start >= sc[1].start + 20).map(e => e.start + ':' + e.midi))), inno: sc.map(x => !!x.inno) }; });
+    const g0 = await voci();
+    await pick('Carattere della strofa 1', '4');
+    const g = await state(), g1 = await voci();
+    console.log(name, 'strofa 1 Inno', JSON.stringify(g.pop), JSON.stringify(g1.inno));
+    ok(g.pop.join() === '4,0' && g.saved.join() === '4,0' && g.sel.join() === '4,0', name, 'Inno salvato', g.pop, g.saved, g.sel);
+    // la strofa 2 resta com'era dopo la prima battuta (lì le voci ripartono dall'ultimo accordo della strofa 1)
+    ok(g1.inno.join() === 'true,false' && g1.v[0] !== g0.v[0] && g1.rest2 === g0.rest2, name, 'Inno cambia solo la strofa 1', JSON.stringify(g1.inno), g1.v[0] === g0.v[0], g1.rest2 === g0.rest2);
+    ok(g.notes > 40, name, 'partitura con Inno', g.notes);
+    await pick('Carattere della strofa 1', '0');
+    const g2 = await voci();
+    ok(g2.v.join() === g0.v.join(), name, 'da Inno a Classico come prima');
 
     // bassi «bom bom» nella strofa 2: i bassi cantano «bom» solo lì, sotto il loro rigo; resta salvato
     const bom = () => page.evaluate(() => {
