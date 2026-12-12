@@ -245,16 +245,26 @@ html.lyropen .pill{display:none}
 .strofe select{padding:8px 6px;font-size:15px}
 .fitdo{display:flex;flex-wrap:wrap;gap:6px}
 .strofe .seg button{padding:6px 4px;font-size:13.5px}
+/* voci che cantano in ogni strofa: un pulsante per sezione, colorato come la sua voce quando canta */
+.strofe .vsel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.strofe .vsel button{border:1px solid var(--line);background:var(--field);color:var(--mute);font:500 13px Inter,sans-serif;padding:5px 2px;border-radius:8px;min-height:44px;min-width:0;cursor:pointer;display:grid;justify-items:center;align-content:center;gap:1px;line-height:1.15}
+.strofe .vsel button .n{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.strofe .vsel button small{font-size:10.5px;font-weight:500;color:var(--mute)}
+.strofe .vsel button[aria-pressed=true]{color:var(--ink);font-weight:600;border-color:color-mix(in srgb,var(--vc) 65%,var(--line));background:color-mix(in srgb,var(--vc) 15%,var(--field))}
+.strofe .vsel button[aria-pressed=false] .n{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--mute) 70%,transparent)}
+.strofe .vsel button[aria-disabled=true]{cursor:default}
+.strofe .vnote{font-size:12px;color:var(--mute);margin:3px 0 0;line-height:1.3}
+@media(max-width:360px){.strofe .vsel button{font-size:12px}.strofe .vsel button small{font-size:10px}}
 @media(max-width:360px){.strofe .scard{padding:8px 8px 9px}.strofe select{padding:8px 3px 8px 5px}}
 .voci{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center}
 .voci .vh{font-size:12.5px;color:var(--mute);font-weight:500}
-.voci .chk{min-height:36px;font-size:14.5px;gap:8px}
-.voci .chk small{display:block;font-size:11.5px;color:var(--mute);line-height:1.2}
-.voci .chk input{flex:none}
+.voci .vname{min-height:36px;font-size:14.5px;display:grid;align-content:center;line-height:1.25}
+.voci .vname small{display:block;font-size:11.5px;color:var(--mute);line-height:1.2}
 .voci select{padding:7px 6px;font-size:15px}
 .voci select:disabled{opacity:.45}
 .voci select.own{font-weight:600;border-color:var(--ink)}
 .vacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.vacts .vall{flex-basis:100%;font-size:12.5px;color:var(--mute);font-weight:500;margin-top:2px}
 label.f.inl{display:flex;align-items:center;justify-content:space-between;gap:12px}
 label.f.inl select{width:auto;min-width:96px}
 details.legend{border-top:0;margin:0;padding:0}
@@ -685,7 +695,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <label class="f inl" for="nStrofe"><span>Quante strofe</span>
         <select id="nStrofe"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
       </label>
-      <div class="strofe" id="strofe" role="group" aria-label="Colore, carattere, melodia, stile e bassi di ogni strofa"></div>
+      <div class="strofe" id="strofe" role="group" aria-label="Colore, carattere, melodia, stile, voci che cantano e bassi di ogni strofa"></div>
       <label class="f inl" id="padRow" for="padSyl" hidden><span>Vocale degli accordi tenuti</span>
         <select id="padSyl"><option>Uh</option><option>Oh</option><option>Ah</option><option>Mm</option><option value="">nessuna</option></select>
       </label>
@@ -721,12 +731,19 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
           <li><b>Insieme</b>: tutte le voci cantano le sillabe con la melodia.</li>
           <li><b>Tenuti</b>: le altre voci tengono l'accordo su una vocale finché cambia.</li>
         </ul>
+        <h3>Voci che cantano</h3>
+        <ul>
+          <li><b>Tutte e quattro</b>: il coro a quattro voci.</li>
+          <li><b>Tre, bassi compresi</b> (per esempio soprani, contralti e bassi): coro a tre voci senza accompagnamento. I bassi fanno il basso, sulla fondamentale all'inizio, alla fine e dove arriva la frase; le altre voci completano l'accordo, e se manca una nota è la quinta.</li>
+          <li><b>Meno voci, o tre senza bassi</b>: voci da cantare con l'accompagnamento, che suona il basso. Le voci prendono la terza e la settima o la nota di colore, e si sceglie se cantano sotto o sopra la melodia.</li>
+        </ul>
+        <p class="hint">Chi ha la melodia canta sempre. Ogni strofa ha le sue voci: per esempio la prima a tre voci e la seconda con tutto il coro. Le estensioni delle voci si cambiano nella scheda Coro.</p>
         <h3>Bassi</h3>
         <ul>
           <li><b>Come le altre voci</b>: i bassi seguono lo stile della strofa.</li>
           <li><b>Bom bom sui tempi</b>: i bassi cantano «bom» su ogni tempo (in 6/8 su ogni tempo puntato): la fondamentale quando cambia l'accordo e in battere, poi fondamentale e quinta alternate; sull'ultima nota un bom lungo. Il basso non fa walking né note di passaggio.</li>
         </ul>
-        <p class="hint"><b>Armonia sotto o sopra la melodia</b> prende il posto di Bassi quando nella scheda Coro si tolgono delle voci (per esempio solo una seconda voce): per ogni strofa le voci rimaste cantano tutte sotto la melodia o tutte sopra.</p>
+        <p class="hint"><b>Armonia sotto o sopra la melodia</b> prende il posto di Bassi nelle strofe con le voci per l'accompagnamento (per esempio solo una seconda voce): le voci rimaste cantano tutte sotto la melodia o tutte sopra.</p>
       </details>
     </section>
 
@@ -750,9 +767,9 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       </label>
       <label class="chk" for="inv"><input type="checkbox" id="inv" checked> Rivolti automatici (basso più cantabile)</label>
       <div class="f" id="vociBox">
-        <span id="vociLbl">Voci che cantano</span>
+        <span id="vociLbl">Estensione delle voci</span>
         <div class="voci" id="voci" role="group" aria-labelledby="vociLbl"></div>
-        <div class="vacts"><button type="button" class="btn small" id="vociDuo">Solo una seconda voce (bassi)</button><button type="button" class="btn small" id="vociAll">Coro a 4 voci</button><button type="button" class="btn small" id="vociStd" hidden>Estensioni standard</button></div>
+        <div class="vacts"><button type="button" class="btn small" id="vociStd" hidden>Estensioni standard</button><span class="vall">In tutte le strofe:</span><button type="button" class="btn small" id="vociDuo">Solo una seconda voce (bassi)</button><button type="button" class="btn small" id="vociAll">Coro a 4 voci</button></div>
         <p class="hint" id="vociHint"></p>
       </div>
     </section>

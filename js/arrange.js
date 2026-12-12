@@ -176,7 +176,7 @@
         out.melody.push(m);
       }
       for (const c of song.chords) out.chords.push({ start: c.start + off, ch: c.ch });
-      secs.push({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, pos: cfg.pos === 'sopra' ? 'sopra' : 'sotto', level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, pop: (cfg.pop | 0) === 4 ? 0 : Math.max(0, Math.min(3, cfg.pop | 0)), inno: (cfg.pop | 0) === 4, bom: !!cfg.bom, shift, idx: k });
+      secs.push(Object.assign({ start: off, end: off + L, mv: cfg.mv, mode: cfg.mode, pos: cfg.pos === 'sopra' ? 'sopra' : 'sotto', level: cfg.colore | 0, colore: lvOf(cfg.colore).voice, pop: (cfg.pop | 0) === 4 ? 0 : Math.max(0, Math.min(3, cfg.pop | 0)), inno: (cfg.pop | 0) === 4, bom: !!cfg.bom, shift, idx: k }, Array.isArray(cfg.voci) ? { voci: cfg.voci.slice(0, 4) } : null));
     }
     return { song: out, sections: secs };
   }
@@ -528,10 +528,12 @@
     const ex = expandVerses(song, cfg.strofe, cfg.ranges);
     const s2 = ex.song, secs = ex.sections;
     // solo le idee adatte al colore della strofa: in Semplice nessuna, in Audace tutte
-    // con meno di quattro voci niente linee (basso walking, passaggi cromatici): sono scritte per il coro intero
+    // con meno voci per l'accompagnamento niente linee (basso walking, passaggi cromatici): sono scritte per il
+    // coro (anche a tre voci con i bassi); le voci di ogni strofa, o quelle di tutto il brano (cfg.red)
     // le idee dei colori più ricchi (`more`) si mostrano a parte: entrano solo se le si sceglie a mano
     const ch = cfg.choices || {};
-    const all = s2.chords.length ? ideas(s2, secs, cfg.ranges).filter(x => !(cfg.red && x.line)) : [];
+    const redOf = sc => sc.voci ? E.secVoices(sc.mv, sc.pos, sc.voci).red : !!cfg.red;
+    const all = s2.chords.length ? ideas(s2, secs, cfg.ranges).filter(x => !(x.line && redOf(secs[x.sec]))) : [];
     for (const x of all) { x.need = needOf(x.lvl); x.extra = x.lvl > lvOf(secs[x.sec].level).max; }
     const list = all.filter(x => !x.extra || ch[x.key] === true), more = all.filter(x => x.extra && ch[x.key] !== true);
     const chosen = select(list, secs, s2, ch, cfg.seed || 0);

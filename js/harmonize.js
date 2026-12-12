@@ -61,9 +61,24 @@
   // sopra le altre (pos 'sotto': le voci armonizzano sotto) o sotto (pos 'sopra')
   function voiceOrder(mv, pos, on) {
     const act = [0, 1, 2, 3].filter(i => i === mv || on[i]);
-    if (act.length === 4) return act;
+    if (act.length === 4 || coroOf(mv, on)) return act;
     const h = act.filter(i => i !== mv);
     return pos === 'sopra' ? h.concat([mv]) : [mv].concat(h);
+  }
+  // coro senza accompagnamento con meno voci: almeno tre, con i bassi che non hanno la melodia. Le voci stanno
+  // nell'ordine del coro, i bassi fanno il basso e le altre completano l'accordo (come nella scrittura a tre
+  // voci SAB); con meno voci in altro modo (una seconda voce, o tre senza bassi) si scrive per voci con
+  // l'accompagnamento, che suona il basso
+  function coroOf(mv, on) {
+    const act = [0, 1, 2, 3].filter(i => i === mv || on[i]);
+    return act.length === 4 || (act.length === 3 && act.includes(3) && mv !== 3);
+  }
+  // le voci di una strofa: on (chi canta, la melodia sempre), order (dall'alto in basso), red (con meno voci,
+  // per l'accompagnamento), part (coro con meno di quattro voci)
+  function secVoices(mv, pos, on) {
+    on = [0, 1, 2, 3].map(i => i === mv || !!(on && on[i] !== false));
+    const order = voiceOrder(mv, pos, on), coro = coroOf(mv, on);
+    return { on, order, red: !coro, part: coro && order.length < 4 };
   }
 
   // ---------- sezioni (strofe): voce della melodia, stile e colore di ciascuna ----------
@@ -75,7 +90,8 @@
     const src = opts.sections && opts.sections.length ? opts.sections : [{ start: 0, end: song.end, mv: opts.melVoice, mode: opts.mode, colore: opts.colore || 0 }];
     const on = voiceSetup(opts.preset, opts.voci).on;
     const secs = src.map(sc => Object.assign({ mv: 0, mode: 'homo', colore: 0, pos: 'sotto', pop: 0, bom: false, inno: false }, sc));
-    for (const sc of secs) { sc.order = voiceOrder(sc.mv, sc.pos, on); sc.red = sc.order.length < 4; }
+    // le voci di ogni strofa (sc.voci: quattro sì/no), o quelle del coro intero (opts.voci)
+    for (const sc of secs) { const x = secVoices(sc.mv, sc.pos, Array.isArray(sc.voci) ? sc.voci : on); sc.order = x.order; sc.red = x.red; sc.part = x.part; }
     secs[0].start = 0; secs[secs.length - 1].end = song.end;
     return secs;
   }
@@ -111,7 +127,7 @@
       let rest = !ch || ch.nc;
       const sounding = melAt(song, s);
       if (sc.mode === 'homo' && !sounding) rest = true;
-      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red, bom: bomOf(sc), inno: !!sc.inno && !sc.red };
+      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red, part: !!sc.part, bom: bomOf(sc), inno: !!sc.inno && !sc.red };
       if (!rest) {
         const inSpan = song.melody.filter(n => n.start < e && n.start + n.dur > s);
         if (sc.mode === 'homo') slot.ref = sounding.midi;
@@ -147,8 +163,11 @@
   // la segue a terze (o seste) diatoniche, anche dove la terza non è nell'accordo, come nei cori popolari
   function secondOf(slot) {
     const m = slot.mv, ord = slot.order || [0, 1, 2, 3];
-    if (slot.red) { const k = ord.indexOf(m); const j = ord[k + 1] != null ? ord[k + 1] : ord[k - 1]; return j == null ? null : j; }
-    return m === 2 ? 1 : m + 1;
+    const k = ord.indexOf(m);
+    if (slot.red) { const j = ord[k + 1] != null ? ord[k + 1] : ord[k - 1]; return j == null ? null : j; }
+    // nel coro la voce accanto, sotto; sopra se sotto ci sono i bassi (che fanno il basso)
+    const j = ord[k + 1] != null && ord[k + 1] !== 3 ? ord[k + 1] : ord[k - 1];
+    return j == null || j === 3 ? null : j;
   }
   // la seconda voce sta sotto la melodia?
   function secondBelow(slot, j) { const ord = slot.order || [0, 1, 2, 3]; return ord.indexOf(j) > ord.indexOf(slot.mv); }
@@ -287,7 +306,10 @@
     // può, solo la nota d'attacco (tentativo 1), poi anche all'unisono (2), infine incrociandola (3)
     const span = red && relax === 0, noUni = red && relax <= 1;
     const mLo = span && slot.melMin != null ? slot.melMin : ref, mHi = span && slot.melMax != null ? slot.melMax : ref;
-    const gapMax = k => !red ? maxGap[k - 1] : (order[k] === melVoice || order[k - 1] === melVoice) ? 40 : k === order.length - 1 ? 24 : maxGap[0];
+    // nel coro la distanza massima tra due voci vicine: soprani-contralti e contralti-tenori un'ottava (con
+    // il basso fino a due); senza la voce in mezzo (soprani e tenori, contralti e bassi) un po' di più
+    const pairGap = (a, b) => b - a === 1 ? maxGap[b - 1] : b === 3 ? 24 : relax >= 1 ? 24 : 19;
+    const gapMax = k => !red ? pairGap(order[k - 1], order[k]) : (order[k] === melVoice || order[k - 1] === melVoice) ? 40 : k === order.length - 1 ? 24 : maxGap[0];
     (function rec(k, above) {
       if (k === order.length) { res.push(v.slice()); return; }
       const i = order[k];
@@ -396,7 +418,8 @@
       if (has(t.iv)) continue;
       if (t.role === 'root' && bPass) continue;
       if (t.role === 'root') c += 50;
-      else if (t.role === 'third' || t.role === 'sus') c += 45;
+      // (nel coro a tre voci la terza manca più facilmente: pesa di più, anche delle terze del carattere popolare)
+      else if (t.role === 'third' || t.role === 'sus') c += slot.part ? 75 : 45;
       else if (t.role === 'sev' || t.role === 'sixth') c += 20;
       else if (t.role === 'fifth') c += t.altered ? 15 : 3;
       else if (t.role === 'ext') c += slot.ext ? 8 : 0;
@@ -433,13 +456,23 @@
       else if (t && t.role === 'sev') c += 14;
       // Inno: l'accordo finale con la fondamentale al basso (negli inni 97 volte su 100)
       if (slot.inno && slot.last && (!t || t.role !== 'root')) c += 60;
+      // coro a tre voci: il basso sta volentieri sulla fondamentale (la terza la prende una voce di sopra) e ci
+      // sta sempre sul primo e sull'ultimo accordo della strofa
+      else if (slot.part) {
+        if (t && t.role === 'third') c += 8;
+        if ((slot.last || slot.first) && (!t || t.role !== 'root')) c += 40;
+        // e sulla nota lunga dove arriva l'accordo (la fine di una frase)
+        else if (slot.chg && slot.end - slot.start >= 8 && (!t || t.role !== 'root')) c += 20;
+      }
     }
     for (let i = 0; i < 4; i++) {
       if (i === slot.mv || v[i] == null) continue;
       const d = v[i] - ctx.centers[i];
       c += (i === 3 ? 0.04 : slot.inno ? INNO.center : 0.06) * d * d;
     }
-    const g01 = v[0] != null && v[1] != null ? v[0] - v[1] : 0, g12 = v[1] != null && v[2] != null ? v[1] - v[2] : 0;
+    let g01 = v[0] != null && v[1] != null ? v[0] - v[1] : 0, g12 = v[1] != null && v[2] != null ? v[1] - v[2] : 0;
+    // nel coro a tre voci senza contralti: soprani e tenori entro l'ottava
+    if (slot.part && v[1] == null && v[0] != null && v[2] != null) g12 = v[0] - v[2] - 5;
     if (g01 > 7) c += (g01 - 7) * 0.8;
     if (g12 > 7) c += (g12 - 7) * 0.6;
     // Inno: le voci di sopra strette (contralti a una terza, quarta o sesta dai soprani, tenori entro l'ottava)
@@ -919,8 +952,10 @@
           if (up != null && up !== ps.mv && P[up] != null && x >= P[up]) ok = false;
           for (const n of mel) if ((up === ps.mv && x >= n.midi) || (dn === ps.mv && x <= n.midi)) ok = false;
         } else {
-          if (i < 3 && P[i + 1] != null && x <= P[i + 1]) ok = false;
-          if (i > 0 && i - 1 !== ps.mv && P[i - 1] != null && x >= P[i - 1]) ok = false;
+          // le voci accanto nell'ordine della strofa (con tre voci quella in mezzo può mancare)
+          const ord = ps.order || [0, 1, 2, 3], q = ord.indexOf(i), up = ord[q - 1], dn = ord[q + 1];
+          if (dn != null && P[dn] != null && x <= P[dn]) ok = false;
+          if (up != null && up !== ps.mv && P[up] != null && x >= P[up]) ok = false;
         }
         if (!ok) continue;
         pass.push({ ps, i, x, sp, score: (i === 3 || ps.red ? 3 : 0) + (chroma ? 1 : 0) - k * 0.001 });
@@ -1030,6 +1065,8 @@
       const e = ln.e, fi = chain.findIndex(nd => nd.slot.start === e);
       if (fi < 1 || chain[fi].afterRest) continue;
       const fs = chain[fi].slot;
+      // nelle strofe con meno voci per l'accompagnamento niente linee (sono scritte per il coro)
+      if (fs.red || chain[fi - 1].slot.red) continue;
       if (ln.type === 'chr') {
         // passaggio cromatico: una voce che va di un tono all'accordo nuovo passa per il semitono in mezzo
         const lsn = chain[fi - 1], ls = lsn.slot;
@@ -1081,7 +1118,7 @@
       if (!nodes.length || nodes[0].slot.start > ws || nodes[nodes.length - 1].slot.end !== e) continue;
       let ok = nodes.every((nd, k) => k === 0 || (!nd.afterRest && nodes[k - 1].slot.end === nd.slot.start));
       const mv = fs.mv;
-      ok = ok && mv !== 3 && nodes.every(nd => nd.slot.mv === mv && nd.slot.voicing[3] != null && !nd.slot.bom) && fs.voicing[3] != null && !fs.bom;
+      ok = ok && mv !== 3 && nodes.every(nd => nd.slot.mv === mv && !nd.slot.red && nd.slot.voicing[3] != null && !nd.slot.bom) && fs.voicing[3] != null && !fs.bom;
       if (!ok) continue;
       const times = Array.from({ length: n }, (_, j) => ws + j * beat);
       const ndAt = t => t >= e ? fs : (nodes.find(nd => nd.slot.start <= t && t < nd.slot.end) || nodes[0]).slot;
@@ -1165,8 +1202,9 @@
         // raddoppi all'ottava, come negli arrangiamenti presi a modello: in Popolare, con la melodia ai soprani, i
         // tenori cantano la linea del basso un'ottava sopra (dove l'accordo è completo anche senza di loro); a
         // orecchio una voce canta la melodia all'ottava (i tenori sotto i soprani, i bassi sotto i tenori)
-        sl.dblB = sl.pop === 2 && !sl.red && sl.mv === 0 && !sl.bom;
-        sl.dblV = sl.pop === 3 && !sl.red ? ({ 0: 2, 2: 3, 3: 2 })[sl.mv] : undefined;
+        // (solo con il coro intero: con tre voci il raddoppio toglierebbe una nota all'accordo)
+        sl.dblB = sl.pop === 2 && !sl.red && !sl.part && sl.mv === 0 && !sl.bom;
+        sl.dblV = sl.pop === 3 && !sl.red && !sl.part ? ({ 0: 2, 2: 3, 3: 2 })[sl.mv] : undefined;
         // con il bom bom i bassi battono i tempi: niente note di passaggio né melodia raddoppiata nel basso
         if (sl.bom) { sl.passOk = false; if (sl.dblV === 3) sl.dblV = undefined; }
         pr = sl;
@@ -1218,7 +1256,8 @@
       }
     }
     // le linee (basso walking, passaggi cromatici) sono per il coro a quattro voci
-    const lines = ctx.red ? [] : applyLines(song, ctx, chain);
+    // (con meno voci per l'accompagnamento no: le linee di quelle strofe non si scrivono)
+    const lines = applyLines(song, ctx, chain);
     popThirds(song, ctx, chain);
     popDouble(song, ctx, chain);
     if (opts.ornaments !== false) ornament(song, ctx, chain);
@@ -1390,7 +1429,8 @@
         for (let p = root - 1; p >= root - 9; p--) if (mod(p, 12) === fpc) { cand.push(p); break; }
         for (let p = root + 1; p <= root + 9; p++) if (mod(p, 12) === fpc) { cand.push(p); break; }
         cand.push(root - 12, root + 12);
-        const ten = up(a.t)[2];
+        // la voce più grave sopra i bassi (i tenori, o con tre voci i contralti): la quinta non la incrocia
+        const ups = up(a.t).filter(x => x != null), ten = ups.length ? Math.min(...ups) : null;
         const nxt = uniq[j + 1];
         m = cand.find(p => p >= r[0] && p <= r[1] && (ten == null || p < ten) && !parallel(last, p, a.t) &&
           !(nxt && !nxt.rest && parallel(p, nxt.s.voicing[3], nxt.t))) || root;   // dopo la quinta torna la fondamentale
@@ -1436,5 +1476,5 @@
     return best;
   }
 
-  S.engine = { harmonize, walkLine, buildSlots, makeSections, voiceSetup, voiceOrder, keyScale, transposeSong, suggestTranspose, PRESETS, INNO, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
+  S.engine = { harmonize, walkLine, buildSlots, makeSections, voiceSetup, voiceOrder, secVoices, coroOf, keyScale, transposeSong, suggestTranspose, PRESETS, INNO, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
 })(globalThis.SATB = globalThis.SATB || {});

@@ -60,7 +60,12 @@ assert.deepStrictEqual(E.voiceSetup('amatoriale', { ranges: [[60, 63], null, nul
 assert.deepStrictEqual(E.voiceOrder(0, 'sotto', [true, true, true, true]), [0, 1, 2, 3]);
 assert.deepStrictEqual(E.voiceOrder(0, 'sotto', [false, false, false, true]), [0, 3]);
 assert.deepStrictEqual(E.voiceOrder(2, 'sopra', [false, false, false, true]), [3, 2]);
-assert.deepStrictEqual(E.voiceOrder(0, 'sopra', [false, true, false, true]), [1, 3, 0]);
+assert.deepStrictEqual(E.voiceOrder(0, 'sopra', [false, true, true, false]), [1, 2, 0]);
+// tre voci con i bassi: coro senza accompagnamento, nell'ordine del coro (sotto o sopra non conta)
+assert.deepStrictEqual(E.voiceOrder(0, 'sopra', [false, true, false, true]), [0, 1, 3]);
+assert.deepStrictEqual(E.secVoices(0, 'sotto', [true, true, false, true]), { on: [true, true, false, true], order: [0, 1, 3], red: false, part: true });
+assert.deepStrictEqual(E.secVoices(2, 'sotto', [false, false, false, true]), { on: [false, false, true, true], order: [2, 3], red: true, part: false });
+assert.deepStrictEqual(E.secVoices(0, 'sotto', [true, true, true, false]).red, true);
 
 const BB = [43, 65]; // basso-baritono
 const duo = { on: [true, false, false, true], ranges: [null, null, null, BB] };
@@ -91,13 +96,14 @@ assert.ok(b.st.third / b.st.thirdNeed >= 0.8 && b.st.rootFifth / b.st.n <= 0.2);
 assert.strictEqual(b.st.out, 0); assert.strictEqual(b.st.wrongSide, 0); assert.strictEqual(b.st.par, 0);
 
 // ---- due voci sotto la melodia: accordo completo ----
-const c = run({ on: [true, true, false, true] }, [{ colore: 1, mv: 0, mode: 'homo', pos: 'sotto' }]);
+// (contralti e tenori: con i bassi le tre voci sono un coro senza accompagnamento, provato in run18)
+const c = run({ on: [true, true, true, false] }, [{ colore: 1, mv: 0, mode: 'homo', pos: 'sotto' }]);
 console.log('trio', JSON.stringify(c.st));
 assert.strictEqual(c.st.third, c.st.thirdNeed);
 assert.ok(c.st.sev / c.st.sevNeed >= 0.9);
 assert.strictEqual(c.st.out, 0); assert.strictEqual(c.st.wrongSide, 0); assert.strictEqual(c.st.par, 0);
 // le due voci armonizzate non si incrociano
-for (const sl of c.res.slots) if (sl.voicing && sl.voicing[1] != null && sl.voicing[3] != null) assert.ok(sl.voicing[1] >= sl.voicing[3]);
+for (const sl of c.res.slots) if (sl.voicing && sl.voicing[1] != null && sl.voicing[2] != null) assert.ok(sl.voicing[1] >= sl.voicing[2]);
 
 // ---- tenuti, colore più ricco: la voce tiene l'accordo ----
 const d = run(duo, [{ colore: 2, mv: 0, mode: 'pad', pos: 'sotto' }], { diff: 2 });
@@ -111,7 +117,9 @@ assert.deepStrictEqual(e.res.sing, [true, false, true, true]);
 assert.strictEqual(e.st.wrongSide, 0); assert.strictEqual(e.st.out, 0);
 assert.deepStrictEqual(e.res.sections.map(s => s.order), [[0, 3], [3, 2]]);
 const e2 = run(duo, [{ colore: 0, mv: 0, mode: 'homo', pos: 'sotto' }, { colore: 1, mv: 2, mode: 'homo', pos: 'sopra' }]);
-assert.deepStrictEqual(e2.res.sections.map(s => s.order), [[0, 3], [0, 3, 2]]);
+// con i soprani accesi la seconda strofa ha tre voci con i bassi: coro senza accompagnamento, bassi sotto
+assert.deepStrictEqual(e2.res.sections.map(s => s.order), [[0, 3], [0, 2, 3]]);
+assert.deepStrictEqual(e2.res.sections.map(s => [s.red, s.part]), [[true, false], [false, true]]);
 
 // ---- estensione stretta: unisono o incrocio solo se non c'è altro, e detto nelle indicazioni; mai fuori ----
 const f = run({ on: [false, false, true, true], ranges: [null, null, null, [43, 60]] }, [{ colore: 0, mv: 2, mode: 'homo', pos: 'sopra' }]);
