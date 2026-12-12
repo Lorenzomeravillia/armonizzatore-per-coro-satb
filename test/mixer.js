@@ -100,6 +100,43 @@ const probe = f => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_ent
       m = await mixState(page);
       check(m.pct.join() === '100,100,100,100' && m.tim.join() === '0,0,0,0' && m.vol.join() === '0.9,0.75,0.75,0.85', 'come all\'inizio ' + JSON.stringify(m));
 
+      // ---------- il suono: riverbero, ambiente, vibrato, vocale, coro ----------
+      const fxState = () => page.evaluate(() => ({
+        fx: Object.assign({}, SATB.Synth.FX),
+        ui: { rev: +document.getElementById('fxRev').value, revO: document.getElementById('fxRevO').textContent, room: +document.getElementById('fxRoom').value, vib: +document.getElementById('fxVib').value, vibO: document.getElementById('fxVibO').textContent, hz: +document.getElementById('fxVibHz').value, vowel: document.getElementById('fxVowel').value, coro: document.getElementById('fxCoro').checked },
+      }));
+      let f = await fxState();
+      check(JSON.stringify(f.fx) === JSON.stringify({ rev: 30, room: 1, vib: 40, vibHz: 5.5, coro: true, vowel: 'o' }) && f.ui.rev === 30 && f.ui.revO === '30%' && f.ui.room === 1 && f.ui.vib === 40 && f.ui.hz === 5.5 && f.ui.vowel === 'o' && f.ui.coro, 'suono all\'inizio ' + JSON.stringify(f));
+      const range = (id, v, ev) => page.evaluate(([id, v, ev]) => { const r = document.getElementById(id); r.value = String(v); for (const e of ev) r.dispatchEvent(new Event(e, { bubbles: true })); }, [id, v, ev]);
+      // riverbero durante l'ascolto: si rimescola senza ricalcolare le voci e continua a suonare, in stereo
+      await page.click('#play'); await sleep(1500);
+      const tr0 = await page.evaluate(() => { window._tr = SATB._synth.track; return SATB._synth.playing; });
+      await range('fxRev', 70, ['input']); await sleep(600);
+      await page.selectOption('#fxRoom', '2'); await sleep(500);
+      f = await fxState();
+      const st1 = await page.evaluate(() => ({ playing: SATB._synth.playing, same: SATB._synth.track === window._tr }));
+      check(tr0 && st1.playing && st1.same && f.fx.rev === 70 && f.fx.room === 2 && f.ui.revO === '70%', 'riverbero e ambiente durante l\'ascolto ' + JSON.stringify([st1, f]));
+      const head = await page.evaluate(async () => { const ab = await (await fetch(SATB._synth.el.src)).arrayBuffer(), d = new DataView(ab); return { ch: d.getUint16(22, true), rate: d.getUint32(24, true) }; });
+      check(head.ch === 2 && head.rate === 16000, 'l\'ascolto non è in stereo ' + JSON.stringify(head));
+      // il vibrato ricalcola le voci (quando il dito si ferma) e riprende dallo stesso punto
+      await range('fxVib', 70, ['input']); await sleep(300);
+      check((await fxState()).fx.vib === 40 && (await fxState()).ui.vibO === '70%', 'il vibrato cambia prima che il dito si fermi');
+      await range('fxVib', 70, ['change']); await sleep(1500);
+      const st2 = await page.evaluate(() => ({ playing: SATB._synth.playing, same: SATB._synth.track === window._tr, vib: SATB.Synth.FX.vib }));
+      check(st2.playing && !st2.same && st2.vib === 70, 'vibrato durante l\'ascolto ' + JSON.stringify(st2));
+      await page.click('#play'); await sleep(300);
+      await page.selectOption('#fxVibHz', '6.5'); await page.selectOption('#fxVowel', 'a'); await page.click('#fxCoro'); await sleep(400);
+      f = await fxState();
+      check(f.fx.vibHz === 6.5 && f.fx.vowel === 'a' && f.fx.coro === false, 'velocità, vocale e coro ' + JSON.stringify(f.fx));
+      // dopo un ricaricamento il suono è com'era, poi «Come all'inizio» lo riporta all'inizio
+      await sleep(400); await page.reload(); await sleep(1300); await page.click('#tbMix'); await sleep(300);
+      f = await fxState();
+      check(JSON.stringify(f.fx) === JSON.stringify({ rev: 70, room: 2, vib: 70, vibHz: 6.5, coro: false, vowel: 'a' }) && f.ui.rev === 70 && f.ui.room === 2 && f.ui.vib === 70 && f.ui.hz === 6.5 && f.ui.vowel === 'a' && !f.ui.coro, 'suono dopo il ricaricamento ' + JSON.stringify(f));
+      if (process.env.SHOT) { await page.evaluate(() => document.getElementById('mxFx').scrollIntoView({ block: 'center' })); await page.screenshot({ path: path.join(__dirname, 'shot-mixer-suono.png') }); }
+      await page.click('#mixReset'); await sleep(300);
+      f = await fxState();
+      check(JSON.stringify(f.fx) === JSON.stringify({ rev: 30, room: 1, vib: 40, vibHz: 5.5, coro: true, vowel: 'o' }) && f.ui.rev === 30 && f.ui.coro, 'suono come all\'inizio ' + JSON.stringify(f));
+
       // ---------- basi: una sola ----------
       check(/Crea 12 basi MP3/.test(await page.textContent('#bGo')), 'pulsante con 12 basi: ' + await page.textContent('#bGo'));
       check(/Circa \d+,\d MB per file, \d+ secondi/.test(await page.textContent('#bNote')), 'stima del peso: ' + await page.textContent('#bNote'));
@@ -243,6 +280,22 @@ const probe = f => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_ent
       check(lay.rows.every(h => h <= 56) && lay.oneRow, 'righe del mixer su una riga al telefono: ' + lay.rows);
       check(lay.chips.every(w => w >= 16), 'caselle delle voci schiacciate: ' + lay.chips);
       check(lay.font >= 16, 'tendina del timbro sotto i 16 px (lo zoom di iOS): ' + lay.font);
+      // il suono al telefono: righe su una riga, tendine a 16 px, niente che esce di lato (anche a 320 px)
+      for (const w of [390, 320]) {
+        await page.setViewportSize({ width: w, height: 760 }); await sleep(300);
+        const fl = await page.evaluate(() => {
+          const p = document.getElementById('pnMix'), box = document.getElementById('mxFx');
+          const rows = [...box.querySelectorAll('.mxrow')].map(r => Math.round(r.getBoundingClientRect().height));
+          const fonts = [...box.querySelectorAll('select')].map(x => parseFloat(getComputedStyle(x).fontSize));
+          const wide = [...box.querySelectorAll('*')].some(e => e.getBoundingClientRect().right > p.getBoundingClientRect().right + 1);
+          return { over: p.scrollWidth - p.clientWidth, rows, fonts, wide };
+        });
+        check(fl.over <= 1 && !fl.wide, 'il suono esce di lato a ' + w + ' px: ' + JSON.stringify(fl));
+        check(fl.rows.every(h => h <= (w < 360 ? 90 : 56)), 'righe del suono a ' + w + ' px: ' + fl.rows);
+        check(fl.fonts.every(x => x >= 16), 'tendine del suono sotto i 16 px: ' + fl.fonts);
+        if (process.env.SHOT) { await page.evaluate(() => document.getElementById('mxFx').scrollIntoView({ block: 'center' })); await page.screenshot({ path: path.join(__dirname, 'shot-phone-suono-' + w + '.png') }); }
+      }
+      await page.setViewportSize(devices['iPhone 13'].viewport); await sleep(300);
       await page.click('#mixSing'); await sleep(400);
       const ls = await page.evaluate(() => ({ over: document.getElementById('pnMix').scrollWidth - document.getElementById('pnMix').clientWidth, font: parseFloat(getComputedStyle(document.getElementById('mixLang')).fontSize) }));
       check(ls.over <= 1 && ls.font >= 16, 'lingua del testo al telefono ' + JSON.stringify(ls));

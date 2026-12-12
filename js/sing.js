@@ -418,7 +418,9 @@
     return r;
   }
   // canta una voce (eventi della parte: {start, dur, midi, lyric}) nella traccia buf; si ferma a pezzi (yield)
-  function* render(buf, v, evs, spu, lang) {
+  // o: vib = profondità del vibrato in centesimi, hz = sua velocità, coro = tre cantori invece di uno
+  function* render(buf, v, evs, spu, lang, o) {
+    o = o || {};
     const P = plan(v, evs, spu, lang || 'it');
     const N = buf.length, NF = Math.ceil(N / FT) + 2, sc = FSC[v];
     const av = new Float32Array(NF), af = new Float32Array(NF), ah = new Float32Array(NF), vib = new Float32Array(NF);
@@ -453,9 +455,13 @@
     yield;
     // sintesi: la parte sonora (vb) e i rumori (nb) a parte, perché la sonora si porta poi al livello giusto
     const vb = new Float32Array(N), nb = new Float32Array(N);
-    const F4v = F4[v], F5v = F5[v], vibRate = 2 * Math.PI * (5.2 + 0.15 * v), vibDepth = 0.22;
+    const F4v = F4[v], F5v = F5[v], vibRate = 2 * Math.PI * ((o.hz || 5.2) + 0.15 * v), vibDepth = o.vib == null ? 0.22 : o.vib / 100;
+    // il coro: tre cantori un poco scordati tra loro (± 5 centesimi, con una lenta deriva), ognuno col suo vibrato
+    const K = o.coro ? 3 : 1, det = K > 1 ? [-0.05, 0, 0.05] : [0], vr = K > 1 ? [0.96, 1, 1.04] : [1], vp = K > 1 ? [0, 2.1, 4.2] : [0];
+    const phs = new Float64Array(K), dps = new Float64Array(K), drs = new Float64Array(K);
+    for (let k = 0; k < K; k++) phs[k] = k * 0.37;
     const kt = 1 - Math.exp(-2 * Math.PI * (v < 2 ? 3200 : 2600) / RATE);   // voce morbida: meno acuti nella sorgente
-    let ph = 0, seed = 0x9e3779b9 ^ (v * 7919), jit = 0, tl = 0;
+    let seed = 0x9e3779b9 ^ (v * 7919), jit = 0, tl = 0;
     const s1 = new Float64Array(5), s2 = new Float64Array(5), h1 = new Float64Array(5), h2 = new Float64Array(5);
     const ra = new Float64Array(5), rb = new Float64Array(5), rc = new Float64Array(5);
     let lpS = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
@@ -472,7 +478,12 @@
       seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
       jit = 0.98 * jit + 0.02 * ((seed >>> 0) / 4294967296 - 0.5) * 0.6;
       const tt = n0 / RATE, semi = sts[j] + vibDepth * vibs[j] * Math.sin(vibRate * tt) + jit;
-      const hz = 440 * Math.pow(2, (semi - 69) / 12), dph = hz / RATE;
+      const hz = 440 * Math.pow(2, (semi - 69) / 12);
+      for (let k = 0; k < K; k++) {
+        if (K > 1) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; drs[k] = 0.995 * drs[k] + 0.005 * 0.1 * ((seed >>> 0) / 4294967296 - 0.5); }
+        const sk = K > 1 ? sts[j] + det[k] + drs[k] + vibDepth * vibs[j] * Math.sin(vibRate * vr[k] * tt + vp[k]) + jit : semi;
+        dps[k] = 440 * Math.pow(2, (sk - 69) / 12) / RATE;
+      }
       const tab = glot(Math.max(0, Math.min(7, Math.floor(Math.log2(hz / 55)))));
       // formanti di questo fotogramma (la prima non sotto la nota: i soprani acuti la alzano, come fanno i cantanti)
       res(0, av[j] > 0.3 ? Math.max(Fs[0][j], 1.1 * hz) : Fs[0][j], Bs[0][j]); res(1, Fs[1][j], Bs[1][j]); res(2, Fs[2][j], Bs[2][j]);
@@ -482,9 +493,13 @@
       const a0 = av[j], d0 = av[j + 1] - a0, hh0 = ahs[j], dh = ahs[j + 1] - hh0, q0 = afs[j] * fg, dq = afs[j + 1] * fg - q0;
       for (let s = 0, n = n0; s < FT && n < N; s++, n++) {
         const u = s / FT, a = a0 + d0 * u, h = hh0 + dh * u, fq = q0 + dq * u;
-        ph += dph; if (ph >= 1) ph -= 1;
-        const pi = ph * 2048, i0 = pi | 0;
-        tl += kt * (tab[i0] + (tab[i0 + 1] - tab[i0]) * (pi - i0) - tl);
+        let src = 0;
+        for (let k = 0; k < K; k++) {
+          let ph = phs[k] + dps[k]; if (ph >= 1) ph -= 1; phs[k] = ph;
+          const pi = ph * 2048, i0 = pi | 0;
+          src += tab[i0] + (tab[i0 + 1] - tab[i0]) * (pi - i0);
+        }
+        tl += kt * (src / K - tl);
         seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
         const nz = (seed | 0) / 2147483648;
         let x = a * tl, w = h * nz;

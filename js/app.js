@@ -1902,14 +1902,17 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function mixOpts() {
     const m = st.view.mix;
     if (!m || !Array.isArray(m.pct) || m.pct.length !== 4 || !Array.isArray(m.tim) || m.tim.length !== 4) st.view.mix = { pct: [100, 100, 100, 100], tim: [0, 0, 0, 0] };
+    st.view.mix.fx = S.Synth.cleanFx(st.view.mix.fx);
     return st.view.mix;
   }
-  // i volumi si rimescolano al volo; un timbro nuovo ricalcola solo la sua voce e, se si sta ascoltando,
-  // riprende dallo stesso punto
+  // i volumi e il riverbero si rimescolano al volo; un timbro nuovo ricalcola solo la sua voce, il vibrato, la vocale
+  // e il coro le voci che ne dipendono; se si sta ascoltando, si riprende dallo stesso punto
+  const voiceFx = f => [f.vib, f.vibHz, f.coro, f.vowel].join();
   function applyMix() {
-    const m = mixOpts(), lang = m.lang || 'auto';
+    const m = mixOpts(), lang = m.lang || 'auto', fxChanged = voiceFx(S.Synth.FX) !== voiceFx(m.fx);
     synth.vol = m.pct.map((p, i) => S.Synth.VOL[i] * p / 100);
-    const timChanged = synth.tim.join() !== m.tim.join() || synth.lang !== lang;
+    Object.assign(S.Synth.FX, m.fx);
+    const timChanged = synth.tim.join() !== m.tim.join() || synth.lang !== lang || fxChanged;
     synth.tim = m.tim.slice(); synth.lang = lang;
     if (timChanged && st.res) {
       if (synth.playing) play(synth.position());
@@ -1940,8 +1943,28 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       row.append(nm, r, out, sel);
       box.appendChild(row);
     });
+    fxUi();
     singUi();
   }
+  // il suono: riverbero e ambiente, vibrato e velocità, vocale, effetto coro
+  function fxUi() {
+    const f = mixOpts().fx;
+    $('fxRev').value = String(f.rev); $('fxRevO').textContent = f.rev + '%'; $('fxRoom').value = String(f.room);
+    $('fxVib').value = String(f.vib); $('fxVibO').textContent = f.vib + '%';
+    const hz = $('fxVibHz'), near = [...hz.options].reduce((a, o) => Math.abs(+o.value - f.vibHz) < Math.abs(+a.value - f.vibHz) ? o : a);
+    hz.value = near.value;
+    $('fxVowel').value = f.vowel; $('fxCoro').checked = f.coro;
+  }
+  let fxT = 0;
+  const setFx = (k, v, wait) => { mixOpts().fx[k] = v; clearTimeout(fxT); fxT = setTimeout(() => { applyMix(); save(); }, wait || 0); };
+  $('fxRev').addEventListener('input', e => { $('fxRevO').textContent = e.target.value + '%'; setFx('rev', +e.target.value, 150); });
+  $('fxRoom').addEventListener('change', e => setFx('room', +e.target.value));
+  // il vibrato ricalcola le voci: si aspetta che il dito si fermi
+  $('fxVib').addEventListener('input', e => { $('fxVibO').textContent = e.target.value + '%'; });
+  $('fxVib').addEventListener('change', e => setFx('vib', +e.target.value));
+  $('fxVibHz').addEventListener('change', e => setFx('vibHz', +e.target.value));
+  $('fxVowel').addEventListener('change', e => setFx('vowel', e.target.value));
+  $('fxCoro').addEventListener('change', e => setFx('coro', e.target.checked));
   // le voci che cantano le parole: la lingua (riconosciuta dal testo, o scelta) e due righe su cosa aspettarsi
   const LINGUE = { it: 'italiano', en: 'inglese' };
   function singUi() {
@@ -2011,7 +2034,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function basiSecs() {
     if (!st.song) return 0;
     const spu = 60 / st.song.tempo / 4;
-    return st.song.end * spu + 1.4 + (basiOpts().count !== false ? countIn().lead : 0.3);
+    return st.song.end * spu + 1.4 + S.Synth.tail(S.Synth.FX) + (basiOpts().count !== false ? countIn().lead : 0.3);
   }
   const mb = n => (n / 1e6).toLocaleString('it-IT', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) + ' MB';
   function basiCount() {

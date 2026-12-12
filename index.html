@@ -122,6 +122,10 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .mxrow select{min-height:38px;padding:4px 6px;font-size:14px}
 .mxacts{display:flex;flex-wrap:wrap;gap:6px}
 .mxsing{display:grid;gap:4px}
+.mxfx{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.mxfx h3{font-size:17px}
+.mxopts{display:flex;flex-wrap:wrap;align-items:end;gap:8px 16px}
+.mxopts select{min-height:38px;padding:4px 6px;font-size:14px}
 .basi{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
 .basi h3{font-size:17px}
 .btypes{display:grid;gap:6px}
@@ -149,7 +153,7 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .bfile span{font-size:13.5px;line-height:1.3;min-width:0}
 .bfile span small{display:block;color:var(--mute);font-size:12px}
 .bfile .btn{min-height:36px}
-@media(max-width:600px){.mxrow{grid-template-columns:78px minmax(0,1fr) 38px 108px;gap:6px}.mxn{font-size:13.5px;gap:6px}.mxrow output{font-size:12.5px}.mxrow select{font-size:16px;padding:4px 4px}}
+@media(max-width:600px){.mxrow{grid-template-columns:78px minmax(0,1fr) 38px 108px;gap:6px}.mxn{font-size:13.5px;gap:6px}.mxrow output{font-size:12.5px}.mxrow select,.mxopts select{font-size:16px;padding:4px 4px}}
 @media(max-width:359px){.mxrow{grid-template-columns:72px minmax(0,1fr) 36px;row-gap:2px}.mxrow select{grid-column:2/-1}}
 .chk input{width:18px;height:18px;accent-color:var(--v3)}
 .drop{display:grid;place-items:center;text-align:center;gap:4px;border:1.5px dashed var(--line);border-radius:10px;padding:18px 12px;cursor:pointer;background:var(--field);font-size:14px}
@@ -762,7 +766,14 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         </label>
         <p class="hint" id="mxSingNote"></p>
       </div>
-      <p class="hint">Volumi e timbri valgono per l'ascolto e per le basi. I timbri non imitano gli strumenti: servono a distinguere le voci a orecchio. «Parole» canta il testo sotto le note, con una voce sintetica.</p>
+      <div class="mxfx" id="mxFx" role="group" aria-labelledby="mxFxT">
+        <h3 id="mxFxT">Suono</h3>
+        <div class="mxrow"><label class="mxn" for="fxRev">Riverbero</label><input type="range" id="fxRev" min="0" max="100" step="5" value="30"><output for="fxRev" id="fxRevO">30%</output><select id="fxRoom" aria-label="Ambiente del riverbero"><option value="0">Sala</option><option value="1">Chiesa</option><option value="2">Cattedrale</option></select></div>
+        <div class="mxrow"><label class="mxn" for="fxVib">Vibrato</label><input type="range" id="fxVib" min="0" max="100" step="5" value="40"><output for="fxVib" id="fxVibO">40%</output><select id="fxVibHz" aria-label="Velocità del vibrato"><option value="4.5">Lento</option><option value="5.5">Moderato</option><option value="6.5">Veloce</option></select></div>
+        <div class="mxopts"><label class="f" for="fxVowel">Vocale della «Voce»<select id="fxVowel"><option value="o">O, morbida</option><option value="u">U, scura</option><option value="a">A, aperta</option></select></label>
+        <label class="chk" for="fxCoro"><input type="checkbox" id="fxCoro" checked> Tre cantori per voce (effetto coro)</label></div>
+      </div>
+      <p class="hint">Volumi, timbri e suono valgono per l'ascolto e per le basi. Il riverbero è l'eco dell'ambiente: Sala, Chiesa o Cattedrale, sempre più lunga. Il vibrato arriva sulle note lunghe, come nei cantanti; accanto si sceglie quanto è veloce. Con l'effetto coro ogni voce la cantano tre cantori, un poco diversi tra loro. I timbri non imitano gli strumenti: servono a distinguere le voci a orecchio. «Parole» canta il testo sotto le note, con una voce sintetica.</p>
       <div class="basi" id="basi">
         <h3>Basi per provare a casa</h3>
         <p class="hint">Un file MP3 per ogni voce e per ogni tipo di base, leggero, da mandare ai coristi anche su WhatsApp.</p>
