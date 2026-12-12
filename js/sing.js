@@ -39,6 +39,8 @@
     j: { k: 'g', F: [260, 2200, 3000] }, w: { k: 'g', F: [300, 650, 2300] },
     h: { k: 'h' },
   };
+  // suoni che tra due vocali sono sempre doppi in italiano
+  const LONG = new Set(['J', 'L', 'S', 'ts', 'dz']);
   const LOCUS = { lab: [250, 800, 2200], den: [300, 1500, 2600], alv: [250, 1750, 2650], pal: [250, 2050, 2800] };
   // la lunghezza dell'apparato vocale: le donne hanno formanti più alte
   const FSC = [1.17, 1.1, 1, 0.94], F4 = [3900, 3700, 3400, 3250], F5 = [4950, 4700, 4400, 4200];
@@ -47,6 +49,16 @@
   const IT_V = 'aeiouàèéìíòóùú', isItV = ch => !!ch && IT_V.includes(ch), front = ch => !!ch && 'eiéèìí'.includes(ch);
   const IT_BASE = { à: 'a', è: 'E', é: 'e', ì: 'i', í: 'i', ò: 'O', ó: 'o', ù: 'u', ú: 'u' };
   // w: lettere minuscole (spazi tra le parole unite da ~); syl[i]: la sillaba della lettera i
+  // i e u davanti a un'altra vocale nella stessa sillaba sono semivocali (piano, uomo), salvo nelle parole di una
+  // sillaba con due sole vocali e senza accento scritto, dove la i o la u è la vocale tonica: mio, Dio, io, lui, due
+  function tonicIU(w, syl, i) {
+    let a = i, z = i;
+    while (a > 0 && w[a - 1] !== ' ') a--;
+    while (z < w.length - 1 && w[z + 1] !== ' ') z++;
+    let nv = 0;
+    for (let k = a; k <= z; k++) { if (syl[k] !== syl[i] || /[àèéìíòóùú]/.test(w[k])) return false; if (isItV(w[k])) nv++; }
+    return nv === 2 && isItV(w[i + 1]) && !(i > a && 'cgq'.includes(w[i - 1]));
+  }
   function g2pIt(w, syl) {
     const out = [], same = (i, j) => syl[i] === syl[j], push = (p, li) => out.push({ p, li });
     for (let i = 0; i < w.length; i++) {
@@ -55,7 +67,7 @@
       if (isItV(c)) {
         const b = IT_BASE[c] || c;
         // i e u non accentate davanti a un'altra vocale della stessa sillaba: semivocali (piano, uomo, guerra)
-        if ((c === 'i' || c === 'u') && isItV(nx) && same(i, i + 1)) { push(c === 'i' ? 'j' : 'w', i); continue; }
+        if ((c === 'i' || c === 'u') && isItV(nx) && same(i, i + 1) && !tonicIU(w, syl, i)) { push(c === 'i' ? 'j' : 'w', i); continue; }
         push(b, i); continue;
       }
       switch (c) {
@@ -226,19 +238,25 @@
   }
 
   // ---------- il piano: suoni e tempi di una voce ----------
-  function dur(p, gem, lang, onset, nextIsV) {
+  // le doppie durano circa il triplo delle scempie (nel canto si «appoggiano»); la r si conta in battiti della lingua
+  const TAP = 0.022, OPEN = 0.018;
+  const rDur = n => n * TAP + (n - 1) * OPEN + 0.012;
+  function dur(p, gem, lang, onset, nextIsV, taps) {
     const c = C[p];
     switch (c.k) {
-      case 's': return (gem ? 0.11 : 0.05) + 0.012 + (lang === 'en' && !c.vd && onset && nextIsV ? 0.035 : 0);
-      case 'a': return gem ? 0.15 : 0.1;
-      case 'f': return gem ? 0.13 : 0.075;
-      case 'n': return gem ? 0.11 : 0.06;
-      case 'l': return gem ? 0.1 : 0.055;
-      case 'r': return gem ? 0.08 : 0.035;
+      case 's': return (gem ? 0.15 : 0.05) + 0.012 + (lang === 'en' && !c.vd && onset && nextIsV ? 0.035 : 0);
+      case 'a': return gem ? 0.19 : 0.1;
+      case 'f': return gem ? 0.17 : 0.075;
+      case 'n': return gem ? 0.16 : 0.06;
+      case 'l': return gem ? 0.15 : 0.055;
+      case 'r': return rDur(taps || (gem ? 3 : 1));
       case 'g': return p === 'R' ? 0.06 : 0.045;
       default: return 0.05;
     }
   }
+  // quanti battiti ha una r: 3 se doppia (terra), 2 in fondo alla sillaba (partì, amor) e a inizio di parola, 1 tra
+  // due vocali (amore) e dopo un'altra consonante (prima, tre)
+  const rTaps = (gem, onset, k, initial) => gem ? 3 : !onset ? 2 : k > 0 ? 1 : initial ? 2 : 1;
   function plan(v, evs, spu, lang) {
     // 1. le sillabe: una nota con testo ne comincia una; le note senza testo che seguono senza pause sono melismi
     const syls = [];
@@ -281,12 +299,17 @@
       s.legP = !!pr && pr.t1 >= s.t0 - 1e-4;
       s.legN = !!nx && nx.t0 <= s.t1 + 1e-4;
       if (s.legP && pr.co.length && s.on.length && pr.co[pr.co.length - 1] === s.on[0]) { pr.co.pop(); s.gem = true; }
+      // tra due vocali gn, gli, sc e z sono sempre doppie (o-gni si dice ogn-gni, pe-sce pesc-sce)
+      else if (s.legP && !pr.co.length && !pr.hum && s.on.length && LONG.has(s.on[0])) s.gem = true;
     });
     syls.forEach((s, i) => {
-      const pr = syls[i - 1];
-      s.dOn = s.on.map((p, k) => dur(p, k === 0 && s.gem, lang, true, k === s.on.length - 1));
+      const pr = syls[i - 1], initial = s.syl === 'begin' || s.syl === 'single';
+      s.taps = s.on.map((p, k) => C[p].k === 'r' ? rTaps(k === 0 && s.gem, true, k, initial) : 0);
+      s.dOn = s.on.map((p, k) => dur(p, k === 0 && s.gem, lang, true, k === s.on.length - 1, s.taps[k]));
       const Don = s.dOn.reduce((a, b) => a + b, 0);
-      s.ant = Math.min(Don, s.legP ? Math.min(0.12, 0.35 * (pr.t1 - pr.t0)) : Math.min(0.15, s.t0 - (pr ? pr.t1 : 0)));
+      // la consonante (anche doppia) si canta prima del tempo, presa dalla fine della nota di prima
+      const capL = s.gem ? Math.min(0.22, 0.45 * (pr ? pr.t1 - pr.t0 : 0)) : Math.min(0.12, 0.35 * (pr ? pr.t1 - pr.t0 : 0));
+      s.ant = Math.min(Don, s.legP ? capL : Math.min(0.15, s.t0 - (pr ? pr.t1 : 0)));
       s.ant = Math.max(0, s.ant);
     });
     // 5. i segmenti: ognuno con i suoi bersagli (sonorità, rumore, formanti)
@@ -296,12 +319,12 @@
       if (c.pl === 'vel') { const f = VF[vow || '@']; return [250 * sc, Math.max(1300, Math.min(2300, f[1] + 250)) * sc, f[2] * sc]; }
       return LOCUS[c.pl].map(x => x * sc);
     };
-    const cons = (p, t0, d, vow, onset, nextV) => {
+    const cons = (p, t0, d, vow, onset, nextV, taps, cluster, last) => {
       const c = C[p], F = c.F ? c.F.map(x => x * sc) : null;
       switch (c.k) {
         case 's': case 'a': {
           const L = locus(c, vow), st = c.k === 'a' ? C[c.st] : c;
-          const cl = c.k === 'a' ? 0.4 * d : d - 0.012 - (lang === 'en' && !c.vd && onset && nextV ? 0.035 : 0);
+          const cl = c.k === 'a' ? Math.max(0.4 * d, d - 0.065) : d - 0.012 - (lang === 'en' && !c.vd && onset && nextV ? 0.035 : 0);
           segs.push({ t0, t1: t0 + cl, tg: { av: c.vd ? 0.12 : 0, F: L, lp: c.vd ? 500 : 7000 } });
           if (c.k === 'a') { const fr = C[c.fr]; segs.push({ t0: t0 + cl, t1: t0 + d, tg: { av: c.vd ? 0.4 : 0, af: fr.f[2], fc: fr.f[0], fbw: fr.f[1], F: L, lp: c.vd ? 2500 : 7000 } }); return; }
           segs.push({ t0: t0 + cl, t1: t0 + cl + 0.012, tg: { av: c.vd ? 0.35 : 0, af: st.b[2], fc: st.b[0], fbw: st.b[1], F: L, lp: 7000 } });
@@ -309,17 +332,29 @@
           return;
         }
         case 'f': segs.push({ t0, t1: t0 + d, tg: { av: c.vd ? 0.3 : 0, af: c.f[2], fc: c.f[0], fbw: c.f[1], F: locus(c, vow), lp: c.vd ? 2500 : 7000 } }); return;
-        case 'n': segs.push({ t0, t1: t0 + d, tg: { av: 0.55, F, B: [100, 280, 380], lp: 1000 } }); return;
-        case 'l': segs.push({ t0, t1: t0 + d, tg: { av: 0.7, F, B: [90, 160, 220], lp: 4000 } }); return;
+        case 'n': case 'l': {
+          // gn e gli escono verso la vocale passando per una i breve (la lingua si stacca dal palato)
+          const pal = (p === 'J' || p === 'L') && onset && nextV, gl = pal ? Math.min(0.04, 0.3 * d) : 0;
+          segs.push({ t0, t1: t0 + d - gl, tg: c.k === 'n' ? { av: 0.55, F, B: [100, 280, 380], lp: p === 'J' ? 1400 : 1000 } : { av: 0.7, F, B: [90, 160, 220], lp: 4000 } });
+          if (gl) segs.push({ t0: t0 + d - gl, t1: t0 + d, tg: { av: 0.8, F: C.j.F.map(x => x * sc), lp: 6000 } });
+          return;
+        }
         case 'g': segs.push({ t0, t1: t0 + d, tg: { av: p === 'R' ? 0.75 : 0.85, F, lp: 6000 } }); return;
         case 'r': {
-          // vibrante: uno o due battiti della lingua (calo breve di sonorità)
-          const taps = d > 0.06 ? 2 : 1, td = d / taps;
-          for (let k = 0; k < taps; k++) {
-            const a = t0 + k * td;
-            segs.push({ t0: a, t1: a + 0.3 * td, tg: { av: 0.6, F, lp: 5000 } });
-            segs.push({ t0: a + 0.3 * td, t1: a + 0.7 * td, tg: { av: 0.12, F, lp: 2500 } });
-            segs.push({ t0: a + 0.7 * td, t1: a + td, tg: { av: 0.6, F, lp: 5000 } });
+          // vibrante: la lingua batte contro gli alveoli e chiude quasi del tutto per ~22 ms (resta solo un ronzio
+          // grave), poi si riapre su una vocale brevissima; tre battiti nella doppia, due in fondo alla sillaba.
+          // Se il tempo non basta i battiti diminuiscono invece di accorciarsi troppo
+          let n = taps || 1;
+          const pre = cluster ? 0.012 : 0, tail = 0.012;
+          while (n > 1 && n * 0.016 + (n - 1) * 0.012 + pre + tail > d) n--;
+          const sp = Math.max(0.6, Math.min(1, (d - pre - tail) / (n * TAP + (n - 1) * OPEN)));
+          const tc = TAP * sp, to = OPEN * sp, Fc = [300 * sc, F[1], F[2]];
+          let a = t0;
+          if (pre) { segs.push({ t0: a, t1: a + pre, tg: { av: 0.7, F, lp: 5000 } }); a += pre; }
+          for (let k = 0; k < n; k++) {
+            segs.push({ t0: a, t1: a + tc, tg: { av: 0.02, F: Fc, lp: 600 } }); a += tc;
+            const op = k < n - 1 ? to : Math.max(0.006, t0 + d - a);
+            segs.push({ t0: a, t1: a + op, tg: { av: 0.75, F, lp: 5000, rel: last && k === n - 1 ? 1 : 0 } }); a += op;
           }
           return;
         }
@@ -331,14 +366,14 @@
       const nx = syls[i + 1];
       const start = s.t0 - s.ant, B = s.legN ? s.t1 - nx.ant : s.t1;
       const vow0 = s.hum ? '@' : s.nuc[0], vowL = s.hum ? '@' : s.nuc[s.nuc.length - 1];
-      let dOn = s.dOn.slice(), dCo = s.co.map(p => dur(p, false, lang, false, false));
+      let dOn = s.dOn.slice(), dCo = s.co.map(p => dur(p, false, lang, false, false, C[p].k === 'r' ? rTaps(false, false) : 0));
       const Don = dOn.reduce((a, b) => a + b, 0), Dco = dCo.reduce((a, b) => a + b, 0);
       const minV = Math.max(0.035, 0.3 * (B - s.t0));
       let k = 1;
       if (Don + Dco > 0 && (B - start) - (Don + Dco) < minV) k = Math.max(0.3, ((B - start) - minV) / (Don + Dco));
       dOn = dOn.map(x => x * k); dCo = dCo.map(x => x * k);
       let t = start;
-      s.on.forEach((p, j) => { cons(p, t, dOn[j], vow0, true, j === s.on.length - 1); t += dOn[j]; });
+      s.on.forEach((p, j) => { cons(p, t, dOn[j], vow0, true, j === s.on.length - 1, s.taps[j], j > 0); t += dOn[j]; });
       const V0 = t, V1 = Math.max(V0 + 0.02, B - dCo.reduce((a, b) => a + b, 0));
       s.v0 = V0; s.v1 = V1;
       // la vocale (o il mormorio a bocca chiusa); i dittonghi chiudono sull'ultima vocale alla fine
@@ -353,7 +388,7 @@
         if (!s.on.length && s.legP) segs.push({ t0: s.t0 - 0.012, t1: s.t0 + 0.012, tg: vt(s.nuc[0], { av: 0.55 }) });
       }
       t = V1;
-      s.co.forEach((p, j) => { cons(p, t, dCo[j], vowL, false, false); t += dCo[j]; });
+      s.co.forEach((p, j) => { cons(p, t, dCo[j], vowL, false, false, C[p].k === 'r' ? rTaps(false, false) : 0, j > 0, !s.legN && j === s.co.length - 1); t += dCo[j]; });
       // prima di una pausa la voce si spegne piano (sulla vocale o sulla consonante sonora finale)
       if (!s.legN) {
         const last = s.co.length ? s.co[s.co.length - 1] : null, lc = last && C[last];

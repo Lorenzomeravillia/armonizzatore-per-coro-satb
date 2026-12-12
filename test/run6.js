@@ -226,6 +226,29 @@ const band = (txt, lo, hi) => {
 const iHi = band('i', 1800, 3500), uHi = band('u', 1800, 3500), aMid = band('a', 550, 1100), uMid = band('u', 550, 1100);
 if (!(iHi > 4 * uHi)) fail('canto: «i» non più chiara di «u»', iHi.toFixed(3), uHi.toFixed(3));
 if (!(aMid > 2 * uMid)) fail('canto: «a» non più aperta di «u»', aMid.toFixed(3), uMid.toFixed(3));
+// la i o la u tonica dei monosillabi resta vocale (mio, Dio, io, lui, due); più, suoi, fiore hanno la semivocale
+[[['mio'], 'm i o'], [['Dio'], 'd i o'], [['io'], 'i o'], [['lui'], 'l u i'], [['due'], 'd u e'], [['più'], 'p j u'], [['suoi'], 's w o i'], [['fio', 're'], 'f j o | r e']]
+  .forEach(([w, want]) => { const got = ph(w, 'it'); if (got !== want) fail('iato e dittonghi', w.join('-'), got, '≠', want); });
+// r, doppie e gn: due sillabe da mezzo secondo (tenori), misurate sul suono
+const two = (a, b) => {
+  const evs2 = [{ start: 4, dur: 4, midi: 57, lyric: { text: a, syl: 'begin' } }, { start: 8, dur: 4, midi: 57, lyric: { text: b, syl: 'end' } }];
+  const bf = new Float32Array(2 * I.RATE), g = G.render(bf, 2, evs2, 0.125, 'it', { vib: 0, coro: false });
+  while (!g.next().done);
+  const e = []; for (let j = 0; j + 32 <= bf.length; j += 32) { let q = 0; for (let i = j; i < j + 32; i++) q += bf[i] * bf[i]; e.push(10 * Math.log10(q / 32 + 1e-20)); }
+  return { e, pl: G._plan(2, evs2, 0.125, 'it') };
+};
+// valli di almeno 12 dB e 8 ms tra 0.62 e 1.15 s (i battiti della r, le chiusure)
+const valleys = ({ e }) => { const a = 310, z = 575, ref = Math.max(...e.slice(a, z)); let n = 0, run = 0; for (let j = a; j <= z; j++) { if (j < z && ref - e[j] >= 12) run++; else { if (run >= 4) n++; run = 0; } } return n; };
+const silence = ({ e }) => { const a = 300, z = 600, ref = Math.max(...e.slice(a, z)); let best = 0, run = 0; for (let j = a; j < z; j++) { if (e[j] < ref - 30) best = Math.max(best, ++run); else run = 0; } return best * 2; };
+const taps = ({ pl }) => pl.segs.filter(s => s.tg.av === 0.02).length;
+const vPart = valleys(two('par', 'tì')), vPat = valleys(two('pa', 'tì'));
+if (!(vPart >= vPat + 2)) fail('canto: la r di «partì» non si sente', vPart, vPat);
+const tTerra = taps(two('ter', 'ra')), tTera = taps(two('te', 'ra')), tAmor = taps(two('a', 'mor'));
+if (tTerra !== 3 || tTera !== 1 || tAmor !== 2) fail('canto: battiti della r (terra, tera, amor)', tTerra, tTera, tAmor);
+const gNote = silence(two('no', 'te')), gNotte = silence(two('not', 'te'));
+if (!(gNotte >= 4 * gNote && gNotte >= 100)) fail('canto: doppia t poco marcata', gNote, gNotte);
+const gn = two('o', 'gna').pl, jSeg = gn.segs.find(s => s.tg.lp === 1400), glide = jSeg && gn.segs.find(s => Math.abs(s.t0 - jSeg.t1) < 1e-9);
+if (!gn.syls[1].gem || !jSeg || jSeg.t1 - jSeg.t0 < 0.1 || !glide || glide.tg.F[1] < 2000) fail('canto: gn corta o senza uscita verso la i', jSeg && (jSeg.t1 - jSeg.t0).toFixed(3));
 // nel motore: «Parole» per i soprani, il resto non si ricalcola; cambiare lingua ricalcola solo chi canta
 const syn2 = new S.Synth();
 syn2.tim = [6, 0, 0, 0];
@@ -239,7 +262,7 @@ const ts3 = syn2.ready(res.voices, tempo);
 if (ts3.stems[0] !== ts2.stems[0]) fail('la voce che canta si ricalcola senza bisogno');
 const corrS = (a, b) => { let ab = 0, aa = 0, bb = 0; for (let i = 0; i < a.length; i += 5) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; } return ab / Math.sqrt(aa * bb || 1); };
 if (corrS(ts1.stems[0], ts2.stems[0]) > 0.9) fail('italiano e inglese suonano uguali');
-console.log('canto: ' + sSteps + ' pezzi; vocale ' + vow.toFixed(1) + ' dB, s ' + (sCons - vow).toFixed(1) + ' dB; i/u acuti ' + (iHi / uHi).toFixed(0) + '×, a/u apertura ' + (aMid / uMid).toFixed(1) + '×');
+console.log('canto: ' + sSteps + ' pezzi; vocale ' + vow.toFixed(1) + ' dB, s ' + (sCons - vow).toFixed(1) + ' dB; i/u acuti ' + (iHi / uHi).toFixed(0) + '×, a/u apertura ' + (aMid / uMid).toFixed(1) + '×; r: partì ' + vPart + ' valli, patì ' + vPat + '; t doppia ' + gNotte + ' ms, scempia ' + gNote + ' ms');
 // WAV: intestazione e campioni
 const blob = I.wav(Float32Array.from([0, 0.5, -0.5, 2, -2]));
 blob.arrayBuffer().then(ab => {
