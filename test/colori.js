@@ -36,6 +36,8 @@ const saved = (o) => ({ v: 1, tab: 'abc', abc: ABC, chords: null, opts: opts(o),
     const load = async o => {
       await page.evaluate(s => { localStorage.clear(); localStorage.setItem('satb-armonizzatore-v1', JSON.stringify(s)); }, saved(o));
       await page.reload(); await sleep(1800);
+      // le idee stanno nella scheda Idee
+      await page.click('#tbIdee'); await sleep(400);
     };
     const state = () => page.evaluate(() => {
       const S = SATB._st;
@@ -117,7 +119,7 @@ const saved = (o) => ({ v: 1, tab: 'abc', abc: ABC, chords: null, opts: opts(o),
       eq((await state()).choices, ch0, 'Annulla rimette le scelte (2)');
 
       // colore Semplice per la strofa 1 → avviso con Annulla
-      await page.evaluate(() => { const sel = document.querySelector('select[aria-label="Colore della strofa 1"]'); sel.value = '0'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page.evaluate(() => document.getElementById('kCol0_0').click());
       await sleep(900);
       s = await state();
       eq(s.col, [0, 1], 'strofa 1 in Semplice');
@@ -126,7 +128,7 @@ const saved = (o) => ({ v: 1, tab: 'abc', abc: ABC, chords: null, opts: opts(o),
       eq((await state()).col, [1, 1], 'Annulla rimette Leggero');
 
       // tre strofe: le scelte restano
-      await page.evaluate(() => { const sel = document.getElementById('nStrofe'); sel.value = '3'; sel.dispatchEvent(new Event('change', { bubbles: true })); });
+      await page.evaluate(() => document.getElementById('nStrofe_3').click());
       await sleep(1000);
       s = await state();
       eq(s.col, [1, 1, 1], 'tre strofe, la terza come l\'ultima');

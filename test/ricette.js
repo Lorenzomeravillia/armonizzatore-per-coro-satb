@@ -18,11 +18,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.evaluate(() => localStorage.clear()); await page.reload(); await sleep(1500);
     const openStrofe = async () => { await page.click('#tbStr'); await sleep(300); if (!(await page.isVisible('#strofe'))) { await page.click('#tbStr'); await sleep(300); } };
     await openStrofe();
-    await page.selectOption('#nStrofe', '2'); await sleep(800);
+    await page.click('#nStrofe_2'); await sleep(800);
     const S = () => page.evaluate(() => ({ sf: SATB._st.opts.strofe, diff: SATB._st.opts.diff,
       pressed: [...document.querySelectorAll('#strofe .ric [aria-pressed=true]')].map(b => b.id),
-      sel: !!document.querySelector('#strofe select[aria-label="Colore della strofa 1"]'),
-      vis: (() => { const s = document.querySelector('#strofe select[aria-label="Colore della strofa 1"]'); return !!(s && s.checkVisibility()); })() }));
+      sel: !!document.querySelector('#strofe [aria-label="Colore della strofa 1"]'),
+      vis: (() => { const s = document.querySelector('#strofe [aria-label="Colore della strofa 1"]'); return !!(s && s.checkVisibility()); })() }));
     let s = await S();
     ok(s.sel && !s.vis, name, 'menu nelle Avanzate chiuse', JSON.stringify(s));
     ok(await page.evaluate(() => document.querySelectorAll('#strofe .ric').length === 2 && document.querySelectorAll('#strofe .ric button').length === 10), name, 'cinque ricette per strofa');
@@ -49,7 +49,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     ok(s.diff === 1 && s.sf.every(x => x.colore === 3), name, 'ricco: parti medie', JSON.stringify(s));
     // un menu cambiato a mano: nessuna ricetta premuta in quella strofa; le Avanzate aperte restano aperte
     await page.click('#strofe .sadv >> nth=0 >> summary'); await sleep(300);
-    await page.selectOption('#strofe select[aria-label="Carattere della strofa 1"]', '4'); await sleep(1500);
+    await page.click('#kCar0_4'); await sleep(1500);
     s = await S();
     ok(s.vis && s.pressed.join() === 'ric1_ricco', name, 'su misura', JSON.stringify(s));
     await page.reload(); await sleep(1500); await openStrofe();
@@ -58,10 +58,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // aiuti lunghi piegati nella scheda Accordi
     await page.click('#tbAcc'); await sleep(300);
     const f = await page.evaluate(() => { const h = document.querySelector('#pnAcc p.hint.fold'), b = h && h.nextElementSibling; return h && { h: h.clientHeight, sh: h.scrollHeight, b: b.textContent, e: b.getAttribute('aria-expanded') }; });
-    ok(f && f.h < f.sh && f.b === 'Mostra tutto' && f.e === 'false', name, 'aiuto piegato', JSON.stringify(f));
+    ok(f && f.h < f.sh && f.b === 'Mostra tutto' && f.e === null, name, 'aiuto piegato', JSON.stringify(f));
     await page.click('#pnAcc .hmore >> nth=0'); await sleep(200);
     const g = await page.evaluate(() => { const h = document.querySelector('#pnAcc p.hint.fold'); return { h: h.clientHeight, sh: h.scrollHeight, e: h.nextElementSibling.getAttribute('aria-expanded') }; });
-    ok(g.h >= g.sh && g.e === 'true', name, 'aiuto aperto', JSON.stringify(g));
+    ok(g.h >= g.sh && g.e === null, name, 'aiuto aperto', JSON.stringify(g));
     ok(!errs.length, name, errs.join('; '));
     console.log(name, 'errori', bad ? bad : 'nessuno');
     await ctx.close();

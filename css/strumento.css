@@ -136,22 +136,26 @@ textarea{font-family:var(--mono);font-size:15px}
   border-radius:0 0 6px 6px;box-shadow:0 4px 0 #b9ae95;display:flex;align-items:flex-end;justify-content:center;padding:0 0 9px;min-height:64px;overflow:visible}
 .stabs button[aria-selected=true]{background:linear-gradient(180deg,#e6dfcc,#d4cab0);color:#b3271c;box-shadow:0 1px 0 #b9ae95;transform:translateY(3px)}
 .stabs button[aria-selected=true]::before{content:"";position:absolute;top:12px;left:50%;margin-left:-3.5px;width:7px;height:7px;border-radius:50%;background:var(--led);box-shadow:0 0 8px var(--led)}
-/* i tasti neri tra Melodia-Accordi, Accordi-Strofe e Coro-Mixer: solo decorazione, non si toccano */
-.stabs button:nth-child(1)::after,.stabs button:nth-child(2)::after,.stabs button:nth-child(4)::after{content:"";position:absolute;top:0;right:-11px;width:19px;height:44%;
+/* i tasti neri tra Melodia-Accordi, Accordi-Strofe, Idee-Coro e Coro-Mixer (come do re mi, fa sol la): solo decorazione */
+.stabs button:nth-child(1)::after,.stabs button:nth-child(2)::after,.stabs button:nth-child(4)::after,.stabs button:nth-child(5)::after{content:"";position:absolute;top:0;right:-11px;width:19px;height:44%;
   background:linear-gradient(180deg,#3a3a3a,#000);border-radius:0 0 3px 3px;z-index:3;pointer-events:none;box-shadow:0 2px 3px rgba(0,0,0,.6)}
 .stabs .dot{top:auto;bottom:34px;right:50%;margin-right:-3.5px;background:var(--hl);box-shadow:0 0 6px var(--hl)}
 @media(max-width:999px){
   .stabs{border-top:1px solid #000;background:#120a04;padding:5px max(5px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));box-shadow:0 -8px 18px -8px rgba(0,0,0,.8)}
-  .stabs button{min-height:62px;font-size:15.5px}
+  .stabs button{min-height:62px;font-size:14.5px;letter-spacing:0}
   html:not(.panel-on) .stabs button[aria-selected=true]{background:linear-gradient(180deg,#fffdf6,#e9e2d0);color:var(--keyink);box-shadow:0 4px 0 #b9ae95;transform:none}
   html:not(.panel-on) .stabs button[aria-selected=true]::before{display:none}
   .spanels{background:linear-gradient(180deg,#2a1a0d,#1d1209);border-top:1px solid var(--brassdk);border-radius:10px 10px 0 0;box-shadow:0 -14px 34px -14px rgba(0,0,0,.9)}
   .shead{background:#24170b;font:700 17px var(--serif);letter-spacing:.1em;white-space:nowrap;text-transform:uppercase;color:var(--brass)}
   .grab{background:var(--brassdk)}
+  .shead #sheetT{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;letter-spacing:.06em}
+  .shead .acts .btn{flex:none}
+  .shead .acts{gap:6px}
   html.typing body{background:#1d1209}
 }
-@media(max-width:999px) and (max-height:500px){.stabs button{min-height:40px;padding-bottom:5px}}
+@media(max-width:999px) and (max-height:500px){.play{width:44px;height:44px}.tempo input{width:44px!important;height:44px}.stabs{padding-top:3px;padding-bottom:calc(3px + env(safe-area-inset-bottom))}.stabs button{min-height:40px;padding-bottom:5px}}
 @media(min-width:1000px){
+  .stabs button{font-size:13.5px;letter-spacing:0;padding-left:0;padding-right:0}
   .wrap{background:linear-gradient(90deg,rgba(18,10,4,.55) 379px,var(--brassdk) 379px,var(--brassdk) 380px,transparent 380px)}
 }
 
@@ -170,6 +174,15 @@ textarea{font-family:var(--mono);font-size:15px}
 .fit{background:#170e06;box-shadow:inset 0 0 0 1px var(--brassdk)}
 
 /* ── idee armoniche, controlli, sezioni sotto la partitura ── */
+.ideas{padding:0}
+.icol .seg.keys button{min-height:40px;padding:4px 2px}
+.icol .ilab{font:700 13px var(--serif);letter-spacing:.18em;text-transform:uppercase;color:var(--brass)}
+.ilist{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.ilist li.now{outline:0;border-color:var(--hl);box-shadow:0 0 0 1px var(--hl),0 0 14px -2px rgba(255,179,71,.55)}
+.ilist li.now .p{color:var(--hl)}
+#tbIdee{flex-direction:column;align-items:center;justify-content:flex-end}
+.stabs #tbIdee.n::before{display:none}
+.stabs .cnt{order:-1;margin:0 0 3px;font:700 12px/18px var(--mono);background:#120a04;color:var(--hl);box-shadow:inset 0 1px 2px #000}
 .ilist li{background:#1a1009;border-color:#000;box-shadow:inset 0 1px 3px rgba(0,0,0,.6)}
 .ilist li.on{background:#24170b;border-color:var(--brassdk)}
 .ilist input,.chk input{accent-color:var(--led)}
@@ -193,6 +206,8 @@ details summary{font-family:var(--serif);letter-spacing:.04em}
   .tempo input{width:48px!important;height:48px}
 }
 @media(prefers-reduced-motion:reduce){.btn,.stabs button,.strofe .ric button{transition:none}}
+/* telefono: nell'intestazione del pannello ▶ senza la scritta, così il titolo e Chiudi ci stanno */
+@media(max-width:480px){#sheetPlay .lbl{display:none}#sheetPlay svg{margin-right:0}#sheetPlay{min-width:48px}}
 /* iPhone SE e schermi stretti: la barra d'ascolto resta su una riga */
 @media(max-width:360px){
   .player{column-gap:5px;padding-left:8px;padding-right:8px}
@@ -200,4 +215,19 @@ details summary{font-family:var(--serif);letter-spacing:.04em}
   .tempo input{width:42px!important;height:42px;font-size:17px}
   .pos{display:none}
   .player .upd{margin-left:auto}
+  .stabs{gap:2px}
+  .stabs button{font-size:12.5px;padding-left:0;padding-right:0}
+  .shead{font-size:15px!important}
+  .shead .acts{gap:4px}
+  .shead .acts .btn{padding-left:9px;padding-right:9px}
+  #sheetPlay{min-width:40px}
+}
+/* iPhone con iOS più vecchio di 16.2: color-mix() non c'è e quelle tinte sparirebbero; qui le stesse in esadecimale.
+   (light-dark() del foglio di base non serve: tutti i colori della veste sono in esadecimale qui sopra) */
+@supports not (color:color-mix(in srgb,red,blue)){
+  .lv1{background:rgba(127,214,122,.1)}.lv3{background:rgba(255,179,71,.1)}.lv5{background:rgba(255,123,107,.1)}
+  #chDel:not(:disabled),#edBarsDel:not(:disabled){border-color:#a0702c}
+  .barswarn{background:rgba(255,179,71,.16);border-color:rgba(255,179,71,.5)}
+  .zoom .btn.fit[aria-pressed=true]{background:#1f2440;border-color:#6a77b0}
+  .fit.ok{background:rgba(98,211,184,.1)}
 }
