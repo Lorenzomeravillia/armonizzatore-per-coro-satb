@@ -391,6 +391,7 @@
     return c;
   }
 
+  const CAD = { last: 60, end: 25, pre: 20 };
   function staticCost(ctx, slot, v, idx) {
     if (slot.red) return staticCostR(ctx, slot, v, idx) + popCost(ctx, slot, v);
     const ch = slot.ch, root = ch.root, m = slot.ref;
@@ -445,7 +446,8 @@
       if (+k === lt && isDom) d += 30;
       else if (role === 'third' && dom7) d += 25; // terza delle dominanti secondarie: è una sensibile
       // Inno: la fondamentale triplicata, senza quinta, va bene (la sensibile che sale alla tonica)
-      c += d * (n - 1) + (n >= 3 ? (slot.inno && role === 'root' ? 5 : 15) * (n - 2) : 0);
+      // (e alla fine di una frase in ogni carattere: la sensibile della cadenza sale e l'accordo resta senza quinta)
+      c += d * (n - 1) + (n >= 3 ? ((slot.inno || (ctx.cad && slot.cad)) && role === 'root' ? 5 : 15) * (n - 2) : 0);
     }
     const bassNote = v[3];
     if (bassNote != null && ch.bass == null) {
@@ -454,6 +456,9 @@
       // Inno: la quarta e sesta di cadenza (la I in un tempo forte prima della V che va alla I)
       else if (t && t.role === 'fifth') c += slot.c64 ? -INNO.c64 : 22;
       else if (t && t.role === 'sev') c += 14;
+      // la cadenza in stato fondamentale: l'ultimo accordo, la fine di una frase e l'accordo che ci arriva
+      // (l'ultimo accordo di Inno e del coro a tre voci ha già la sua regola, qui sotto)
+      if (ctx.cad && !slot.bom && !slot.c64 && (!t || t.role !== 'root')) c += slot.last ? (slot.inno || slot.part ? 0 : CAD.last) : slot.cad ? CAD.end : slot.preCad ? CAD.pre : 0;
       // Inno: l'accordo finale con la fondamentale al basso (negli inni 97 volte su 100)
       if (slot.inno && slot.last && (!t || t.role !== 'root')) c += 60;
       // coro a tre voci: il basso sta volentieri sulla fondamentale (la terza la prende una voce di sopra) e ci
@@ -596,6 +601,14 @@
       else if (di !== 0 && dj !== 0) c += 25 * pw;
       else c += 10 * pw;
     }
+    // e dalla nota con cui la melodia ha attaccato l'accordo prima: con una nota di passaggio in mezzo (Do–Si–La
+    // sul basso Do–La) le ottave e le quinte si sentono lo stesso, da un tempo all'altro
+    if (lm != null && lm !== P[mvA] && mvA === mvB && C[mvA] != null) for (let j = 0; j < 4; j++) {
+      if (j === mvA || P[j] == null || C[j] == null || P[j] === C[j]) continue;
+      const a = Math.abs(P[mvA] - P[j]), b = Math.abs(C[mvA] - C[j]);
+      if (!perfect(a) || !perfect(b) || a % 12 !== b % 12) continue;
+      if (Math.sign(C[mvA] - P[mvA]) === Math.sign(C[j] - P[j])) c += 45 * POPW.par[slot.pop | 0];
+    }
     // voci esterne e sovrapposizioni, nell'ordine delle voci di questa strofa
     const ord = slot.order || [0, 1, 2, 3], top = ord[0], bot = ord[ord.length - 1];
     if (top !== bot && P[top] != null && C[top] != null && P[bot] != null && C[bot] != null) {
@@ -658,6 +671,56 @@
       }
     }
     return c;
+  }
+
+  // ---------- linee cantabili ----------
+  // Il costo dei passaggi guarda due accordi vicini; una parte si canta bene per come vanno tre o quattro note
+  // di fila. Lungo la strada migliore ogni disposizione ricorda, voce per voce, gli ultimi due movimenti (senza
+  // contare le note ribattute): H[i] l'ultimo, H[4 + i] quello prima. Le regole sono quelle del canto: dopo un
+  // salto la voce torna indietro per grado; non due salti di fila nella stessa direzione; non avanti e indietro
+  // tra le stesse due note; due gradi nella stessa direzione fanno una linea. Valgono per le voci che fanno
+  // l'armonia: non per la melodia, per il basso del coro (che ha le sue regole), per la seconda voce a terze e
+  // per i raddoppi all'ottava, che seguono la melodia o il basso.
+  const LINE = { rec: 1.5, on: 6, onLeap: 4, zig: 2.5, arp: 3, arpWide: 4, abab: 10, step: 0.7 };
+  function lineFree(slot, i) {
+    if (i === slot.mv) return false;
+    if (i === 3 && !slot.red) return false;
+    if (slot.pop && i === secondOf(slot)) return false;
+    if (slot.dblV === i || (slot.dblB && i === 2)) return false;
+    return true;
+  }
+  function lineCost(ctx, H, P, C, prevSlot, slot) {
+    // (dopo la fine di una frase la voce riparte da dove vuole)
+    if (!H || prevSlot.sec !== slot.sec || prevSlot.cad) return 0;
+    let c = 0;
+    const w = [1.3, 1, 0.7][ctx.diff];
+    for (let i = 0; i < 4; i++) {
+      if (P[i] == null || C[i] == null || !lineFree(slot, i) || !lineFree(prevSlot, i)) continue;
+      const d = C[i] - P[i], m1 = H[i], m2 = H[4 + i];
+      if (!d || !m1) continue;
+      const ad = Math.abs(d), a1 = Math.abs(m1), same = Math.sign(d) === Math.sign(m1);
+      if (a1 > 4) {
+        // dopo un salto: indietro per grado; avanti nella stessa direzione no, e ancora meno con un altro salto
+        if (!same && ad <= 2) c -= LINE.rec * w;
+        else if (same) c += (LINE.on + (ad > 2 ? LINE.onLeap : 0)) * w;
+        else if (ad > 4) c += LINE.zig * w;
+      } else if (a1 > 2 && ad > 2 && same) c += (LINE.arp + (a1 + ad > 8 ? LINE.arpWide : 0)) * w;
+      else if (a1 <= 2 && ad <= 2 && same) c -= LINE.step;
+      // avanti e indietro tra due note (Sol–Si–Sol–Si)
+      // (di terza o più: tra due note vicine è un ricamo, e segue gli accordi che si alternano)
+      if (ad > 2 && d === -m1 && m2 === d) c += LINE.abab * w;
+    }
+    return c;
+  }
+  function lineHist(H, P, C, prevSlot, slot, afterRest) {
+    const N = new Int8Array(8);
+    if (!H || afterRest || prevSlot.sec !== slot.sec || prevSlot.cad) return N;
+    for (let i = 0; i < 4; i++) {
+      if (P[i] == null || C[i] == null) continue;
+      const d = C[i] - P[i];
+      if (d) { N[i] = Math.max(-127, Math.min(127, d)); N[4 + i] = H[i]; } else { N[i] = H[i]; N[4 + i] = H[4 + i]; }
+    }
+    return N;
   }
 
   // c'è una voce (non la melodia) che passa da P a C per il semitono cromatico? pv(j): l'ultima nota di j prima di C
@@ -1181,11 +1244,44 @@
     }
   }
 
+  // ---------- cadenze ----------
+  // Dove finisce una frase: l'ultimo accordo della strofa, una nota seguita da una pausa, la sillaba con un
+  // segno di punteggiatura, una nota lunga (almeno tre quarti di battuta e più lunga delle vicine). Lì il
+  // basso sta sulla fondamentale (slot.cad), e così l'accordo che ci arriva dalla quinta sopra o che precede
+  // l'ultimo (slot.preCad): la cadenza V–I in stato fondamentale. Con un basso scritto nella sigla (Do/Mi) vale
+  // quello.
+  function markCadences(song, ctx, slots) {
+    const bl = barLen(song), beat = beatLen(song), mel = song.melody;
+    const ends = new Set();
+    for (let i = 0; i < mel.length; i++) {
+      const n = mel[i], p = mel[i - 1], q = mel[i + 1], e = n.start + n.dur;
+      const txt = n.lyric && n.lyric.text ? String(n.lyric.text) : '';
+      const dur = n.dur, long = dur >= Math.max(2 * beat, bl * 0.75) && (!p || dur > p.dur) && (!q || dur > q.dur);
+      // (il momento che suona quando la nota finisce: se l'accordo cambia sotto una nota lunga, è quello nuovo)
+      if (!q || q.start > e || /[,.;:!?]$/.test(txt) || long) ends.add(e - 1);
+    }
+    const pl = slots.filter(sl => !sl.rest);
+    pl.forEach((sl, k) => {
+      const nx = pl[k + 1];
+      if (sl.last || (nx && nx.start > sl.end)) sl.cad = true;
+      else for (const t of ends) if (t >= sl.start && t < sl.end) { sl.cad = true; break; }
+    });
+    // l'accordo prima della cadenza: l'ultimo momento dell'accordo che precede quello della fine di frase
+    for (let k = 0; k < pl.length; k++) {
+      if (!pl[k].cad) continue;
+      let j = k;
+      while (j > 0 && !pl[j].chg && pl[j - 1].end === pl[j].start && pl[j - 1].sec === pl[j].sec) j--;
+      const pr = pl[j - 1], c = pl[k];
+      if (!pr || pr.end !== pl[j].start || pr.sec !== c.sec || pr.cad || !pr.ch || !c.ch) continue;
+      if (pl[k].last || mod(pr.ch.root - c.ch.root, 12) === 7) pr.preCad = true;
+    }
+  }
+
   function harmonize(song, opts) {
     opts = Object.assign({ mode: 'homo', melVoice: 0, preset: 'amatoriale', inv: true, ext: false, seed: 0, padSyl: 'Uh', diff: 1, colore: 0 }, opts || {});
     const vs = voiceSetup(opts.preset, opts.voci), preset = vs.preset;
     const secs = makeSections(song, opts);
-    const ctx = { ranges: vs.ranges, centers: vs.centers, red: secs.some(sc => sc.red), inv: opts.inv, seed: opts.seed, tonic: T.keyTonic(song.key), diff: Math.max(0, Math.min(2, opts.diff | 0)), scale: keyScale(song), minor: song.key.mode === 'minor', fifths: song.key.fifths };
+    const ctx = { ranges: vs.ranges, centers: vs.centers, red: secs.some(sc => sc.red), inv: opts.inv, seed: opts.seed, tonic: T.keyTonic(song.key), diff: Math.max(0, Math.min(2, opts.diff | 0)), scale: keyScale(song), minor: song.key.mode === 'minor', fifths: song.key.fifths, line: opts.line !== false, cad: opts.cad !== false };
     const slots = buildSlots(song, opts, secs);
     for (const ln of song.lines || []) if (ln.type === 'chr') { const sl = slots.find(x => x.start === ln.e); if (sl) sl.chrIn = true; }
     secs.forEach((sc, k) => { const own = slots.filter(x => x.sec === k && !x.rest); if (own.length) { own[own.length - 1].last = true; own[0].first = true; } });
@@ -1211,6 +1307,7 @@
       }
     }
     innoCad(song, ctx, slots);
+    if (ctx.cad) markCadences(song, ctx, slots);
     const warnings = [];
     let nPlay = 0;
     for (const sl of slots) if (!sl.rest) nPlay++;
@@ -1230,19 +1327,21 @@
         return;
       }
       let scored = cands.map(v => ({ v, s: staticCost(ctx, slot, v, idx) })).sort((a, b) => a.s - b.s).slice(0, K);
-      const cost = new Float64Array(scored.length), back = new Int32Array(scored.length).fill(-1);
+      const cost = new Float64Array(scored.length), back = new Int32Array(scored.length).fill(-1), hist = new Array(scored.length);
       for (let c = 0; c < scored.length; c++) {
         let best = 0, bi = -1;
         if (prev) {
           best = Infinity;
           for (let p = 0; p < prev.scored.length; p++) {
-            const x = prev.cost[p] + transCost(ctx, prev.scored[p].v, scored[c].v, prevSlot, slot, gap);
+            let x = prev.cost[p] + transCost(ctx, prev.scored[p].v, scored[c].v, prevSlot, slot, gap);
+            if (!gap && ctx.line) x += lineCost(ctx, prev.hist[p], prev.scored[p].v, scored[c].v, prevSlot, slot);
             if (x < best) { best = x; bi = p; }
           }
         }
         cost[c] = best + scored[c].s; back[c] = bi;
+        hist[c] = prev && bi >= 0 ? lineHist(prev.hist[bi], prev.scored[bi].v, scored[c].v, prevSlot, slot, gap) : new Int8Array(8);
       }
-      const node = { slot, scored, cost, back, afterRest: gap };
+      const node = { slot, scored, cost, back, hist, afterRest: gap };
       chain.push(node); prev = node; prevSlot = slot; gap = false;
     });
     // ricostruzione all'indietro
@@ -1476,5 +1575,5 @@
     return best;
   }
 
-  S.engine = { harmonize, walkLine, buildSlots, makeSections, voiceSetup, voiceOrder, secVoices, coroOf, keyScale, transposeSong, suggestTranspose, PRESETS, INNO, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
+  S.engine = { harmonize, walkLine, buildSlots, makeSections, voiceSetup, voiceOrder, secVoices, coroOf, keyScale, transposeSong, suggestTranspose, PRESETS, INNO, LINE, CAD, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
 })(globalThis.SATB = globalThis.SATB || {});

@@ -127,7 +127,8 @@ for (const name of Object.keys(SONGS)) for (const mode of ['homo', 'pad']) {
       check(s.outScale === 0, name + ' pop' + pop + ': seconda voce fuori scala');
       // ogni livello popolare ha molte più terze del classico; tra un livello e l'altro le altre voci cambiano
       // disposizione e qualche terza può non starci (il tenore occupa la sesta): si tollera poco
-      check(s.share >= share0 + 0.25, name + ' ' + mode + ' pop' + pop + ': terze come nel classico');
+      // (con le linee cantabili anche il Classico va più spesso a terze con la melodia: il distacco è un po' minore)
+      check(s.share >= share0 + 0.2, name + ' ' + mode + ' pop' + pop + ': terze come nel classico');
       check(s.share >= prev.share - 0.15, name + ' ' + mode + ': più popolare, meno terze');
     }
     if (pop <= 1) check(!par.some(w => w.kind !== 'warn'), name + ': parallele volute in classico');
