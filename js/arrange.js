@@ -338,21 +338,28 @@
       const bq = b && !b.ch.nc ? quality(b.ch) : null;
       const cad = b && isDom(a.ch) && isTon(b.ch);
 
-      // 1. note aggiunte: sesta, nona, settime (la sesta aggiunta solo dal colore Ricco: nei colori leggeri e
-      // nel canto popolare suona poco popolare)
+      // 1. note aggiunte: sesta, nona, settime. Nei corali a quattro voci (tools/corali/finali.py) la dissonanza
+      // sta dove porta da qualche parte, e l'accordo d'arrivo resta una triade:
+      // - la sesta aggiunta è quella della sottodominante che va alla dominante (IV con la sesta, poi V: 96
+      //   volte su 100); sulla tonica e sugli altri gradi è un colore da jazz, e resta tra le idee audaci;
+      // - la settima sta sulla dominante che va alla tonica (prima del finale 6-8 volte su 10) e sugli accordi
+      //   minori che vanno una quarta sopra (II7–V);
+      // - la settima maggiore è più di casa sul IV che sulla tonica.
       if (plain(a.ch) && nb >= 2) {
+        const up4 = b && !b.ch.nc && mod(b.ch.root - a.ch.root, 12) === 5, toDom = b && isDom(b.ch);
         if (q === 'maj' && r !== 7) {
-          for (const [suf, iv, lv, nm] of [['6', 9, 2, 'sesta'], ['add9', 2, 1, 'nona'], ['maj7', 11, 2, 'settima maggiore']]) {
+          const pre = r === 5 && toDom;
+          for (const [suf, iv, lv, nm, v] of [['6', 9, pre ? 2 : 3, pre ? 'sesta, verso la dominante' : 'sesta', pre ? 4 : 1.5], ['add9', 2, 1, 'nona', 2], ['maj7', 11, 2, 'settima maggiore', r === 5 ? 3 : 2]]) {
             if (iv === 11 && melHas(a.ch.root, a.start, a.end)) continue;
-            add('tens', lv, a.start, a.end, [{ start: a.start, sym: R + suf }], suf, nm, 2.5 + (melHas(mod(a.ch.root + iv, 12), a.start, a.end) ? 2.5 : 0) + (!b ? 1 : 0));
+            add('tens', lv, a.start, a.end, [{ start: a.start, sym: R + suf }], suf, nm, v + (melHas(mod(a.ch.root + iv, 12), a.start, a.end) ? 2.5 : 0));
           }
         } else if (q === 'min') {
           const tonicMinor = K.minor && r === 0, ivMinor = K.minor && r === 5;
-          if (!tonicMinor) add('tens', 1, a.start, a.end, [{ start: a.start, sym: R + 'm7' }], 'm7', 'settima', 3 + (melHas(mod(a.ch.root + 10, 12), a.start, a.end) ? 2 : 0));
-          if (tonicMinor) add('tens', 2, a.start, a.end, [{ start: a.start, sym: R + 'm(add9)' }], 'madd9', 'nona', 2.5 + (melHas(mod(a.ch.root + 2, 12), a.start, a.end) ? 2.5 : 0));
-          if (ivMinor || tonicMinor) add('tens', ivMinor ? 2 : 3, a.start, a.end, [{ start: a.start, sym: R + 'm6' }], 'm6', 'sesta', 2.5 + (melHas(mod(a.ch.root + 9, 12), a.start, a.end) ? 2.5 : 0));
+          if (!tonicMinor) add('tens', 1, a.start, a.end, [{ start: a.start, sym: R + 'm7' }], 'm7', 'settima', (up4 ? 3.5 : 2) + (melHas(mod(a.ch.root + 10, 12), a.start, a.end) ? 2 : 0));
+          if (tonicMinor) add('tens', 2, a.start, a.end, [{ start: a.start, sym: R + 'm(add9)' }], 'madd9', 'nona', 2 + (melHas(mod(a.ch.root + 2, 12), a.start, a.end) ? 2.5 : 0));
+          if (ivMinor || tonicMinor) add('tens', ivMinor && toDom ? 2 : 3, a.start, a.end, [{ start: a.start, sym: R + 'm6' }], 'm6', ivMinor && toDom ? 'sesta, verso la dominante' : 'sesta', (ivMinor && toDom ? 3.5 : 1.5) + (melHas(mod(a.ch.root + 9, 12), a.start, a.end) ? 2.5 : 0));
         } else if (q === 'maj' && r === 7) {
-          add('tens', 1, a.start, a.end, [{ start: a.start, sym: R + '7' }], '7', 'settima di dominante', 3 + (melHas(mod(a.ch.root + 10, 12), a.start, a.end) ? 2 : 0));
+          add('tens', 1, a.start, a.end, [{ start: a.start, sym: R + '7' }], '7', 'settima di dominante', (cad ? 4.5 : 2.5) + (melHas(mod(a.ch.root + 10, 12), a.start, a.end) ? 2 : 0));
         }
       }
       if (q === 'dom' && a.ch.bass == null && nb >= 2 && !a.ch.tones.some(t => t.role === 'ext' || t.role === 'sus')) {
@@ -423,9 +430,9 @@
           const pl = L / parts, at = i => a.start + i * pl;
           if (q === 'min') {
             const syms = [R + 'm', R + 'm(maj7)', R + 'm7', R + 'm6'].slice(0, parts);
-            add('cliche', 2, a.start, a.end, syms.map((sym, i) => ({ start: at(i), sym })), 'min', '', 4.5);
+            add('cliche', 3, a.start, a.end, syms.map((sym, i) => ({ start: at(i), sym })), 'min', '', 4.5);
           } else if (q === 'maj' && parts === 4 && b && mod(b.ch.root - a.ch.root, 12) === 5) {
-            add('cliche', 2, a.start, a.end, [R, R + 'aug', R + '6', R + '7'].map((sym, i) => ({ start: at(i), sym })), 'maj', '', 4, { t: b.start, bass: b.ch.root });
+            add('cliche', 3, a.start, a.end, [R, R + 'aug', R + '6', R + '7'].map((sym, i) => ({ start: at(i), sym })), 'maj', '', 4, { t: b.start, bass: b.ch.root });
           }
         }
       }
@@ -441,7 +448,7 @@
       if (cad && !bLast && isBar(b.start)) add('dec', 2, b.start, b.end, [{ start: b.start, sym: K.minor ? degName(K, 5, 0) : degName(K, 5, 0) + 'm' }], 'dec', '', 3);
       // 15. basso walking verso l'accordo dopo: una nota per tempo (nell'ultima battuta dell'accordo);
       //     e la stessa linea con le note cromatiche, che arriva al nuovo accordo per semitono
-      //     (non dove i bassi fanno bom bom: lì il basso batte i tempi)
+      //     (non dove i bassi fanno bom bom: lì il basso batte i tempi); la linea cromatica dal colore Ricco
       const bassA = a.ch.bass != null ? a.ch.bass : a.ch.root;
       if (b && bq && secs[a.sec].mv !== 3 && !secs[a.sec].bom && beat >= 4 && L >= 2 * beat && L % beat === 0 && onBeat(a.start) && (b.ch.bass != null ? b.ch.bass : b.ch.root) !== bassA) {
         const ws = Math.max(a.start, a.end - bl), to = [{ start: ws, sym: a.ch.sym }], dep = { t: b.start, bass: b.ch.bass != null ? b.ch.bass : b.ch.root };
@@ -449,16 +456,17 @@
         const v0 = 3.2 + (isBar(b.start) ? 0.5 : 0) + (iv === 5 || iv === 7 ? 0.4 : 0) + (secs[a.sec].mode === 'pad' ? 0.5 : 0);
         for (const chrom of [false, true]) {
           if (!canWalk(a, b, ws, chrom)) continue;
-          const x = add(chrom ? 'walkc' : 'walk', 1, ws, a.end, to, chrom ? 'wc' : 'w', 'verso ' + tn, v0 - (chrom ? 0.3 : 0), dep);
+          const x = add(chrom ? 'walkc' : 'walk', chrom ? 2 : 1, ws, a.end, to, chrom ? 'wc' : 'w', 'verso ' + tn, v0 - (chrom ? 0.3 : 0), dep);
           if (x) { x.line = true; x.next = b.ch.sym; }
         }
       }
-      // 16. passaggio cromatico in una voce: Do – Do+ (Sol–Sol♯–La) verso Lam, Do – (Mi–Mi♭–Re) Rem…
+      // 16. passaggio cromatico in una voce: Do – Do+ (Sol–Sol♯–La) verso Lam, Do – (Mi–Mi♭–Re) Rem… (dal colore
+      //     Ricco: nei colori leggeri le linee restano nella scala)
       if (b && bq && L >= 4) {
         const cp = chromPass(a, b);
         if (cp.length) {
           const t0 = a.end - Math.min(beat, L / 2), lead = cp.some(c => c.y === b.ch.root || mod(c.y - b.ch.root, 12) === (bq === 'min' ? 3 : 4));
-          const x = add('chr', 1, t0, a.end, [{ start: t0, sym: a.ch.sym }], 'chr', 'verso ' + b.ch.sym.replace(/\/.*$/, ''), 3.2 + (lead ? 0.4 : 0) + (isBar(b.start) ? 0.3 : 0));
+          const x = add('chr', 2, t0, a.end, [{ start: t0, sym: a.ch.sym }], 'chr', 'verso ' + b.ch.sym.replace(/\/.*$/, ''), 3.2 + (lead ? 0.4 : 0) + (isBar(b.start) ? 0.3 : 0));
           if (x) { x.line = true; x.next = b.ch.sym; x.keep = b.start; }
         }
       }
@@ -563,7 +571,13 @@
     // così togliere un'idea non ne fa entrare un'altra al suo posto
     // da sole entrano solo le idee che cadono dove la frase ha bisogno di colore: alla cadenza o sulla nota più
     // alta; le altre restano proposte, da scegliere a mano
-    let pool = list.filter(x => !x.forced && x.spot);
+    // l'accordo d'arrivo di una frase (quello sull'ultima nota) resta una triade semplice: nei 628 corali
+    // misurati il finale è sempre una triade (o una quinta vuota), mai un accordo con la sesta, la nona o la
+    // settima. Un'idea che ci mette una nota aggiunta non entra da sola: resta tra le proposte.
+    const triad = ch => ['maj', 'min'].includes(quality(ch)) && ch.tones.every(t => ['root', 'third', 'fifth'].includes(t.role));
+    const arrival = x => !x.line && phs.some(p => x.s <= p.cad && p.cad < x.e && x.to.some((t, i) => (t.start >= p.cad || i + 1 >= x.to.length || x.to[i + 1].start > p.cad) && !triad(t.ch)));
+    for (const x of list) x.arrival = arrival(x);
+    let pool = list.filter(x => !x.forced && x.spot && !x.arrival);
     // le cadenze di fine strofa contano di più, e alla cadenza le idee fatte per la cadenza (ritardo, quarta e
     // sesta, II–V, sottodominante minore…) vengono prima; sull'apice va meglio un colore (nota aggiunta, dominante
     // secondaria) che una linea; la variante (seed) rimescola solo tra le idee ben piazzate

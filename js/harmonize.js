@@ -982,6 +982,9 @@
     for (let k = 1; k < chain.length; k++) {
       const node = chain[k], prev = chain[k - 1], s = node.slot, ps = prev.slot;
       if (node.afterRest || ps.colore < 1 || ps.line || s.line) continue;
+      // sull'accordo d'arrivo di una frase le voci stanno ferme: nei corali il finale è una triade tenuta, e
+      // una nota di passaggio verso la frase dopo ci metterebbe una quarta o una seconda che non risolve
+      if (ps.cad || ps.sec !== s.sec) continue;
       const len = ps.end - ps.start, sp = splitAt(len);
       if (!sp || len < (ps.mode === 'homo' && ps.colore < 2 ? 8 : 4)) continue;
       const P = ps.voicing, C = s.voicing, t0 = ps.start + sp;
