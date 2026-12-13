@@ -552,6 +552,27 @@
     return c;
   }
 
+  // voci ferme: quando l'accordo resta e la melodia va avanti, negli inni dell'Open Hymnal contralti e tenori
+  // ribattono la stessa nota una volta su due (nei corali di Bach una su dieci); il resto lo passano a un'altra
+  // nota dell'accordo, di solito in moto contrario alla melodia. Senza questa regola l'app ribatteva otto volte su
+  // dieci: la nota ferma costa un poco, e la voce che si muove contro la melodia guadagna
+  const STILL = { hold: 4, contr: 1.5 };
+  function stillCost(ctx, P, C, ps, s, pv) {
+    if (!STILL.hold && !STILL.contr) return 0;
+    if (!ps.ch || !s.ch || ps.ch.nc || s.ch.nc || ps.ch.sym !== s.ch.sym || ps.sec !== s.sec || ps.mv !== s.mv) return 0;
+    const m = s.mv, m0 = pv(m), m1 = C[m];
+    if (m0 == null || m1 == null || m0 === m1) return 0;
+    const w = s.inno ? 1 : 0.7;
+    let c = 0;
+    for (let i = 0; i < 4; i++) {
+      if (i === m || P[i] == null || C[i] == null || !lineFree(s, i) || !lineFree(ps, i)) continue;
+      const d = C[i] - P[i];
+      if (!d) c += STILL.hold * w;
+      else if (Math.abs(d) <= 5 && Math.sign(d) !== Math.sign(m1 - m0)) c -= STILL.contr * w;
+    }
+    return c;
+  }
+
   // difficoltà: 0 facile, 1 media, 2 impegnativa
   function transCost(ctx, P, C, prevSlot, slot, afterRest) {
     let c = 0;
@@ -590,6 +611,7 @@
     const pv = i => (i === mvA && lm != null ? lm : P[i]);
     if (slot.pop && !slot.red) c += popLine(ctx, P, C, prevSlot, slot, pv(mvA));
     if (slot.inno && prevSlot.inno) c += innoBass(P, C, prevSlot, slot);
+    if (!slot.pop && !slot.part) c += stillCost(ctx, P, C, prevSlot, slot, pv);
     for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
       const pi = pv(i), pj = pv(j);
       if (pi == null || pj == null || C[i] == null || C[j] == null) continue;
@@ -1575,5 +1597,5 @@
     return best;
   }
 
-  S.engine = { harmonize, walkLine, buildSlots, makeSections, voiceSetup, voiceOrder, secVoices, coroOf, keyScale, transposeSong, suggestTranspose, PRESETS, INNO, LINE, CAD, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
+  S.engine = { harmonize, walkLine, buildSlots, makeSections, voiceSetup, voiceOrder, secVoices, coroOf, keyScale, transposeSong, suggestTranspose, PRESETS, INNO, LINE, CAD, STILL, VOICE_NAMES, barLen, beatLen, allBars, hasPickup, posLabel, chordAt };
 })(globalThis.SATB = globalThis.SATB || {});
