@@ -1,0 +1,164 @@
+/* Tre direzioni visive da confrontare (prova). Si sceglie con ?stile=libro | teatro | quaderno.
+   Colori in esadecimale semplice con @media(prefers-color-scheme) al posto di light-dark(): funziona anche su iPhone prima di iOS 17.5. */
+
+/* ───────── comune alle tre prove ───────── */
+.doc .mark{display:none}
+.doc .dtools{display:flex;gap:8px;align-items:center}
+.doc .filebtn{display:none}
+.doc .dtools #openEd2{min-height:38px;font-size:14px;padding:6px 12px}
+/* telefono: niente intestazione separata; una riga con sigla, titolo, Editor e File; la partitura sale */
+@media(max-width:600px){
+  .top{display:none}
+  .doc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:10px 12px 8px}
+  .doc .mark{display:flex;gap:2px}
+  .doc .mark b{display:grid;place-items:center;width:15px;height:22px;font:700 11px var(--sans);color:#fff;border-radius:3px}
+  .doc .mark b:nth-child(1){background:var(--p0)}.doc .mark b:nth-child(2){background:var(--p1)}.doc .mark b:nth-child(3){background:var(--p2)}.doc .mark b:nth-child(4){background:var(--p3)}
+  .dtitle{display:block;line-height:1.1}
+  .dtitle h2{font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dtitle .chip{font-size:12px}
+  .doc .dtools{gap:6px}
+  .doc .dtools .xl{display:none}
+  .doc .mark{flex-wrap:nowrap;white-space:nowrap;min-width:-webkit-max-content;min-width:max-content}
+  .dtitle .chip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .doc .dtools #openEd2{min-height:38px;padding:6px 10px}
+  .doc .filebtn{display:inline-block;min-height:38px;padding:6px 10px}
+  .doc .filebtn::after{content:"";display:inline-block;width:6px;height:6px;margin-left:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-3px) rotate(45deg);opacity:.7}
+  .doc .filebtn[aria-expanded=true]::after{transform:translateY(1px) rotate(-135deg)}
+  .doc>.acts{display:none;grid-column:1/-1;flex-wrap:wrap;gap:6px}
+  .doc.fileopen>.acts{display:flex}
+  .head{padding:8px 12px 6px;gap:6px 10px}
+  .head .facts{font-size:13.5px;line-height:1.45}
+  .start{margin:6px 10px 0}
+}
+
+/* ═════════ A · LIBRO DI CORO: carta avorio, inchiostro, rosso bordeaux; Alegreya come un innario stampato ═════════ */
+:root[data-stile=libro]{
+  --sans:"Alegreya Sans",system-ui,-apple-system,sans-serif;--serif:Alegreya,Georgia,serif;
+  --bg:#f4eee2;--ink:#2b2119;--mute:#6b5d4c;--panel:#ebe3d2;--line:#d9cdb6;--field:#fbf8f1;
+  --bar:#3b1c22;--barink:#f6efe3;--hl:#d4a03a;--acc:#7d1d2c;
+  --v0:#a8243c;--v1:#9c5510;--v2:#256b5e;--v3:#34437f;
+  --p0:#a8243c;--p1:#a85d12;--p2:#2a6f62;--p3:#34437f;
+  --ok:#3f7a3a;--warn:#9c5510;--err:#a8243c;--paper:#fffcf5}
+@media(prefers-color-scheme:dark){:root[data-stile=libro]{
+  --bg:#1c1713;--ink:#efe6d6;--mute:#b4a690;--panel:#251e18;--line:#3b3128;--field:#14100d;
+  --bar:#100c0a;--barink:#efe6d6;--acc:#e0a3ac;--startbg:#251e18;
+  --v0:#ec8597;--v1:#e6a862;--v2:#79c6b3;--v3:#a5b1ea;--ok:#8fc98a;--warn:#e6a862;--err:#ec8597;--paper:#fbf6ea}}
+:root[data-stile=libro] body{font-size:17px}
+:root[data-stile=libro] .top{border-bottom:0;box-shadow:inset 0 -1px 0 var(--line),inset 0 -4px 0 var(--bg),inset 0 -5px 0 var(--line)}
+:root[data-stile=libro] .top h1{font-family:"Alegreya SC",var(--serif);font-weight:700;letter-spacing:.02em;color:var(--acc)}
+:root[data-stile=libro] h2,:root[data-stile=libro] .dtitle h2{font-style:italic;font-weight:700}
+:root[data-stile=libro] .btn{font-weight:500;font-size:16px;border-radius:4px;background:var(--field);border-color:var(--line);box-shadow:0 1px 0 var(--line)}
+:root[data-stile=libro] .btn.small{font-size:15px}
+:root[data-stile=libro] .btn.primary{background:#7d1d2c;border-color:#7d1d2c;color:#fff8ee}
+:root[data-stile=libro] .start{background:var(--startbg,var(--paper));border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:4px}
+:root[data-stile=libro] .sheet{background:var(--paper);border-radius:2px;box-shadow:0 1px 0 var(--line),0 14px 30px -20px rgba(60,30,10,.5)}
+:root[data-stile=libro] .player{background:var(--bar);box-shadow:inset 0 2px 0 var(--hl)}
+:root[data-stile=libro] .play{background:var(--hl);color:#2b1a0c}
+:root[data-stile=libro] .stabs button{font:600 15.5px var(--sans);letter-spacing:.01em}
+:root[data-stile=libro] .stabs button[aria-selected=true]{background:var(--acc);color:#fff8ee}
+:root[data-stile=libro] .qual{border-radius:4px}
+@media(max-width:999px){
+  :root[data-stile=libro] .stabs{background:var(--bg);border-top:3px double var(--line)}
+  html[data-stile=libro]:not(.panel-on) .stabs button[aria-selected=true]{background:transparent;color:var(--ink)}
+  html[data-stile=libro].panel-on .stabs button[aria-selected=true]{background:transparent;color:var(--acc);box-shadow:inset 0 3px 0 var(--acc);border-radius:0}
+  :root[data-stile=libro] .spanels{border-radius:6px 6px 0 0}
+}
+
+/* ═════════ B · TEATRO: velluto verde notte e ottone; Bodoni (Parma) per i titoli, Jost per i comandi ═════════ */
+:root[data-stile=teatro]{
+  --sans:Jost,system-ui,-apple-system,sans-serif;--serif:"Bodoni Moda",Didot,Georgia,serif;
+  --bg:#f6f2ea;--ink:#16211f;--mute:#5a6461;--panel:#ece6da;--line:#d6cdbb;--field:#fffdf8;
+  --bar:#12302b;--barink:#f3ead6;--hl:#c9a24a;--acc:#12302b;
+  --v0:#a3213a;--v1:#9a5c0d;--v2:#14705a;--v3:#2c4ba0;
+  --p0:#b3263e;--p1:#b0670f;--p2:#17785f;--p3:#2f4fa8;
+  --ok:#17785f;--warn:#9a5c0d;--err:#a3213a;--paper:#fffdf8}
+@media(prefers-color-scheme:dark){:root[data-stile=teatro]{
+  --bg:#0d1917;--ink:#f1ead9;--mute:#a7ada3;--panel:#132320;--line:#24403a;--field:#091311;
+  --bar:#081210;--barink:#f1ead9;--acc:#c9a24a;
+  --v0:#f08a9c;--v1:#e8b064;--v2:#6fd0b0;--v3:#9fb2f2;--ok:#6fd0b0;--warn:#e8b064;--err:#f08a9c;--paper:#fbf7ee}}
+:root[data-stile=teatro] body{font-size:16.5px;letter-spacing:.005em}
+:root[data-stile=teatro] h1,:root[data-stile=teatro] h2,:root[data-stile=teatro] h3{font-weight:600;letter-spacing:0}
+:root[data-stile=teatro] .top{background:var(--bar);color:var(--barink);border-bottom:1px solid var(--hl)}
+:root[data-stile=teatro] .top h1{font-style:italic;font-weight:500;color:var(--barink)}
+:root[data-stile=teatro] .top h1::first-letter{color:var(--hl)}
+:root[data-stile=teatro] .top .btn{background:transparent;color:var(--barink);border-color:var(--hl)}
+:root[data-stile=teatro] .player{border-top:1px solid color-mix(in srgb,var(--hl) 35%,transparent)}
+:root[data-stile=teatro] .btn{border-radius:999px;font-weight:500;letter-spacing:.01em;padding-left:16px;padding-right:16px}
+:root[data-stile=teatro] .btn.primary{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+:root[data-stile=teatro] .play{background:var(--hl);color:#12302b;box-shadow:0 0 0 3px color-mix(in srgb,var(--hl) 30%,transparent)}
+:root[data-stile=teatro] .dtitle h2{font-size:27px;font-style:italic}
+:root[data-stile=teatro] .start{background:var(--panel);border:1px solid var(--line);border-radius:18px}
+:root[data-stile=teatro] .sheet{background:var(--paper);border-radius:14px;border-color:var(--line)}
+:root[data-stile=teatro] .stabs button{font:500 15px var(--sans);letter-spacing:.02em}
+:root[data-stile=teatro] .stabs button[aria-selected=true]{background:var(--acc);color:var(--bg);border-radius:999px}
+:root[data-stile=teatro] .qual{border-radius:999px}
+:root[data-stile=teatro] .seg,:root[data-stile=teatro] .seg button{border-radius:999px}
+@media(max-width:999px){
+  :root[data-stile=teatro] .stabs{background:var(--bar);border-top:1px solid var(--hl)}
+  :root[data-stile=teatro] .stabs button{color:var(--barink)}
+  html[data-stile=teatro]:not(.panel-on) .stabs button[aria-selected=true]{background:transparent;color:var(--barink)}
+  html[data-stile=teatro].panel-on .stabs button[aria-selected=true]{background:var(--hl);color:#12302b}
+  :root[data-stile=teatro] .spanels{border-radius:22px 22px 0 0}
+}
+
+/* ═════════ C · QUADERNO: fogli bianchi su tavolo chiaro, colori delle voci come linguette; Bricolage + Atkinson Hyperlegible ═════════ */
+:root[data-stile=quaderno]{
+  --sans:"Atkinson Hyperlegible",system-ui,-apple-system,sans-serif;--serif:"Bricolage Grotesque",system-ui,sans-serif;
+  --bg:#efebe3;--ink:#1d2230;--mute:#555c6b;--panel:#ffffff;--line:#dcd6ca;--field:#ffffff;
+  --bar:#1d2230;--barink:#ffffff;--hl:#ffb52e;--acc:#e8484f;
+  --v0:#d6333b;--v1:#b36b00;--v2:#0b8a7a;--v3:#3557c8;
+  --p0:#e2434b;--p1:#e09200;--p2:#0f9c8a;--p3:#3d62d8;
+  --ok:#0b8a7a;--warn:#b36b00;--err:#d6333b;--paper:#ffffff}
+@media(prefers-color-scheme:dark){:root[data-stile=quaderno]{
+  --bg:#15171d;--ink:#f2f1ee;--mute:#a9adb8;--panel:#20232c;--line:#323745;--field:#272b35;
+  --bar:#0c0d11;--barink:#ffffff;
+  --v0:#ff7a80;--v1:#ffc04d;--v2:#4fd6c3;--v3:#8ea6ff;--ok:#4fd6c3;--warn:#ffc04d;--err:#ff7a80;--paper:#ffffff}}
+:root[data-stile=quaderno] body{font-size:17px}
+:root[data-stile=quaderno] h1,:root[data-stile=quaderno] h2,:root[data-stile=quaderno] h3{font-weight:700;letter-spacing:-.02em}
+:root[data-stile=quaderno] .top{border-bottom:0}
+:root[data-stile=quaderno] .top h1{font-weight:800}
+:root[data-stile=quaderno] .btn{border-radius:14px;border:0;background:var(--panel);box-shadow:0 0 0 1px var(--line),0 3px 0 var(--line);font-weight:700;transition:transform .08s,box-shadow .08s}
+:root[data-stile=quaderno] .btn:active{transform:translateY(2px);box-shadow:0 0 0 1px var(--line),0 1px 0 var(--line)}
+:root[data-stile=quaderno] .btn.primary{background:var(--ink);color:var(--bg);box-shadow:0 3px 0 #000}
+:root[data-stile=quaderno] .start{background:var(--panel);border:0;border-radius:20px;box-shadow:0 2px 0 var(--line)}
+:root[data-stile=quaderno] .doc{background:var(--panel);margin:8px 10px 0;border-radius:20px 20px 0 0}
+:root[data-stile=quaderno] .player{border-radius:0 0 20px 20px;margin:0 10px;top:6px}
+:root[data-stile=quaderno] .play{background:var(--hl);color:#1d2230}
+:root[data-stile=quaderno] .sheet{border:0;border-radius:20px;box-shadow:0 2px 0 var(--line),0 14px 30px -22px rgba(0,0,0,.4)}
+:root[data-stile=quaderno] .stabs button{font:700 15px var(--sans)}
+:root[data-stile=quaderno] .stabs button[aria-selected=true]{border-radius:12px}
+:root[data-stile=quaderno] .qual{border-radius:999px}
+:root[data-stile=quaderno] .seg{border-radius:14px}
+@media(max-width:999px){
+  :root[data-stile=quaderno] .stabs{background:var(--panel);border-top:0;box-shadow:0 -1px 0 var(--line),0 -10px 24px -18px rgba(0,0,0,.4)}
+  html[data-stile=quaderno]:not(.panel-on) .stabs button[aria-selected=true]{background:transparent;color:var(--ink)}
+  html[data-stile=quaderno].panel-on .stabs button[aria-selected=true]{background:var(--hl);color:#1d2230}
+  :root[data-stile=quaderno] .spanels{border-radius:24px 24px 0 0}
+}
+@media(max-width:600px){:root[data-stile=quaderno] .doc{margin:6px 6px 0}:root[data-stile=quaderno] .player{margin:0 6px}}
+
+/* ───────── identità più marcate ───────── */
+/* Libro: la sigla è un timbro in maiuscoletto; il titolo del brano in corsivo come nell'innario */
+:root[data-stile=libro] .doc .mark{gap:0;border:1px solid var(--acc);border-radius:2px;padding:1px 3px}
+:root[data-stile=libro] .doc .mark b{background:none!important;color:var(--acc);font:700 14px "Alegreya SC",serif;width:auto;padding:0 1px}
+:root[data-stile=libro] .doc{border-bottom:1px solid var(--line)}
+:root[data-stile=libro] .sheet .abcjs-title{font-style:italic}
+/* Teatro: titolo e ascolto sono un unico sipario verde con il filo d'oro */
+:root[data-stile=teatro] .doc{background:var(--bar);color:var(--barink)}
+:root[data-stile=teatro] .doc .chip{color:color-mix(in srgb,var(--barink) 70%,transparent)}
+:root[data-stile=teatro] .doc .btn{background:transparent;color:var(--barink);border-color:color-mix(in srgb,var(--hl) 70%,transparent)}
+:root[data-stile=teatro] .doc .mark{display:none}
+@media(max-width:600px){:root[data-stile=teatro] .doc{grid-template-columns:minmax(0,1fr) auto}:root[data-stile=teatro] .dtitle h2{font-size:24px}}
+:root[data-stile=teatro] .dtitle h2{color:var(--barink)}
+:root[data-stile=teatro] .player{box-shadow:0 1px 0 var(--hl)}
+/* Quaderno: icone nella barra delle schede, linguette colorate per le voci */
+:root[data-stile=quaderno] .doc .mark b{border-radius:5px;width:18px;height:24px;font-size:12px}
+@media(max-width:999px){
+  :root[data-stile=quaderno] .stabs button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12.5px;padding:6px 0 4px;min-height:52px}
+  :root[data-stile=quaderno] .stabs button::before{content:"";width:24px;height:22px;background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+  :root[data-stile=quaderno] #tbMel{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 18.5a3 3 0 1 1-2-2.83V4l11-2v12.5a3 3 0 1 1-2-2.83V5.4l-7 1.27z'/%3E%3C/svg%3E")}
+  :root[data-stile=quaderno] #tbAcc{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='5' r='3.2'/%3E%3Ccircle cx='12' cy='12' r='3.2'/%3E%3Ccircle cx='12' cy='19' r='3.2'/%3E%3C/svg%3E")}
+  :root[data-stile=quaderno] #tbStr{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='3' y='4' width='18' height='4' rx='2'/%3E%3Crect x='3' y='10' width='18' height='4' rx='2'/%3E%3Crect x='3' y='16' width='12' height='4' rx='2'/%3E%3C/svg%3E")}
+  :root[data-stile=quaderno] #tbCoro{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='7' cy='8' r='3'/%3E%3Ccircle cx='17' cy='8' r='3'/%3E%3Ccircle cx='12' cy='6' r='3.3'/%3E%3Cpath d='M1.5 20c0-4 2.5-6.5 5.5-6.5 1.3 0 2.4.4 3.3 1.1A6 6 0 0 1 12 14c.6 0 1.2.1 1.7.3a5 5 0 0 1 3.3-1c3 0 5.5 2.5 5.5 6.7z'/%3E%3C/svg%3E")}
+  :root[data-stile=quaderno] #tbMix{--ico:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='4' y='3' width='2.4' height='18' rx='1.2'/%3E%3Crect x='10.8' y='3' width='2.4' height='18' rx='1.2'/%3E%3Crect x='17.6' y='3' width='2.4' height='18' rx='1.2'/%3E%3Crect x='2' y='13' width='6.4' height='4' rx='2'/%3E%3Crect x='8.8' y='6' width='6.4' height='4' rx='2'/%3E%3Crect x='15.6' y='11' width='6.4' height='4' rx='2'/%3E%3C/svg%3E")}
+}
