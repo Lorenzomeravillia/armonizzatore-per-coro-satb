@@ -114,7 +114,9 @@ check(n64 >= 20 && bad64.length <= n64 * 0.1, 'quarte e seste fuori regola: ' + 
 check(inv2 >= slots * 0.03 && inv2 <= slots * 0.15, 'secondo rivolto in Semplice ' + inv2 + '/' + slots);
 // (con le cadenze in stato fondamentale anche il Classico è più stretto di prima: 0,55 invece di 0,50)
 check(pc(close) >= pc(closeC) + 0.03, 'voci di sopra non più strette del Classico');
-check(pc(lt) >= pc(ltC) + 0.1, 'sensibile delle voci interne che non sale più del Classico');
+// (con la settima di dominante alla cadenza la sensibile sale più spesso in tutti e due i caratteri: Inno da
+// 0,63 a 0,72, Classico da 0,52 a 0,63; il distacco è un po' minore)
+check(pc(lt) >= pc(ltC) + 0.05 && pc(lt) >= 0.65, 'sensibile delle voci interne che non sale più del Classico');
 
 // 3. la quarta e sesta di cadenza dove la I è in battere prima di V–I: Inno in Sol, battute 4 e 7
 {

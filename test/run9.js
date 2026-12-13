@@ -80,8 +80,11 @@ for (const [name, abc] of Object.entries(SONGS)) {
   const lines = lvl => A.arrange(song, { strofe: [{ colore: lvl, mv: 0, mode: 'homo' }], ranges, choices: {}, seed: 0 }).ideas.filter(x => A.LINE.has(x.type));
   if (lines(0).length) fail(name, 'linee in Semplice');
   const all = lines(5);
-  if (all.some(x => x.lvl !== 1)) fail(name, 'linee non di livello 1');
-  if (lines(1).length !== all.length) fail(name, 'in Leggero non ci sono tutte le linee', lines(1).length, all.length);
+  // il basso che cammina nella scala è di livello 1 (da Leggero); le linee cromatiche di livello 2 (da Ricco)
+  if (all.some(x => x.lvl !== (x.type === 'walk' ? 1 : 2))) fail(name, 'linee di livello sbagliato');
+  if (lines(1).length !== all.filter(x => x.type === 'walk').length) fail(name, 'in Leggero non ci sono tutti i bassi walking', lines(1).length, all.length);
+  if (lines(1).some(x => x.type !== 'walk')) fail(name, 'linee cromatiche in Leggero');
+  if (lines(3).length !== all.length) fail(name, 'in Ricco non ci sono tutte le linee', lines(3).length, all.length);
   if (name === 'setteottavi' && all.some(x => x.type !== 'chr')) fail(name, 'walking in 7/8');
   if (name !== 'setteottavi' && !all.some(x => x.type === 'walk')) fail(name, 'nessun basso walking');
   // ogni linea scelta da sola, in tre stili
