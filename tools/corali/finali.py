@@ -9,7 +9,6 @@ from fractions import Fraction as F
 CORPORA = {
     'Goudimel 1564': ('Goudimel_C/notes', None),
     'Bach': ('Bach_JS/notes', None),
-    'Kittel 1803': ('Kittel_JC/notes', lambda n: 'KI1803' in n),
     'Schiørring': ('Schiorring/notes', None),
     'Apel 1832': ('Apel_GC/notes', None),
 }
