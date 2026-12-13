@@ -176,6 +176,43 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   const voc = x => (Array.isArray(x.voci) ? x.voci : [true, true, true, true]).map((b, i) => i === x.mv || b !== false);
   const secV = x => E.secVoices(x.mv, x.pos, voc(x));
   const vociTxt = x => voc(x).map((b, i) => b ? VN[i][0] : '').join('');
+  // ---------- ricette per strofa ----------
+  // un tocco imposta colore, carattere, stile, bassi e voci che cantano; chi ha la melodia resta com'è. La difficoltà
+  // vale per tutto il brano: dopo una ricetta diventa la più facile tra quelle delle ricette in uso.
+  const TUTTE = () => [true, true, true, true];
+  const RICETTE = [
+    { id: 'inno', nome: 'Inno semplice', desc: 'Gli accordi scritti, come negli inni', colore: 0, pop: 4, mode: 'homo', bom: false, voci: TUTTE, diff: 0 },
+    { id: 'pop', nome: 'Coro popolare', desc: 'Seconda voce a terze, il basso canta', colore: 1, pop: 2, mode: 'homo', bom: false, voci: TUTTE, diff: 0 },
+    { id: 'tre', nome: 'Tre voci', desc: 'Senza una sezione, con i bassi', colore: 1, pop: 1, mode: 'homo', bom: false, voci: mv => mv === 2 ? [false, true, true, true] : [true, true, false, true], diff: 0 },
+    { id: 'tenuti', nome: 'Accordi tenuti', desc: 'Le altre voci tengono su una vocale', colore: 2, pop: 0, mode: 'pad', bom: false, voci: TUTTE, diff: 1 },
+    { id: 'ricco', nome: 'Arrangiamento ricco', desc: 'Idee armoniche, ritardi, cromatismi', colore: 3, pop: 0, mode: 'homo', bom: false, voci: TUTTE, diff: 1 },
+  ];
+  const DIFF_PARTI = ['parti facili', 'parti medie', 'parti impegnative'];
+  // la ricetta che corrisponde alle scelte della strofa (null: su misura)
+  function ricettaDi(x) {
+    const on = voc(x).join();
+    return RICETTE.find(r => r.colore === (x.colore | 0) && r.pop === (x.pop | 0) && r.mode === (x.mode || 'homo') && r.bom === !!x.bom
+      && r.voci(x.mv).map((b, i) => i === x.mv || b).join() === on) || null;
+  }
+  function usaRicetta(k, r) {
+    const sf = st.opts.strofe, x = sf[k];
+    if (ricettaDi(x) === r) return;
+    const prev = { strofe: sf.map(o => Object.assign({}, o, { voci: voc(o) })), diff: st.opts.diff, padSyl: st.opts.padSyl };
+    Object.assign(x, { colore: r.colore, pop: r.pop, mode: r.mode, bom: r.bom, voci: r.voci(x.mv).map((b, i) => i === x.mv || b) });
+    if (r.mode === 'pad' && !st.opts.padSyl) st.opts.padSyl = 'Uh';
+    const ds = sf.map(ricettaDi).filter(Boolean).map(o => o.diff), d = ds.length ? Math.min(...ds) : st.opts.diff;
+    const dCh = d !== st.opts.diff;
+    if (dCh) setDiff(d);
+    $('padSyl').value = st.opts.padSyl;
+    strofeUi(); vociUi(); run(); refocus('#ric' + k + '_' + r.id);
+    toastAct((sf.length > 1 ? 'Strofa ' + (k + 1) + ': ' : '') + r.nome + (dCh ? '; ' + DIFF_PARTI[d] + (sf.length > 1 ? ' in tutto il brano' : '') : '') + '.', 'Annulla', () => {
+      st.opts.strofe = prev.strofe; st.opts.padSyl = prev.padSyl; $('padSyl').value = prev.padSyl;
+      setDiff(prev.diff); strofeUi(); vociUi(); save(); run();
+    }, 6000);
+  }
+  // riassunto delle scelte avanzate di una strofa, nel titolo del pannello piegato
+  const advSum = x => [COLORI[x.colore | 0], (CARATTERI.find(c => c[0] === (x.pop | 0)) || CARATTERI[0])[1], x.mode === 'pad' ? 'Tenuti' : 'Insieme',
+    'melodia ai ' + MELV[x.mv].toLowerCase(), voc(x).every(Boolean) ? '4 voci' : vociTxt(x).split('').join(' ')].concat(x.bom ? ['bom bom'] : []).join(' · ');
   // dopo aver ridisegnato le strofe il fuoco torna sul menu o sul pulsante appena usato
   const refocus = sel => { const el = $('strofe').querySelector(sel); if (el) el.focus({ preventScroll: true }); };
   function strofeUi() {
@@ -194,6 +231,27 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       const card = document.createElement('div'); card.className = 'scard';
       card.setAttribute('role', 'group'); card.setAttribute('aria-label', 'Strofa ' + (k + 1));
       const tt = document.createElement('div'); tt.className = 'stit'; tt.textContent = 'Strofa ' + (k + 1);
+      // le ricette: un pulsante per ognuna, premuto quello che corrisponde alle scelte della strofa
+      const rNow = ricettaDi(x);
+      const ric = document.createElement('div'); ric.className = 'ric'; ric.setAttribute('role', 'group'); ric.setAttribute('aria-label', 'Ricetta' + w);
+      for (const r of RICETTE) {
+        const b = document.createElement('button'); b.type = 'button'; b.id = 'ric' + k + '_' + r.id;
+        b.setAttribute('aria-pressed', String(rNow === r));
+        const n = document.createElement('span'); n.textContent = r.nome;
+        const sm = document.createElement('small'); sm.textContent = r.desc;
+        b.append(n, sm);
+        b.addEventListener('click', () => usaRicetta(k, r));
+        ric.appendChild(b);
+      }
+      // i menu di prima, nel pannello Avanzate (piegato; resta aperto se lo apri)
+      const adv = document.createElement('details'); adv.className = 'sadv';
+      const ao = st.view.advOpen || [];
+      adv.open = !!ao[k];
+      const su = document.createElement('summary');
+      const st1 = document.createElement('span'); st1.className = 'sat'; st1.textContent = 'Avanzate';
+      const st2 = document.createElement('span'); st2.className = 'ssum'; st2.textContent = advSum(x);
+      su.append(st1, st2);
+      adv.addEventListener('toggle', () => { const a = (st.view.advOpen || []).slice(); a[k] = adv.open; st.view.advOpen = a; save(); });
       const grid = document.createElement('div'); grid.className = 'sgrid';
       grid.append(
         field('Colore', mkSelect('Colore' + w, COLORI.map((c, i) => [i, c]), x.colore, v => {
@@ -258,7 +316,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         // bom bom: i bassi battono i tempi su «bom» (con il coro, anche a tre voci: con l'accompagnamento il basso non c'è)
         grid.appendChild(field('Bassi', mkSelect('Bassi' + w, BASSI, x.bom ? 'bom' : '', v => { x.bom = v === 'bom'; run(); }), true));
       }
-      card.append(tt, grid);
+      adv.append(su, grid);
+      card.append(tt, ric, adv);
       box.appendChild(card);
     });
     $('padRow').hidden = !sf.some(x => x.mode === 'pad');
@@ -2432,6 +2491,18 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('melTrack').addEventListener('change', () => fromMidi(false));
   $('chordTrack').addEventListener('change', () => fromMidi(false));
   $('part').addEventListener('change', () => fromXml(false));
+  // gli aiuti lunghi (testo fisso, senza pulsanti dentro) si piegano a due righe, con «Mostra tutto» sotto
+  // (lo schema Disclosure delle WAI-ARIA Authoring Practices: un pulsante con aria-expanded e aria-controls)
+  document.querySelectorAll('p.hint:not([id])').forEach((h, i) => {
+    if (h.closest('.legend, .lyrbar, #lyrBar, #chBar') || h.querySelector('button, input, select, a') || h.textContent.trim().length < 170) return;
+    h.classList.add('fold'); h.id = 'hfold' + i;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'hmore';
+    b.setAttribute('aria-controls', h.id);
+    const set = open => { h.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Mostra meno' : 'Mostra tutto'; };
+    set(false);
+    b.addEventListener('click', () => set(!h.classList.contains('open')));
+    h.after(b);
+  });
   for (let i = 0; i < 3; i++) $('diff' + i).addEventListener('click', () => { setDiff(i); run(); });
   $('nStrofe').addEventListener('change', e => { setStrofe(+e.target.value); run(); });
   $('plan').addEventListener('click', plan);
