@@ -479,20 +479,103 @@
     if (y.dep && x.s <= y.dep.t && y.dep.t < x.e && bassAt(x, y.dep.t) !== y.dep.bass) return true;
     return false;
   }
+  // ---------- le frasi della melodia ----------
+  // Dove finisce una frase: prima di una pausa, alla fine della strofa e sulle note lunghe che chiudono un
+  // giro di battute (di solito 4). Si cercano le note lunghe (almeno due tempi e almeno una volta e
+  // mezza la durata tipica del brano); si prendono prima le più lunghe e, a parità, quelle alla fine della
+  // quarta battuta della frase; una frase dura almeno tre battute, se non la chiude una pausa.
+  // Per ogni frase: { sec, start, end, cad (inizio dell'ultima nota), apex (la nota più alta: inizio e fine) }.
+  function phrases(song, secs) {
+    const beat = E.beatLen(song), bl = E.barLen(song), bars = E.allBars(song);
+    const mel = song.melody.filter(n => n.midi != null).slice().sort((a, b) => a.start - b.start);
+    const durs = mel.map(n => n.dur).sort((a, b) => a - b), med = durs.length ? durs[durs.length >> 1] : beat;
+    const out = [];
+    secs.forEach((sc, k) => {
+      const ns = mel.filter(n => n.start >= sc.start && n.start < sc.end);
+      if (!ns.length) return;
+      // la prima battuta intera della strofa: da lì si contano le battute (l'anacrusi non conta)
+      const full = bars.find((b, i) => b >= sc.start && (i + 1 >= bars.length || bars[i + 1] - b === bl)) ?? sc.start;
+      const barNo = t => Math.floor((t - full) / bl + 1e-9) + 1;
+      const len = i => (i + 1 < ns.length ? ns[i + 1].start : sc.end) - ns[i].start;
+      const ends = new Set([ns.length - 1]);
+      ns.forEach((n, i) => { if (i + 1 < ns.length && ns[i + 1].start > n.start + n.dur + 1e-6 && len(i) >= beat) ends.add(i); });
+      const cand = ns.map((n, i) => i).filter(i => !ends.has(i) && len(i) >= 2 * beat && len(i) >= med);
+      // le battute dall'ultima fine di frase prima della nota (o dall'inizio della strofa)
+      const since = i => { let p = -1; for (const e of ends) if (e < i && e > p) p = e; return barNo(ns[i].start) - (p < 0 ? 0 : barNo(ns[p + 1].start) - 1); };
+      const score = i => { const b = since(i); return len(i) / beat + (b % 4 === 0 ? 1.5 : b % 2 === 0 ? 0.7 : 0); };
+      // tra due fini di frase almeno tre battute (due prima di una pausa o della fine, che sono fini sicure)
+      const b0 = Math.max(1, barNo(ns[0].start));
+      const far = i => barNo(ns[i].start) - b0 >= 2 && [...ends].every(e => Math.abs(barNo(ns[e].start) - barNo(ns[i].start)) >= 3);
+      // una nota lunga come le altre chiude la frase solo alla fine della quarta battuta
+      const long = i => len(i) >= 1.5 * med || since(i) % 4 === 0;
+      while (true) {
+        const ok = cand.filter(i => !ends.has(i) && far(i) && long(i));
+        if (!ok.length) break;
+        ok.sort((a, b) => score(b) - score(a) || a - b);
+        ends.add(ok[0]);
+      }
+      let a = 0;
+      for (const e of [...ends].sort((x, y) => x - y)) {
+        const ph = ns.slice(a, e + 1), top = Math.max(...ph.map(n => n.midi));
+        // l'apice: la nota più alta; se torna più volte, la più lunga (poi la prima)
+        const ap = ph.filter(n => n.midi === top).sort((x, y) => y.dur - x.dur || x.start - y.start)[0];
+        out.push({ sec: k, start: ns[a].start, end: e + 1 < ns.length ? ns[e + 1].start : sc.end, cad: ns[e].start, apex: { s: ap.start, e: ap.start + ap.dur, midi: top } });
+        a = e + 1;
+      }
+    });
+    return out;
+  }
+  // il posto di un'idea nella frase: 'cad' se tocca la cadenza (dall'accordo prima dell'ultima nota alla fine
+  // della frase, al più una battuta prima), 'apice' se tocca la nota più alta, altrimenti null
+  function spotOf(x, phs, bl) {
+    const ph = phs.find(p => p.start <= x.s && x.s < p.end) || phs.find(p => x.s < p.end && p.start < x.e);
+    if (!ph) return { ph: -1, spot: null };
+    const i = phs.indexOf(ph);
+    // un'idea che arriva fino alla fine della frase (o comincia alla cadenza della seguente) è di cadenza
+    const near = phs.filter((p, j) => j === i || (j === i + 1 && x.e > p.start));
+    for (const p of near) if (x.e > p.cad - bl && x.s < p.end && x.s >= p.cad - 2 * bl) return { ph: phs.indexOf(p), spot: 'cad', last: p.end >= p.secEnd };
+    if (x.s < ph.apex.e && ph.apex.s < x.e) return { ph: i, spot: 'apice' };
+    return { ph: i, spot: null };
+  }
   function select(list, secs, song, choices, seed) {
-    const bars = E.allBars(song);
+    const bars = E.allBars(song), bl = E.barLen(song);
     const barIdx = t => { let b = 0; while (b + 1 < bars.length && bars[b + 1] <= t) b++; return b; };
     const first = secs.map(sc => { let i = 0; while (i < bars.length && bars[i] < sc.start) i++; return i; });
     const win = x => x.sec + ':' + Math.max(0, Math.floor((barIdx(x.s) - first[x.sec]) / lvOf(secs[x.sec].level).per)) + groupOf(x.type);
-    const chosen = [], counts = {}, same = {};
+    const phs = phrases(song, secs);
+    for (const p of phs) p.secEnd = secs[p.sec].end;
+    const chosen = [], counts = {}, same = {}, spots = {};
     const sameKey = x => x.sec + ':' + x.type + ':' + x.variant;
-    const take = x => { x.on = true; chosen.push(x); counts[win(x)] = (counts[win(x)] || 0) + 1; same[sameKey(x)] = (same[sameKey(x)] || 0) + 1; };
-    for (const x of list) { x.on = false; x.forced = choices[x.key] === true; x.refused = choices[x.key] === false; }
+    // quante idee in ogni punto (cadenza o apice di una frase): in Leggero una, in Colorito un accordo e una
+    // linea, da Ricco in su due accordi e una linea; la cadenza di fine strofa, la più forte, un accordo in più
+    const spotKey = x => x.ph + ':' + x.spot + ':' + (x.line && secs[x.sec].level >= 2 ? 'l' : 'a');
+    const room = x => (spots[spotKey(x)] || 0) < (x.line ? 1 : (secs[x.sec].level >= 3 ? 2 : 1) + (x.spot === 'cad' && x.lastCad ? 1 : 0));
+    const take = x => {
+      x.on = true; chosen.push(x); counts[win(x)] = (counts[win(x)] || 0) + 1; same[sameKey(x)] = (same[sameKey(x)] || 0) + 1;
+      if (x.spot) spots[spotKey(x)] = (spots[spotKey(x)] || 0) + 1;
+    };
+    for (const x of list) {
+      x.on = false; x.forced = choices[x.key] === true; x.refused = choices[x.key] === false;
+      const sp = spotOf(x, phs, bl); x.ph = sp.ph; x.spot = sp.spot; x.lastCad = !!sp.last;
+    }
     for (const x of list) if (x.forced && !chosen.some(y => conflict(x, y))) take(x);
     // le idee tolte a mano restano nella scelta come segnaposto: occupano il loro posto e poi non si usano,
     // così togliere un'idea non ne fa entrare un'altra al suo posto
-    let pool = list.filter(x => !x.forced);
-    for (const x of pool) x.score = x.value + (seed ? hash(seed + '|' + x.key) * 3 : 0);
+    // da sole entrano solo le idee che cadono dove la frase ha bisogno di colore: alla cadenza o sulla nota più
+    // alta; le altre restano proposte, da scegliere a mano
+    let pool = list.filter(x => !x.forced && x.spot);
+    // le cadenze di fine strofa contano di più, e alla cadenza le idee fatte per la cadenza (ritardo, quarta e
+    // sesta, II–V, sottodominante minore…) vengono prima; sull'apice va meglio un colore (nota aggiunta, dominante
+    // secondaria) che una linea; la variante (seed) rimescola solo tra le idee ben piazzate
+    // nel canto popolare il basso prende la fondamentale dove cambia l'accordo: la quarta e sesta (il basso
+    // sulla quinta) solo se non c'è di meglio
+    for (const x of pool) {
+      x.score = x.value - (x.type === 'cad64' && secs[x.sec].pop ? 2 : 0) + (x.spot === 'cad' && x.lastCad ? 1 : 0) + (x.spot === 'cad' && x.grp ? 0.5 : 0) + (x.spot === 'apice' && (x.type === 'tens' || x.type === 'sec') ? 0.5 : 0) + (seed ? hash(seed + '|' + x.key) * 2 : 0);
+    }
+    // nessuna ripetizione ravvicinata: la stessa idea non torna nella frase dopo (né in quella prima)
+    // (il basso walking, diatonico o cromatico, conta come una sola idea)
+    const fam = x => x.type === 'walkc' ? 'walk' : x.type;
+    const close = x => chosen.some(y => fam(y) === fam(x) && y.ph >= 0 && Math.abs(y.ph - x.ph) <= 1);
     // la migliore rimasta, ogni volta: chi ripete la stessa nota aggiunta nella strofa perde un po'
     while (pool.length) {
       let bi = -1, bs = -Infinity;
@@ -501,6 +584,7 @@
       pool.splice(bi, 1);
       const lim = lvOf(secs[x.sec].level)[groupOf(x.type)];
       if ((counts[win(x)] || 0) >= lim) continue;
+      if (!room(x) || close(x)) continue;
       if (chosen.some(y => conflict(x, y))) continue;
       take(x);
       pool = pool.filter(y => !conflict(x, y));
@@ -569,5 +653,5 @@
     });
   }
 
-  S.arrange = { arrange, expandVerses, ideas, select, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, needOf, LINE, octaveFor, melodyFit, proposeKey, octaveSuspects };
+  S.arrange = { arrange, expandVerses, ideas, select, phrases, applyIdeas, difficulty, fit, quality, LEVELS, LV, FROM_OLD, TITLES, needOf, LINE, octaveFor, melodyFit, proposeKey, octaveSuspects };
 })(globalThis.SATB = globalThis.SATB || {});
