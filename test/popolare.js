@@ -28,6 +28,8 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
   for (const [name, ctxOpts] of [['desktop', { viewport: { width: 1360, height: 860 } }], ['phone', Object.assign({}, devices['iPhone 13'])]]) {
     const ctx = await browser.newContext(ctxOpts);
     const page = await ctx.newPage();
+    // i menu di ogni strofa stanno nel pannello Avanzate: qui lo teniamo sempre aperto
+    await page.addInitScript(() => addEventListener('DOMContentLoaded', () => new MutationObserver(() => document.querySelectorAll('#strofe details.sadv:not([open])').forEach(d => { d.open = true; })).observe(document.body, { childList: true, subtree: true })));
     const errs = [];
     page.on('pageerror', e => errs.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); });

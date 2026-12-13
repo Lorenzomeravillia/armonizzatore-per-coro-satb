@@ -254,6 +254,21 @@ html.lyropen .pill{display:none}
 .strofe .vsel button[aria-pressed=false] .n{text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--mute) 70%,transparent)}
 .strofe .vsel button[aria-disabled=true]{cursor:default}
 .strofe .vnote{font-size:12px;color:var(--mute);margin:3px 0 0;line-height:1.3}
+/* ricette per strofa: un tocco sceglie colore, carattere, stile, bassi e voci; i menu sono nelle Avanzate */
+.strofe .ric{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px}
+.strofe .ric button{display:grid;align-content:center;gap:1px;text-align:left;border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:9px;padding:6px 9px;min-height:48px;font:600 13.5px/1.2 Inter,sans-serif;cursor:pointer;transition:border-color .15s,background-color .15s}
+.strofe .ric button small{font-weight:400;font-size:11.5px;color:var(--mute);line-height:1.25}
+.strofe .ric button:hover{border-color:var(--mute)}
+.strofe .ric button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:color-mix(in srgb,var(--hl) 14%,var(--field))}
+.strofe details.sadv{border-top:1px solid var(--line);margin:9px 0 0;padding:4px 0 0}
+.strofe .sadv summary{font-size:13.5px;font-weight:600;min-height:40px;display:flex;flex-wrap:wrap;align-items:center;column-gap:8px;padding:4px 0}
+.strofe .sadv summary .ssum{font-weight:400;font-size:12px;color:var(--mute)}
+.strofe .sadv[open] summary .ssum{display:none}
+.strofe .sadv .sgrid{padding-top:4px}
+/* aiuti lunghi piegati: due righe, poi «Mostra tutto» */
+.hint.fold:not(.open){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.hmore{justify-self:start;align-self:start;display:block;border:0;background:none;color:var(--v3);font:500 12.5px Inter,sans-serif;padding:2px 0;min-height:28px;cursor:pointer;margin:-2px 0 2px}
+.hmore:hover{text-decoration:underline}
 @media(max-width:360px){.strofe .vsel button{font-size:12px}.strofe .vsel button small{font-size:10px}}
 @media(max-width:360px){.strofe .scard{padding:8px 8px 9px}.strofe select{padding:8px 3px 8px 5px}}
 .voci{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:6px 8px;align-items:center}
@@ -695,7 +710,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <label class="f inl" for="nStrofe"><span>Quante strofe</span>
         <select id="nStrofe"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
       </label>
-      <div class="strofe" id="strofe" role="group" aria-label="Colore, carattere, melodia, stile, voci che cantano e bassi di ogni strofa"></div>
+      <div class="strofe" id="strofe" role="group" aria-label="Ricetta e scelte avanzate di ogni strofa"></div>
       <label class="f inl" id="padRow" for="padSyl" hidden><span>Vocale degli accordi tenuti</span>
         <select id="padSyl"><option>Uh</option><option>Oh</option><option>Ah</option><option>Mm</option><option value="">nessuna</option></select>
       </label>
@@ -706,7 +721,16 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
       <p class="hint" id="strofeHint"></p>
       <p><button type="button" class="btn small" id="plan">Proponi un piano per le strofe</button></p>
       <details class="legend">
-        <summary>Che cosa cambiano i menu di ogni strofa</summary>
+        <summary>Che cosa fanno le ricette e i menu delle Avanzate</summary>
+        <h3>Ricette: un tocco per ogni strofa</h3>
+        <ul>
+          <li><b>Inno semplice</b>: colore Semplice, carattere Inno, tutto il coro insieme. Parti facili.</li>
+          <li><b>Coro popolare</b>: colore Leggero, carattere Popolare: la seconda voce a terze e il basso che canta una linea. Parti facili.</li>
+          <li><b>Tre voci</b>: colore Leggero, carattere Terze, una sezione tace (i tenori, o i soprani se la melodia è ai tenori) e i bassi fanno il basso. Parti facili.</li>
+          <li><b>Accordi tenuti</b>: colore Colorito, carattere Classico, le altre voci tengono l'accordo su una vocale. Parti medie.</li>
+          <li><b>Arrangiamento ricco</b>: colore Ricco, carattere Classico, tutto il coro insieme. Parti medie.</li>
+        </ul>
+        <p class="hint">Chi ha la melodia resta lo stesso. La difficoltà vale per tutto il brano: con una ricetta diventa la più facile tra le ricette in uso, e si cambia nella scheda Coro. Cambiando un menu delle Avanzate la strofa diventa «su misura».</p>
         <h3>Colore: quante idee armoniche</h3>
         <ul>
           <li><b>Semplice</b>: gli accordi come li hai scritti, nessuna idea armonica.</li>
