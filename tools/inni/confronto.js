@@ -8,6 +8,7 @@ const APP = process.env.APP || path.join(__dirname, '../..');
 for (const f of ['theory', 'harmonize', 'parsers', 'exporters', 'arrange']) require(path.join(APP, 'js', f + '.js'));
 const S = globalThis.SATB, A = S.arrange, E = S.engine, T = S.theory;
 if (process.env.INNO) Object.assign(E.INNO, JSON.parse(process.env.INNO));
+if (process.env.STILL) Object.assign(E.STILL, JSON.parse(process.env.STILL));
 const [src, labf, out, popA, colA, slashA] = process.argv.slice(2);
 const pop = +(popA || 0), colore = +(colA || 0), slash = slashA === '1';
 const hymns = JSON.parse(fs.readFileSync(src, 'utf8')), labs = JSON.parse(fs.readFileSync(labf, 'utf8'));
