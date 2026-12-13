@@ -34,7 +34,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         vb: document.getElementById('voicesBtn').textContent,
         ladder: [...document.querySelectorAll('#ladder .lrow span:first-child')].map(s => s.textContent),
         facts: document.getElementById('facts').textContent,
-        selects: document.querySelectorAll('#strofe select').length,
+        selects: document.querySelectorAll('#strofe .keys').length,
         armonia: document.querySelectorAll('#strofe .spos').length,
         hint: document.getElementById('vociHint').textContent,
         std: vis('vociStd'), all: vis('vociAll'),
@@ -81,12 +81,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     // due strofe: la seconda con la melodia ai tenori e i bassi sopra
     await page.click('#tbStr'); await sleep(300);
     if (name === 'phone' && !(await page.isVisible('#nStrofe'))) { await page.click('#tbStr'); await sleep(300); }
-    await page.selectOption('#nStrofe', '2'); await sleep(900);
+    await page.click('#nStrofe_2'); await sleep(900);
     const c0 = await info();
     if (c0.armonia !== 2 || c0.selects !== 8) err(name, 'riga Armonia nelle strofe', c0.armonia, c0.selects);
     await page.evaluate(() => {
-      const sel = document.querySelector('#strofe select[aria-label="Melodia della strofa 2"]');
-      sel.value = '2'; sel.dispatchEvent(new Event('change'));
+      document.getElementById('kMel1_2').click();
     });
     await sleep(700);
     await page.click('#strofe .spos:nth-of-type(2) button:nth-child(2)').catch(() => {});
@@ -146,8 +145,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await page.click('#vociAll'); await sleep(700);
     await page.click('#tbStr'); await sleep(300);
     if (name === 'phone' && !(await page.isVisible('#nStrofe'))) { await page.click('#tbStr'); await sleep(300); }
-    await page.selectOption('#nStrofe', '2'); await sleep(500);
-    await page.evaluate(() => { for (const k of [0, 1]) { const sel = document.querySelector('#strofe select[aria-label="Melodia della strofa ' + (k + 1) + '"]'); if (sel.value !== '0') { sel.value = '0'; sel.dispatchEvent(new Event('change')); } } });
+    await page.click('#nStrofe_2'); await sleep(500);
+    await page.evaluate(() => { for (const k of [0, 1]) { const b = document.getElementById('kMel' + k + '_0'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); } });
     await sleep(500);
     await page.click('#sv0_2'); await sleep(1000);
     const g = await page.evaluate(() => {
@@ -165,7 +164,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
         warn: r.warnings.filter(w => w.kind === 'warn' && w.t < s0.end).map(w => w.msg),
         pressed: [0, 1, 2, 3].map(i => document.getElementById('sv0_' + i).getAttribute('aria-pressed')).join(','),
         pressed2: [0, 1, 2, 3].map(i => document.getElementById('sv1_' + i).getAttribute('aria-pressed')).join(','),
-        bassi: !!document.querySelector('#strofe select[aria-label="Bassi della strofa 1"]'), armonia: document.querySelectorAll('#strofe .spos').length,
+        bassi: !!document.querySelector('#strofe .keys[aria-label="Bassi della strofa 1"]'), armonia: document.querySelectorAll('#strofe .spos').length,
         note: (document.querySelector('#strofe .scard .vnote') || {}).textContent || '',
         facts: document.getElementById('facts').textContent, vb: document.getElementById('voicesBtn').textContent,
         tenNote: document.querySelectorAll('#voci .vname')[2].textContent,
