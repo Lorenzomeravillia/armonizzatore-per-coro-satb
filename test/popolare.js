@@ -64,13 +64,13 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
         return { th: n ? th / n : 0, root: nb ? root / nb : 0, syl, alto };
       });
       return { pop: S.opts.strofe.map(x => x.pop | 0), mode: S.opts.strofe.map(x => x.mode), per,
-        sel: [...document.querySelectorAll('#strofe select[aria-label^="Carattere"]')].map(s => s.value),
-        opts: [...(document.querySelector('#strofe select[aria-label^="Carattere"]') || { options: [] }).options].map(o => o.textContent),
+        sel: [...document.querySelectorAll('#strofe .keys[aria-label^="Carattere"]')].map(s => s.value),
+        opts: [...(document.querySelector('#strofe .keys[aria-label^="Carattere"]') || { children: [] }).children].map(o => o.textContent),
         notes: document.querySelectorAll('#score .abcjs-note').length,
         info: [...document.querySelectorAll('#checks li')].map(l => l.textContent).filter(t => /volute/.test(t)).length,
         saved: (JSON.parse(localStorage.getItem('satb-armonizzatore-v1')).opts.strofe || []).map(x => x.pop | 0) };
     });
-    const pick = async (label, v) => { await page.selectOption('#strofe select[aria-label="' + label + '"]', v); await sleep(1000); };
+    const pick = async (label, v) => { await page.click('#strofe [aria-label="' + label + '"] [data-v="' + v + '"]'); await sleep(1000); };
 
     await openStrofe();
     const a = await state();
@@ -130,7 +130,7 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
     const bom = () => page.evaluate(() => {
       const S = SATB._st, secs = S.arr.sections, B = S.res.voices[3].filter(e => e.midi != null);
       const inSec = (e, k) => e.start >= secs[k].start && e.start < secs[k].end;
-      return { sel: [...document.querySelectorAll('#strofe select[aria-label^="Bassi"]')].map(x => x.value),
+      return { sel: [...document.querySelectorAll('#strofe .keys[aria-label^="Bassi"]')].map(x => x.value),
         armonia: document.querySelectorAll('#strofe [aria-label^="Voci sotto o sopra"]').length,
         b1: B.filter(e => inSec(e, 0) && e.lyric && e.lyric.text === 'bom').length,
         b2: B.filter(e => inSec(e, 1)).length, bom2: B.filter(e => inSec(e, 1) && e.lyric && e.lyric.text === 'bom').length,
@@ -151,8 +151,8 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
     ok(f2.sel.join() === ',bom' && f2.bom2 === f1.bom2, name, 'bom bom dopo il ricaricamento', JSON.stringify(f2));
     if (name === 'phone') {
       const bx = await page.evaluate(() => {
-        const s = document.querySelector('#strofe select[aria-label="Bassi della strofa 2"]'); s.scrollIntoView({ block: 'center' });
-        const r = s.getBoundingClientRect(), o = s.options[s.selectedIndex];
+        const s = document.querySelector('#strofe .keys[aria-label="Bassi della strofa 2"]'); s.scrollIntoView({ block: 'center' });
+        const r = s.getBoundingClientRect(), o = s.querySelector('[aria-pressed=true]');
         return { left: r.left, right: r.right, h: r.height, w: innerWidth, fits: s.scrollWidth <= s.clientWidth + 1, txt: o.textContent };
       });
       ok(bx.left >= 0 && bx.right <= bx.w && bx.h >= 30, name, 'menu Bassi sul telefono', JSON.stringify(bx));
@@ -175,7 +175,7 @@ const saved = () => ({ v: 1, tab: 'abc', abc: ABC, chords: null, tempo: 100, see
     if (name === 'phone') {
       // la riga sta nello schermo e il menu è comodo da toccare
       const box = await page.evaluate(() => {
-        const s = document.querySelector('#strofe select[aria-label="Carattere della strofa 2"]'), r = s.getBoundingClientRect();
+        const s = document.querySelector('#strofe .keys[aria-label="Carattere della strofa 2"]'), r = s.getBoundingClientRect();
         s.scrollIntoView({ block: 'center' });
         return { left: r.left, right: r.right, h: r.height, w: innerWidth };
       });

@@ -81,8 +81,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   // menu a schede, nell'ordine in cui si usano (melodia, accordi, strofe e colore, coro): una scheda alla volta,
   // l'ultima resta salvata. Sul telefono le schede sono una barra in fondo e una scheda si apre come pannello
   // sopra la barra: la partitura resta in vista e cambia mentre si sceglie.
-  const PANELS = ['Mel', 'Acc', 'Str', 'Coro', 'Mix'];
-  const PANEL_NAMES = { Mel: 'Melodia', Acc: 'Accordi', Str: 'Strofe e colore', Coro: 'Coro', Mix: 'Mixer' };
+  const PANELS = ['Mel', 'Acc', 'Str', 'Idee', 'Coro', 'Mix'];
+  const PANEL_NAMES = { Mel: 'Melodia', Acc: 'Accordi', Str: 'Strofe e colore', Idee: 'Idee armoniche', Coro: 'Coro', Mix: 'Mixer' };
   function setPanel(k, focus) {
     if (!PANELS.includes(k)) k = 'Mel';
     const changed = st.view.panel !== k;
@@ -163,6 +163,8 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     $('diffHint').textContent = DIFF_HINT[d];
   }
   const COLORI = A.LEVELS, CARATTERI = [[0, 'Classico'], [4, 'Inno'], [1, 'Terze'], [2, 'Popolare'], [3, 'A orecchio']], MELV = ['Soprani', 'Contralti', 'Tenori'], STILI = [['homo', 'Insieme'], ['pad', 'Tenuti']], BASSI = [['', 'Come le altre voci'], ['bom', 'Bom bom sui tempi']], POSIZ = [['sotto', 'Sotto'], ['sopra', 'Sopra']];
+  // al posto dei menu a tendina (legnosi su iPhone): una fila di tasti, premuto quello scelto. box: un contenitore
+  // già nella pagina (Quante strofe, Vocale) o null per crearne uno. .value si legge e si scrive come in un select.
   function mkSelect(label, opts, val, on) {
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', label);
@@ -170,6 +172,23 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     sel.value = String(val);
     sel.addEventListener('change', () => on(sel.value));
     return sel;
+  }
+  function mkKeys(box, label, opts, val, on, cols, id) {
+    const g = box || document.createElement('div');
+    if (id) g.id = id;
+    g.classList.add('seg', 'keys'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label);
+    if (cols) g.style.setProperty('--cols', cols);
+    g.innerHTML = '';
+    let cur = String(val);
+    const btns = opts.map(([v, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.v = String(v); b.textContent = t;
+      if (g.id) b.id = g.id + '_' + v;
+      b.addEventListener('click', () => { if (b.dataset.v === cur) return; g.value = b.dataset.v; on(b.dataset.v); });
+      g.appendChild(b); return b;
+    });
+    Object.defineProperty(g, 'value', { configurable: true, get: () => cur, set: v => { cur = String(v); for (const b of btns) b.setAttribute('aria-pressed', String(b.dataset.v === cur)); } });
+    g.value = cur;
+    return g;
   }
   // le voci che cantano in una strofa (quattro sì/no; la melodia canta sempre) e come si scrive: coro intero, coro
   // a tre voci con i bassi (part) o voci con l'accompagnamento (red)
@@ -210,6 +229,14 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       setDiff(prev.diff); strofeUi(); vociUi(); save(); run();
     }, 6000);
   }
+  // il colore di una strofa (dalle Avanzate o dalla scheda Idee); passando a Semplice si può annullare
+  function setColore(k, v) {
+    const sf = st.opts.strofe, x = sf[k];
+    if (!x || (x.colore | 0) === v) return;
+    const prev = harmSnap(), was = x.colore;
+    x.colore = v; run();
+    if (!x.colore && was) harmUndo(prev, (sf.length > 1 ? 'Strofa ' + (k + 1) + ' in' : 'Colore') + ' Semplice: restano gli accordi scritti, senza idee armoniche.', 'Annulla', true);
+  }
   // riassunto delle scelte avanzate di una strofa, nel titolo del pannello piegato
   const advSum = x => [COLORI[x.colore | 0], (CARATTERI.find(c => c[0] === (x.pop | 0)) || CARATTERI[0])[1], x.mode === 'pad' ? 'Tenuti' : 'Insieme',
     'melodia ai ' + MELV[x.mv].toLowerCase(), voc(x).every(Boolean) ? '4 voci' : vociTxt(x).split('').join(' ')].concat(x.bom ? ['bom bom'] : []).join(' · ');
@@ -218,12 +245,15 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function strofeUi() {
     const sf = st.opts.strofe, box = $('strofe');
     $('nStrofe').value = String(sf.length);
+    // ridisegnando, il fuoco resta sul tasto che l'aveva (la tastiera e VoiceOver non ripartono da capo)
+    const fa = document.activeElement, fid = fa && box.contains(fa) ? fa.id : '';
     box.innerHTML = '';
     // ogni strofa in un riquadro, con l'etichetta sopra ogni menu: colore e carattere, chi ha la melodia e lo stile,
     // le voci che cantano, poi i bassi (o, con meno voci e l'accompagnamento, l'armonia sotto o sopra la melodia)
+    // un'etichetta sopra ogni fila di tasti (un div, non un label: un label passerebbe il tocco al primo tasto)
     const field = (lab, el, wide) => {
-      const f = document.createElement('label'); f.className = 'sf' + (wide ? ' wide' : '');
-      const t = document.createElement('span'); t.textContent = lab;
+      const f = document.createElement('div'); f.className = 'sf' + (wide ? ' wide' : '');
+      const t = document.createElement('span'); t.textContent = lab; t.setAttribute('aria-hidden', 'true');
       f.append(t, el); return f;
     };
     sf.forEach((x, k) => {
@@ -254,16 +284,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       adv.addEventListener('toggle', () => { const a = (st.view.advOpen || []).slice(); a[k] = adv.open; st.view.advOpen = a; save(); });
       const grid = document.createElement('div'); grid.className = 'sgrid';
       grid.append(
-        field('Colore', mkSelect('Colore' + w, COLORI.map((c, i) => [i, c]), x.colore, v => {
-          const prev = harmSnap(), was = x.colore;
-          x.colore = +v; run();
-          if (!x.colore && was) harmUndo(prev, (sf.length > 1 ? 'Strofa ' + (k + 1) + ' in' : 'Colore') + ' Semplice: restano gli accordi scritti, senza idee armoniche.', 'Annulla', true);
-        })),
+        field('Colore', mkKeys(null, 'Colore' + w, COLORI.map((c, i) => [i, c]), x.colore | 0, v => setColore(k, +v), 3, 'kCol' + k), true),
         // carattere: dal coro classico al canto popolare (la seconda voce a terze, il basso che canta una linea,
-        // poi quinte parallele e sensibile libere); Inno (valore 4, dopo Classico nel menu) è la scrittura degli inni
-        field('Carattere', mkSelect('Carattere' + w, CARATTERI, x.pop | 0, v => { x.pop = +v; run(); })),
-        field('Melodia ai', mkSelect('Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; strofeUi(); vociUi(); run(); refocus('[aria-label="Melodia' + w + '"]'); })),
-        field('Stile', mkSelect('Stile' + w, STILI, x.mode, v => { x.mode = v; run(); })));
+        // poi quinte parallele e sensibile libere); Inno (valore 4, dopo Classico) è la scrittura degli inni
+        field('Carattere', mkKeys(null, 'Carattere' + w, CARATTERI, x.pop | 0, v => { x.pop = +v; run(); }, 3, 'kCar' + k), true),
+        field('Melodia ai', mkKeys(null, 'Melodia' + w, MELV.map((c, i) => [i, c]), x.mv, v => { x.mv = +v; strofeUi(); vociUi(); run(); refocus('#kMel' + k + '_' + v); }, 3, 'kMel' + k), true),
+        field('Stile', mkKeys(null, 'Stile' + w, STILI, x.mode || 'homo', v => { x.mode = v; run(); }, 2, 'kSti' + k), true));
       // le voci che cantano in questa strofa: un pulsante per sezione, acceso se canta; chi ha la melodia canta sempre
       const on = voc(x), sv = secV(x);
       {
@@ -314,13 +340,14 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         f.append(lb, seg); grid.appendChild(f);
       } else if (!sv.red) {
         // bom bom: i bassi battono i tempi su «bom» (con il coro, anche a tre voci: con l'accompagnamento il basso non c'è)
-        grid.appendChild(field('Bassi', mkSelect('Bassi' + w, BASSI, x.bom ? 'bom' : '', v => { x.bom = v === 'bom'; run(); }), true));
+        grid.appendChild(field('Bassi', mkKeys(null, 'Bassi' + w, BASSI, x.bom ? 'bom' : '', v => { x.bom = v === 'bom'; run(); }, 2, 'kBas' + k), true));
       }
       adv.append(su, grid);
       card.append(tt, ric, adv);
       box.appendChild(card);
     });
     $('padRow').hidden = !sf.some(x => x.mode === 'pad');
+    if (fid && $(fid)) $(fid).focus({ preventScroll: true });
     const base = st.tab === 'abc' ? st.abcSong : st.fileSong, nv = (base && base.verses) || 1;
     $('strofeHint').textContent = nv > 1
       ? 'Il testo ha ' + nv + ' strofe' + (sf.length < nv ? ': scegli ' + nv + ' per cantarle tutte.' : '.') + (sf.length > nv ? ' Le strofe in più ripetono il testo della prima.' : '')
@@ -1534,7 +1561,6 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
 
   // ---------- idee armoniche: quelle usate e le alternative, da accendere o spegnere ----------
   // al computer aperte, sul telefono chiuse (sono una rifinitura); la scelta resta salvata
-  const ideasOpen = () => st.view.ideasOpen != null ? !!st.view.ideasOpen : !narrow();
   const fmtSym = x => String(x).replace(/(^|\/)([A-G])b/g, '$1$2♭').replace(/(^|\/)([A-G])#/g, '$1$2♯').replace(/b5/g, '♭5').replace(/b9/g, '♭9');
   // le note di una linea (basso walking, passaggio cromatico) come le ha scritte il motore
   function lineTxt(x) {
@@ -1544,17 +1570,33 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     const nm = r.names.map(fmtSym);
     return x.type === 'chr' ? VN[r.voice].toLowerCase() + ' ' + nm.join(' – ') : 'basso ' + nm.slice(0, -1).join(' – ') + ' → ' + nm[nm.length - 1];
   }
+  // il colore di ogni strofa, anche qui: è la scelta che decide le idee, così non serve passare alla scheda Strofe
+  function ideasColUi() {
+    const box = $('ideasCol'), sf = st.opts.strofe;
+    const fa = document.activeElement, fid = fa && box.contains(fa) ? fa.id : '';
+    box.innerHTML = '';
+    sf.forEach((x, k) => {
+      const row = document.createElement('div'); row.className = 'irow';
+      const t = document.createElement('span'); t.className = 'ilab'; t.setAttribute('aria-hidden', 'true');
+      t.textContent = sf.length > 1 ? 'Colore della strofa ' + (k + 1) : 'Colore';
+      row.append(t, mkKeys(null, 'Colore' + (sf.length > 1 ? ' della strofa ' + (k + 1) : ''), COLORI.map((c, i) => [i, c]), x.colore | 0, v => setColore(k, +v), 3, 'iCol' + k));
+      box.appendChild(row);
+    });
+    if (fid && $(fid)) $(fid).focus({ preventScroll: true });
+  }
+  // la scheda Idee: sopra il colore di ogni strofa (decide quante idee entrano da sole), sotto le idee da spuntare;
+  // sul tasto della scheda il numero delle idee usate
   function ideasUi() {
     const ul = $('ideas'), arr = st.arr;
     ul.innerHTML = '';
     $('ideasFacts').textContent = '';
-    if (!arr || !st.song) { $('ideasBox').hidden = !arr; return; }
-    $('ideasBox').hidden = false;
-    const open = ideasOpen();
-    $('ideasBody').hidden = !open;
-    $('ideasToggle').textContent = open ? 'Nascondi' : 'Mostra';
-    $('ideasToggle').setAttribute('aria-expanded', String(open));
-    const list = arr.ideas, more = arr.more || [], used = arr.chosen.length, all = st.view.ideasAll;
+    ideasColUi();
+    const used = arr && st.song ? arr.chosen.length : 0;
+    $('ideasCnt').hidden = !used; $('tbIdee').classList.toggle('n', !!used);
+    $('ideasCnt').innerHTML = used ? ' ' + used + '<span class="ph"> usate</span>' : '';
+    if (!arr || !st.song) { $('ideasBody').hidden = true; return; }
+    $('ideasBody').hidden = false;
+    const list = arr.ideas, more = arr.more || [], all = st.view.ideasAll;
     // «Tutti i colori»: anche le idee che entrano da sole solo con un colore più ricco, da spuntare una a una
     const rich = !!st.view.ideasMore && more.length > 0;
     const custom = list.some(x => x.forced || x.refused);
@@ -1589,6 +1631,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         ul.appendChild(g);
       }
       const li = document.createElement('li'); li.className = (x.on ? 'on' : 'off') + (x.extra ? ' extra' : '');
+      li.dataset.s = x.s; li.dataset.e = x.e;
       const lab = document.createElement('label');
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!x.on;
       const pos = E.posLabel(st.song, x.s);
@@ -1614,6 +1657,25 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       li.append(lab, pb);
       ul.appendChild(li);
     }
+    ideaAt = -1; ideaNow(synth.playing ? synth.position() : st.at);
+  }
+  // la lista delle idee segue la musica: l'idea della battuta che suona (o da cui ripartirà) si accende e,
+  // se la scheda Idee è aperta, scorre in vista da sola; così la si toglie senza cercarla
+  let ideaAt = -1;
+  function ideaNow(pos) {
+    const lis = $('ideas').querySelectorAll('li[data-s]');
+    let hit = null;
+    if (pos != null && pos > 0 || synth.playing) for (const li of lis) if (+li.dataset.s <= pos && pos < +li.dataset.e) { hit = li; break; }
+    const k = hit ? [...lis].indexOf(hit) : -1;
+    if (k === ideaAt) return;
+    ideaAt = k;
+    for (const li of lis) li.classList.toggle('now', li === hit);
+    if (!hit || $('pnIdee').hidden || (narrow() && !sheetOn()) || typing()) return;
+    const box = narrow() ? $('spanels') : $('side'), b = box.getBoundingClientRect(), r = hit.getBoundingClientRect();
+    const top = narrow() ? b.top + ($('spanels').querySelector('.shead').offsetHeight || 0) : Math.max(b.top, 0), bot = Math.min(b.bottom, innerHeight);
+    if (r.top >= top + 4 && r.bottom <= bot - 4) return;
+    const dy = r.top - top - Math.max(8, (bot - top - r.height) / 3);
+    box.scrollBy({ top: dy, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
   }
 
   // ---------- ascolto ----------
@@ -1678,6 +1740,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       paint(soundingAt(st.at, true), 'cue');
       $('pos').textContent = 'Riparte da ' + E.posLabel(st.song, st.at);
     } else { paint([], 'on'); $('pos').textContent = idleHint(); }
+    ideaNow(st.at);
   }
   // mentre suona lo schermo resta acceso: si legge la partitura senza toccarla
   let wake = null, wakeBusy = false, wantWake = false;
@@ -1722,6 +1785,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (pos == null) return;
     const k = sysAt(pos);
     paint(soundingAt(pos, true), 'on');
+    ideaNow(pos);
     // si gira la pagina un attimo prima, così lo scorrimento finisce sull'attacco del nuovo sistema
     const lead = reducedMotion.matches ? 0 : Math.min(2, 0.12 / synth.spu);
     const kf = sysAt(pos + lead);
@@ -2491,20 +2555,20 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('melTrack').addEventListener('change', () => fromMidi(false));
   $('chordTrack').addEventListener('change', () => fromMidi(false));
   $('part').addEventListener('change', () => fromXml(false));
-  // gli aiuti lunghi (testo fisso, senza pulsanti dentro) si piegano a due righe, con «Mostra tutto» sotto
-  // (lo schema Disclosure delle WAI-ARIA Authoring Practices: un pulsante con aria-expanded e aria-controls)
+  // gli aiuti lunghi (testo fisso, senza pulsanti dentro) si piegano a due righe, con «Mostra tutto» sotto.
+  // Il testo è solo accorciato a vista: VoiceOver lo legge comunque per intero, quindi il pulsante non dice
+  // «espanso/compresso» (niente aria-expanded), è solo un comodo per chi guarda
   document.querySelectorAll('p.hint:not([id])').forEach((h, i) => {
     if (h.closest('.legend, .lyrbar, #lyrBar, #chBar') || h.querySelector('button, input, select, a') || h.textContent.trim().length < 170) return;
     h.classList.add('fold'); h.id = 'hfold' + i;
     const b = document.createElement('button'); b.type = 'button'; b.className = 'hmore';
-    b.setAttribute('aria-controls', h.id);
-    const set = open => { h.classList.toggle('open', open); b.setAttribute('aria-expanded', String(open)); b.textContent = open ? 'Mostra meno' : 'Mostra tutto'; };
+    const set = open => { h.classList.toggle('open', open); b.textContent = open ? 'Mostra meno' : 'Mostra tutto'; };
     set(false);
     b.addEventListener('click', () => set(!h.classList.contains('open')));
     h.after(b);
   });
   for (let i = 0; i < 3; i++) $('diff' + i).addEventListener('click', () => { setDiff(i); run(); });
-  $('nStrofe').addEventListener('change', e => { setStrofe(+e.target.value); run(); });
+  mkKeys($('nStrofe'), 'Quante strofe', [1, 2, 3, 4, 5, 6].map(n => [n, String(n)]), st.opts.strofe.length, v => { setStrofe(+v); run(); }, 6, 'nStrofe');
   $('plan').addEventListener('click', plan);
   $('ideasAll').addEventListener('click', () => { st.view.ideasAll = !st.view.ideasAll; save(); ideasUi(); });
   $('ideasMore').addEventListener('click', () => { st.view.ideasMore = !st.view.ideasMore; save(); ideasUi(); });
@@ -2526,13 +2590,14 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   $('vociAll').addEventListener('click', () => { for (const x of st.opts.strofe) x.voci = [true, true, true, true]; vociChanged(); });
   $('vociStd').addEventListener('click', () => { st.opts.voci.ranges = [null, null, null, null]; vociChanged(); });
   $('transpose').addEventListener('change', e => { st.opts.transpose = +e.target.value; run(); });
-  $('padSyl').addEventListener('change', e => { st.opts.padSyl = e.target.value; run(); });
+  mkKeys($('padSyl'), 'Vocale degli accordi tenuti', [['Uh', 'Uh'], ['Oh', 'Oh'], ['Ah', 'Ah'], ['Mm', 'Mm'], ['', 'Nessuna']], st.opts.padSyl, v => { st.opts.padSyl = v; run(); }, 5, 'padSyl');
   $('inv').addEventListener('change', e => { st.opts.inv = e.target.checked; run(); });
   $('tempo').addEventListener('change', () => run());
   for (const p of PANELS) {
     $('tb' + p).addEventListener('click', () => {
       if (narrow() && st.view.panel === p && sheetOn()) setSheet(false);
       else { setPanel(p); if (narrow()) setSheet(true); }
+      if (p === 'Idee') { ideaAt = -1; requestAnimationFrame(() => ideaNow(synth.playing ? synth.position() : st.at)); }
       save();
     });
   }
@@ -2588,7 +2653,6 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }
   $('upd').addEventListener('click', updNow);
   $('sheetUpd').addEventListener('click', updNow);
-  $('ideasToggle').addEventListener('click', () => { st.view.ideasOpen = !ideasOpen(); save(); ideasUi(); });
   qualEl.addEventListener('click', () => { setSheet(false); $('checksBox').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' }); });
   $('sheetClose').addEventListener('click', () => { setSheet(false); $('tb' + st.view.panel).focus({ preventScroll: true }); });
   $('spanels').addEventListener('focusin', e => {
