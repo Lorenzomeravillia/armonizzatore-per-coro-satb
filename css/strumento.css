@@ -193,3 +193,11 @@ details summary{font-family:var(--serif);letter-spacing:.04em}
   .tempo input{width:48px!important;height:48px}
 }
 @media(prefers-reduced-motion:reduce){.btn,.stabs button,.strofe .ric button{transition:none}}
+/* iPhone SE e schermi stretti: la barra d'ascolto resta su una riga */
+@media(max-width:360px){
+  .player{column-gap:5px;padding-left:8px;padding-right:8px}
+  .play{width:40px;height:40px}
+  .tempo input{width:42px!important;height:42px;font-size:17px}
+  .pos{display:none}
+  .player .upd{margin-left:auto}
+}
