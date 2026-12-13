@@ -456,10 +456,11 @@
       // Inno: la quarta e sesta di cadenza (la I in un tempo forte prima della V che va alla I)
       else if (t && t.role === 'fifth') c += slot.c64 ? -INNO.c64 : 22;
       else if (t && t.role === 'sev') c += 14;
+      // la cadenza in stato fondamentale: l'ultimo accordo, la fine di una frase e l'accordo che ci arriva
+      // (l'ultimo accordo di Inno e del coro a tre voci ha già la sua regola, qui sotto)
+      if (ctx.cad && !slot.bom && !slot.c64 && (!t || t.role !== 'root')) c += slot.last ? (slot.inno || slot.part ? 0 : CAD.last) : slot.cad ? CAD.end : slot.preCad ? CAD.pre : 0;
       // Inno: l'accordo finale con la fondamentale al basso (negli inni 97 volte su 100)
       if (slot.inno && slot.last && (!t || t.role !== 'root')) c += 60;
-      // la cadenza in stato fondamentale: l'ultimo accordo, la fine di una frase e l'accordo che ci arriva
-      if (ctx.cad && !slot.bom && !slot.c64 && (!t || t.role !== 'root')) c += slot.last ? (slot.inno ? 0 : CAD.last) : slot.cad ? CAD.end : slot.preCad ? CAD.pre : 0;
       // coro a tre voci: il basso sta volentieri sulla fondamentale (la terza la prende una voce di sopra) e ci
       // sta sempre sul primo e sull'ultimo accordo della strofa
       else if (slot.part) {
@@ -1256,7 +1257,8 @@
       const n = mel[i], p = mel[i - 1], q = mel[i + 1], e = n.start + n.dur;
       const txt = n.lyric && n.lyric.text ? String(n.lyric.text) : '';
       const dur = n.dur, long = dur >= Math.max(2 * beat, bl * 0.75) && (!p || dur > p.dur) && (!q || dur > q.dur);
-      if (!q || q.start > e || /[,.;:!?]$/.test(txt) || long) ends.add(n.start);
+      // (il momento che suona quando la nota finisce: se l'accordo cambia sotto una nota lunga, è quello nuovo)
+      if (!q || q.start > e || /[,.;:!?]$/.test(txt) || long) ends.add(e - 1);
     }
     const pl = slots.filter(sl => !sl.rest);
     pl.forEach((sl, k) => {
