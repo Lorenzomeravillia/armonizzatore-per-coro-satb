@@ -73,7 +73,7 @@ button:focus-visible{outline:2px solid var(--hl)}
 .sq small{display:block;font:500 10.5px var(--sans);opacity:.8}
 .dial{flex:1;display:flex;align-items:center;justify-content:center;gap:3px}
 .num{display:inline-grid;place-items:center;min-width:50px;height:42px;border-radius:21px;background:#0c0703;color:var(--hl);font:700 20px var(--mono);box-shadow:inset 0 2px 5px #000}
-.tbtn{width:38px;height:38px;min-height:38px;border-radius:50%;padding:0;font:700 22px var(--serif)}
+.tbtn{flex:none;width:38px;height:38px;min-height:38px;border-radius:50%;padding:0;font:700 22px var(--serif)}
 .badge{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--led);color:#fff;font:700 11px var(--sans);margin-left:3px;padding:0 4px}
 /* lavagna */
 .sheet{position:fixed;inset:auto 0 0 0;max-height:75%;background:#1d1209;border-top:2px solid var(--brass);border-radius:12px 12px 0 0;padding:10px 10px calc(14px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s;z-index:20;display:flex;flex-direction:column;gap:8px;box-shadow:0 -10px 30px rgba(0,0,0,.6)}
@@ -101,7 +101,7 @@ button:focus-visible{outline:2px solid var(--hl)}
   .scorebox{grid-row:2;min-height:0}
   .ctrl{grid-row:2;overflow-y:auto;justify-content:flex-start}
   .tape{flex-wrap:wrap}.seg{flex:1 0 45%}
-  .play{width:52px;height:52px}.sq{padding:3px 5px}.num{min-width:44px}.tbtn{width:34px;height:34px;min-height:34px}
+  .trans .sq small{display:none}.play{width:52px;height:52px}.sq{padding:3px 5px}.num{min-width:44px}.tbtn{width:34px;height:34px;min-height:34px}
   .plate{padding:3px 6px 3px 12px}.plate .g{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.plate .s{font-size:18px}.plate .key{min-height:36px}
 }
 @media (prefers-reduced-motion:reduce){.sheet,.toast{transition:none}}
