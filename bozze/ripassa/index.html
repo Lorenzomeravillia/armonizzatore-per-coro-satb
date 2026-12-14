@@ -73,8 +73,8 @@ button:focus-visible{outline:2px solid var(--hl)}
 .secs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 .sec{font-size:14.5px;min-height:46px;padding:7px 2px 4px}
 .sec i{display:block;width:18px;height:4px;border-radius:2px;margin:0 auto 4px;background:var(--c)}
-.modes{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-.modes .key{font-size:14.5px;min-height:44px;padding:5px 2px}
+.modes{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.modes .key{font-size:14px;min-height:44px;padding:5px 1px;line-height:1.05}
 .modes small{display:block;font:500 11px var(--sans);opacity:.75;margin-top:2px}
 .trans{display:flex;align-items:center;gap:6px;background:var(--panel);border-radius:8px;padding:6px}
 .play{width:58px;height:58px;border-radius:50%;border:0;background:radial-gradient(circle at 40% 35%,#fff,#d9d0bd);box-shadow:0 4px 0 #000;display:grid;place-items:center;flex:none}
@@ -142,7 +142,8 @@ label.key{display:inline-flex;align-items:center;cursor:pointer}
     <div class="zoom"><button class="key dark nav" id="prevSeg" aria-label="Pezzo precedente">‹</button><div class="strip" id="strip"></div><button class="key dark nav" id="nextSeg" aria-label="Pezzo successivo">›</button></div>
     <div class="secs" id="secs"></div>
     <div class="modes" id="modes">
-      <button class="key" data-m="0">In evidenza<small>altre piano</small></button>
+      <button class="key" data-m="4">Da sola<small>solo lei</small></button>
+      <button class="key" data-m="0">In evidenza<small>altre appena</small></button>
       <button class="key" data-m="1">Più piano<small>altre forti</small></button>
       <button class="key" data-m="2">Senza<small>cantano sopra</small></button>
       <button class="key" data-m="3">+ Vicina<small id="vicName"></small></button>
@@ -270,7 +271,7 @@ const COLORS = [['var(--p0)', 'rgba(194,53,43,.13)'], ['var(--p2)', 'rgba(31,127
 const VOICES = PIECE.defs.map((d, i) => ({ n: d.n, s: d.s, c: COLORS[i % 4][0], tint: COLORS[i % 4][1] }));
 const ALL = VOICES.map((_, i) => i);
 const CLICK = ['senza clic', 'conteggio', 'metronomo'];
-const MODES = ['in evidenza', 'più piano', 'senza di loro', 'con la vicina'];
+const MODES = ['in evidenza', 'più piano', 'senza di loro', 'con la vicina', 'senza le altre voci'];
 const NOTE = ['do', 'do♯', 're', 'mi♭', 'mi', 'fa', 'fa♯', 'sol', 'la♭', 'la', 'si♭', 'si'];
 const $ = id => document.getElementById(id);
 const neighOf = s => s === 0 ? 1 : s - 1;
@@ -410,8 +411,8 @@ function paint() {
     b.classList.toggle('in', k >= st.a && k <= st.b); b.classList.toggle('edge', k === st.a || k === st.b); b.classList.toggle('now', k === nowBar);
   });
   document.querySelectorAll('.sec').forEach(b => b.classList.toggle('on', +b.dataset.s === st.sec));
-  document.querySelectorAll('#modes .key').forEach((b, i) => { b.classList.toggle('on', st.sec >= 0 && i === st.mode); b.disabled = st.sec < 0; });
-  $('vicName').textContent = st.sec >= 0 ? VOICES[neighOf(st.sec)].s.toLowerCase() : 'vicina';
+  document.querySelectorAll('#modes .key').forEach(b => { b.classList.toggle('on', st.sec >= 0 && +b.dataset.m === st.mode); b.disabled = st.sec < 0; });
+  $('vicName').textContent = st.sec >= 0 ? VOICES[neighOf(st.sec)].n.toLowerCase() : 'vicina';
   $('bpm').textContent = st.bpm;
   $('click').classList.toggle('on', st.click > 0); $('clickTxt').textContent = ['spento', 'solo attacco', 'sempre'][st.click];
   $('words').classList.toggle('on', st.words); $('wordsTxt').textContent = st.words ? 'cantate' : 'pianoforte';
@@ -444,14 +445,22 @@ function levels() {
     if (st.sec < 0) return 1;
     const sel = v === st.sec, above = v < st.sec, low = v === ALL.length - 1;
     // la voce più grave resta più presente: sulle casse piccole le note basse si sentono poco
-    if (st.mode === 0) return sel ? 1 : above ? 0.1 : low ? 0.45 : 0.3;
+    // le altre solo un piccolo sostegno armonico; la più grave un po' più presente (le casse piccole perdono i bassi)
+    if (st.mode === 0) return sel ? 1 : above ? 0.06 : low ? 0.2 : 0.12;
+    if (st.mode === 4) return sel ? 1 : 0;
     if (st.mode === 1) return sel ? 0.3 : 1;
     if (st.mode === 2) return sel ? 0 : 1;
     const pair = [st.sec, neighOf(st.sec)];
     return pair.includes(v) ? 1 : v < Math.min(...pair) ? 0.07 : v === ALL.length - 1 ? 0.35 : 0.2;
   });
 }
-const timbres = () => ALL.map(v => st.words ? 6 : st.sec >= 0 && st.mode === 0 && v === st.sec ? TIM_HL : 5);
+// in evidenza la voce scelta ha un timbro diverso dalle altre: col pianoforte suona il clarinetto;
+// con le parole canta solo lei e le altre restano al pianoforte, piano
+const timbres = () => ALL.map(v => {
+  const hl = st.sec >= 0 && st.mode === 0;
+  if (st.words) return !hl || v === st.sec ? 6 : 5;
+  return hl && v === st.sec ? TIM_HL : 5;
+});
 function render() {
   const S0 = S(st.a), E0 = S(st.b + 1), lv = levels();
   const key = [st.a, st.b, st.bpm, st.click, timbres().join(), lv.join()].join('|');
