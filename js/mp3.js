@@ -5,7 +5,9 @@
   'use strict';
   let pool = null, noWorkers = false, lameP = null, seq = 0;
   const jobs = new Map();
-  const here = () => new URL('js/', document.baseURI).href;
+  // la cartella di questo file (anche da una pagina in un'altra cartella, come Ripassa)
+  const SELF = document.currentScript && document.currentScript.src;
+  const here = () => SELF ? new URL('./', SELF).href : new URL('js/', document.baseURI).href;
 
   // ---------- nella pagina ----------
   function loadLame() {
