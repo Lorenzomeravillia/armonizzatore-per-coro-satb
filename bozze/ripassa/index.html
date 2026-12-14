@@ -429,12 +429,13 @@ const TIM_HL = 3;   // clarinetto: suono tenuto, si distingue dal pianoforte
 function levels() {
   return ALL.map(v => {
     if (st.sec < 0) return 1;
-    const sel = v === st.sec, above = v < st.sec;
-    if (st.mode === 0) return sel ? 1 : above ? 0.1 : 0.2;
+    const sel = v === st.sec, above = v < st.sec, low = v === ALL.length - 1;
+    // la voce più grave resta più presente: sulle casse piccole le note basse si sentono poco
+    if (st.mode === 0) return sel ? 1 : above ? 0.1 : low ? 0.45 : 0.3;
     if (st.mode === 1) return sel ? 0.3 : 1;
     if (st.mode === 2) return sel ? 0 : 1;
     const pair = [st.sec, neighOf(st.sec)];
-    return pair.includes(v) ? 1 : v < Math.min(...pair) ? 0.07 : 0.14;
+    return pair.includes(v) ? 1 : v < Math.min(...pair) ? 0.07 : v === ALL.length - 1 ? 0.35 : 0.2;
   });
 }
 const timbres = () => ALL.map(v => st.words ? 6 : st.sec >= 0 && st.mode === 0 && v === st.sec ? TIM_HL : 5);
