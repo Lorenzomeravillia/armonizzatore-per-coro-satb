@@ -274,7 +274,7 @@ function loadPiece(abc) {
     for (const e of EV[0]) { if (e.start < starts[g.a - 1] || e.start >= starts[g.b] || !e.lyric) continue; w += (w && (e.lyric.syl === 'begin' || e.lyric.syl === 'single') ? ' ' : '') + e.lyric.text; if (w.split(' ').length > 3) break; }
     g.w = w.split(' ').slice(0, 3).join(' ');
   }
-  let shown = abc.replace(/^Q:.*\n/m, '').replace(/^(X:.*)$/m, '$1\n%%staffsep 90');
+  let shown = abc.replace(/^Q:.*\n/m, '').replace(/^(X:.*)$/m, '$1\n%%staffsep 90\n%%gchordfont Helvetica 12');
   if (!/^%%score/m.test(shown) && defs[0].id) shown = shown.replace(/^(K:.*)$/m, '$1\n%%score [' + defs.map(d => d.id).join(' ') + ']');
   return { title, defs, EV, BAR, starts, beat, NB, SEGS, ABC: shown, tempo: /^Q:/m.test(abc) ? s0.tempo : 72 };
 }
@@ -366,6 +366,12 @@ function overlay(svg) {
     const t = mk('text', { x: b.x0 + 15, y: b.y0 - 15, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, 'font-family': 'Saira Condensed, sans-serif', fill: '#fff' });
     t.textContent = mm + 1; g.appendChild(t); fg.appendChild(g);
   });
+  // le sigle degli accordi (per la chitarra), piccole: se cadono sul numero di battuta passano alla sua destra
+  const boxes = geo.bars.map(b => b && { x0: b.x0 + 2, x1: b.x0 + 28, y0: b.y0 - 30, y1: b.y0 - 10 }).filter(Boolean);
+  for (const c of svg.querySelectorAll('.abcjs-chord')) {
+    const r = c.getBBox(), hit = boxes.find(q => r.x < q.x1 && r.x + r.width > q.x0 && r.y < q.y1 && r.y + r.height > q.y0);
+    if (hit) c.setAttribute('transform', 'translate(' + (hit.x1 + 3 - r.x) + ',0)');
+  }
 }
 function scoreTap(ev) {
   if (!geo) return;
