@@ -1395,7 +1395,10 @@
     if (saved) { ed.cur = saved.cur || 4; ed.fast = !!saved.fast; ed.chAdv = saved.chAdv || (saved.chAuto === false ? 'stay' : 'bar'); ed.sin = saved.sin !== false; }
     $('edResume').hidden = true;
     ed.saved = null;
-    if (saved && saved.doc && saved.from === ed.opts.from) {
+    // un foglio salvato vuoto non copre la melodia della pagina: succede quando la pagina non si leggeva
+    // (per esempio un ABC a più voci prima della correzione del lettore) e l'editor aveva salvato un foglio vuoto
+    const stale = saved && saved.doc && !(saved.doc.notes && saved.doc.notes.some(x => x.p != null)) && ed.opts.doc && ed.opts.doc.notes.some(x => x.p != null);
+    if (saved && saved.doc && saved.from === ed.opts.from && !stale) {
       adopt(saved); ed.from = saved.from; ed.dirty = !!saved.dirty; ed.center = saved.center || midLine();
     } else {
       adopt({ doc: ed.opts.doc ? K.clone(ed.opts.doc) : K.emptyDoc() });
