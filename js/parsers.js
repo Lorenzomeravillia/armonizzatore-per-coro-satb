@@ -62,7 +62,10 @@
     return key;
   }
 
-  function parseABC(text) {
+  // opts.tieSlots: una nota legata alla precedente occupa un posto nelle sillabe (come nello standard ABC e in abcjs);
+  // senza, l'app conta le note legate come una nota sola
+  function parseABC(text, opts) {
+    const tieSlots = !!(opts && opts.tieSlots);
     const song = emptySong('abc');
     const raw = [];
     let unit = null, t = 0, sig = T.keySig(0), barAcc = {};
@@ -71,7 +74,7 @@
     let ovl = null;
     let voiceId = null, skipVoice = false, inBody = false;
     let blockStart = 0, lastWasLyric = true, lyricsDone = false;
-    const notes = song.melody;
+    const notes = song.melody, slots = [];
     const unitLen = () => {
       if (!unit) unit = (song.meter.num / song.meter.den) < 0.75 ? [1, 16] : [1, 8];
       return 16 * unit[0] / unit[1];
@@ -102,7 +105,8 @@
         if (voiceId == null) voiceId = id;
         skipVoice = id !== voiceId;
         if (!skipVoice) setClef(clefOf(toks.slice(1)));
-        if (skipVoice) song.warnings.push('Il file ABC ha più voci: uso solo la prima (' + voiceId + ').');
+        const wv = 'Il file ABC ha più voci: uso solo la prima (' + voiceId + ').';
+        if (skipVoice && !song.warnings.includes(wv)) song.warnings.push(wv);
       } else if (name === 'w' && !skipVoice) lyrics(val);
     }
     // chiave: con quella di violino ottava sotto (tenori) le note si scrivono un'ottava sopra il suono, come le disegna abcjs
@@ -132,7 +136,7 @@
       const emit = (hyphAfter) => {
         cur = cur.replace(/^‿+|‿+$/g, '');
         if (cur === '') return;
-        const n = notes[ptr++];
+        const n = slots[ptr++];
         if (n) {
           const ly = { text: cur, syl: prevHyph ? (hyphAfter ? 'middle' : 'end') : (hyphAfter ? 'begin' : 'single') };
           if (vn === 0) n.lyric = ly;
@@ -163,11 +167,11 @@
       if (ovl) { t += len; return; }
       if (midi == null) { lastEv = { rest: true, dur: len }; t += len; tiePending = false; return; }
       if (tiePending && lastEv && !lastEv.rest && lastEv.midi === midi && Math.abs(lastEv.start + lastEv.dur - t) < 1e-6) {
-        lastEv.dur += len; t += len; tiePending = false; return;
+        lastEv.dur += len; t += len; tiePending = false; if (tieSlots) slots.push(null); return;
       }
       tiePending = false;
       const n = { start: t, dur: len, midi, spell, lyric: null };
-      notes.push(n); lastEv = n; t += len;
+      notes.push(n); slots.push(n); lastEv = n; t += len;
     }
     function endOverlay() {
       if (!ovl) return;
@@ -196,12 +200,15 @@
     }
     const lines = text.replace(/\r/g, '').split('\n');
     for (const line0 of lines) {
-      const line = line0.replace(/^\s+/, '');
+      let line = line0.replace(/^\s+/, '');
       if (!line || line.startsWith('%')) continue;
       const fm = /^([A-Za-z]):(.*)$/.exec(line);
       if (fm) { field(fm[1], fm[2].replace(/%.*$/, '')); continue; }
+      // una riga che comincia con [V:id] cambia voce prima di decidere se saltarla
+      const iv = inBody && /^\[V:([^\]]*)\]/.exec(line);
+      if (iv) { field('V', iv[1]); line = line.slice(iv[0].length); }
       if (!inBody || skipVoice) continue;
-      if (lastWasLyric) { blockStart = notes.length; lastWasLyric = false; }
+      if (lastWasLyric) { blockStart = slots.length; lastWasLyric = false; }
       let s = line, guard = 0;
       while (s.length && guard++ < 100000) {
         let m;

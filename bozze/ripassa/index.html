@@ -228,7 +228,7 @@ function voiceText(abc, id) {
 function loadPiece(abc) {
   const defs = voiceDefs(abc);
   if (!defs.length) defs.push({ id: null, n: 'Voce', s: 'Voce' });
-  const songs = defs.map(d => SATB.parsers.parseABC(d.id ? voiceText(abc, d.id) : abc));
+  const songs = defs.map(d => SATB.parsers.parseABC(d.id ? voiceText(abc, d.id) : abc, { tieSlots: true }));
   const s0 = songs[0], BAR = s0.meter.num * 16 / s0.meter.den;
   const beat = s0.meter.den === 8 && s0.meter.num % 3 === 0 ? 6 : 16 / s0.meter.den;
   const end = Math.max(...songs.map(s => s.end));
