@@ -423,19 +423,24 @@ const synth = new SATB.Synth(), W2 = SATB.synthInternals.wav;
 const audio = new Audio(); audio.setAttribute('playsinline', ''); audio.loop = true;
 let playing = false, nowBar = 0, cur = null, raf = 0;
 const cache = new Map();
+// la voce scelta deve emergere anche quando è interna: la voce più acuta copre le altre (si sente sempre la più alta),
+// quindi chi sta sopra la voce scelta si abbassa più di chi sta sotto; la voce in evidenza suona con un timbro diverso
+const TIM_HL = 3;   // clarinetto: suono tenuto, si distingue dal pianoforte
 function levels() {
   return ALL.map(v => {
     if (st.sec < 0) return 1;
-    const sel = v === st.sec;
-    if (st.mode === 0) return sel ? 1 : 0.25;
+    const sel = v === st.sec, above = v < st.sec;
+    if (st.mode === 0) return sel ? 1 : above ? 0.1 : 0.2;
     if (st.mode === 1) return sel ? 0.3 : 1;
     if (st.mode === 2) return sel ? 0 : 1;
-    return sel || v === neighOf(st.sec) ? 1 : 0.1;
+    const pair = [st.sec, neighOf(st.sec)];
+    return pair.includes(v) ? 1 : v < Math.min(...pair) ? 0.07 : 0.14;
   });
 }
+const timbres = () => ALL.map(v => st.words ? 6 : st.sec >= 0 && st.mode === 0 && v === st.sec ? TIM_HL : 5);
 function render() {
   const S0 = S(st.a), E0 = S(st.b + 1), lv = levels();
-  const key = [st.a, st.b, st.bpm, st.click, st.words, lv.join()].join('|');
+  const key = [st.a, st.b, st.bpm, st.click, timbres().join(), lv.join()].join('|');
   if (cache.has(key)) return cache.get(key);
   const voices = EV.map((evs, v) => evs.filter(e => e.start >= S0 && e.start < E0).map(e => ({ start: e.start - S0, dur: Math.min(e.dur, E0 - e.start), midi: e.midi, lyric: e.lyric, mel: v === 0 })));
   const spb = 60 / st.bpm, clicks = [];
@@ -443,7 +448,7 @@ function render() {
   if (st.click) for (let i = 0; i < cn; i++) clicks.push({ t: 0.25 + i * bt, accent: i % nb === 0 });
   const lead = st.click ? 0.25 + cn * bt : 0.3;
   if (st.click === 2) for (let k = st.a; k <= st.b; k++) for (let x = S(k); x < S(k + 1) - 0.01; x += PIECE.beat) clicks.push({ t: lead + (x - S0) / 4 * spb, accent: x === S(k) });
-  synth.tim = VOICES.map(() => st.words ? 6 : 5); synth.lang = 'it';
+  synth.tim = timbres(); synth.lang = 'it';
   const buf = synth.mixTrack(voices, st.bpm, lv, clicks, lead);
   const r = { url: URL.createObjectURL(W2([buf])), lead, spu: 60 / st.bpm / 4 };
   cache.set(key, r);
