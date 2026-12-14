@@ -34,6 +34,7 @@ button:focus-visible{outline:2px solid var(--hl)}
 .plate{flex:none;background:var(--plate);color:#2a1a08;border-radius:6px;padding:5px 6px 5px 12px;box-shadow:0 3px 0 #1a0f06,inset 0 1px 0 rgba(255,255,255,.5);display:flex;align-items:center;gap:6px}
 .plate .g{flex:1}
 .plate .t{font:600 12.5px var(--sans);color:#4a3412;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden}
+.pick{background:none;border:0;border-bottom:1px dashed #4a3412;padding:0;font:600 12.5px var(--sans);color:#2a1a08}
 .lock{background:#2a1a08;color:var(--brass);border-radius:3px;padding:0 6px;font:600 11px var(--serif);letter-spacing:.08em;text-transform:uppercase}
 .plate .s{font:700 20px/1.1 var(--serif);letter-spacing:.01em}
 .plate .s2{font:500 13.5px var(--sans);color:#3a2810}
@@ -50,16 +51,22 @@ button:focus-visible{outline:2px solid var(--hl)}
 /* nastro */
 .ctrl{flex:none;display:flex;flex-direction:column;gap:6px}
 .ctrl>*{flex:none}
-.tape{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none}
-.seg{flex:1 0 118px;background:var(--panel);border:1px solid #3a2815;border-radius:6px;padding:4px 5px 5px;display:flex;flex-direction:column;gap:3px}
-.seg.in{background:#3b2710;border-color:var(--brass)}
-.seg .nm{font:700 15px/1.1 var(--serif);color:var(--brass);background:none;border:0;padding:2px 0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:24px}
-.seg .nm i{font:italic 400 12.5px var(--sans);color:var(--mute);margin-left:4px}
-.ticks{display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+.map{display:flex;gap:2px;height:34px}
+.mp{flex:var(--w) 1 0;border:0;border-radius:3px;padding:0 1px;font:700 12.5px/1 var(--serif);color:#1a1009;background:var(--c);opacity:.55;position:relative;overflow:hidden;white-space:nowrap;text-overflow:clip;box-shadow:0 2px 0 #000}
+.mp.in{opacity:1;outline:2px solid #fff;outline-offset:-2px}
+.mp.focus{opacity:1}
+.mp.now::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--led)}
+.zoom{display:flex;gap:5px;align-items:stretch;background:var(--panel);border:1px solid #3a2815;border-radius:6px;padding:4px}
+.zoom .nav{flex:none;width:36px;min-height:0;padding:0;font:700 22px var(--serif)}
+.zoom .mid{flex:1;display:flex;flex-direction:column;gap:3px}
+.zoom .nm{font:700 15px/1.1 var(--serif);color:var(--brass);background:none;border:0;padding:2px 0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:24px}
+.zoom .nm i{font:italic 400 13px var(--sans);color:var(--mute);margin-left:6px}
+.ticks{display:grid;grid-template-columns:repeat(var(--n),1fr);gap:3px}
 .tick{background:var(--key);color:var(--keyink);border:0;border-radius:3px;font:700 15px var(--mono);height:34px;box-shadow:0 2px 0 #000;position:relative;padding:0}
 .tick.in{background:linear-gradient(180deg,#ffe2a6,#e8bd68)}
 .tick.edge::after{content:"";position:absolute;left:50%;bottom:2px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--led)}
 .tick.now{outline:3px solid var(--led);outline-offset:0}
+@media (max-width:420px){.trans .sq small{display:none}.trans{gap:4px}.tbtn{width:34px;height:34px;min-height:34px}.num{min-width:42px}}
 .secs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
 .sec{font-size:14.5px;min-height:46px;padding:7px 2px 4px}
 .sec i{display:block;width:18px;height:4px;border-radius:2px;margin:0 auto 4px;background:var(--c)}
@@ -100,7 +107,6 @@ button:focus-visible{outline:2px solid var(--hl)}
   .plate{grid-column:1/-1}
   .scorebox{grid-row:2;min-height:0}
   .ctrl{grid-row:2;overflow-y:auto;justify-content:flex-start}
-  .tape{flex-wrap:wrap}.seg{flex:1 0 45%}
   .trans .sq small{display:none}.play{width:52px;height:52px}.sq{padding:3px 5px}.num{min-width:44px}.tbtn{width:34px;height:34px;min-height:34px}
   .plate{padding:3px 6px 3px 12px}.plate .g{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.plate .s{font-size:18px}.plate .key{min-height:36px}
 }
@@ -111,7 +117,7 @@ button:focus-visible{outline:2px solid var(--hl)}
 <div class="app">
   <div class="plate">
     <div class="g">
-      <div class="t"><span class="lock">Privato</span> Sale la luna · brano inventato</div>
+      <div class="t"><span class="lock">Privato</span> <button id="title" class="pick" aria-label="Cambia brano"></button></div>
       <div class="s" id="stWho"></div>
       <div class="s2" id="stWhat"></div>
     </div>
@@ -120,7 +126,8 @@ button:focus-visible{outline:2px solid var(--hl)}
   </div>
   <div class="scorebox"><div class="paper" id="paper"><div id="score"></div><div class="wait" id="wait">Preparo il suono…</div></div></div>
   <div class="ctrl">
-    <div class="tape" id="tape"></div>
+    <div class="map" id="map"></div>
+    <div class="zoom"><button class="key dark nav" id="prevSeg" aria-label="Pezzo precedente">‹</button><div class="mid"><button class="nm" id="zName"></button><div class="ticks" id="ticks"></div></div><button class="key dark nav" id="nextSeg" aria-label="Pezzo successivo">›</button></div>
     <div class="secs" id="secs"></div>
     <div class="modes" id="modes">
       <button class="key" data-m="0">In evidenza<small>altre piano</small></button>
@@ -151,16 +158,37 @@ button:focus-visible{outline:2px solid var(--hl)}
 <script src="../../js/synth.js"></script>
 <script>
 {
-// ---------- il brano (inventato): 4 voci, 16 battute in 4/4 ----------
+// ---------- i brani (inventati): 4 voci in 4/4, a blocchi di 4 battute ----------
 const V1 = { T1: 'd2 B2 | c2 B2 | A2 A2 | B2 B2 |', T2: 'B2 G2 | G2 G2 | F2 F2 | G2 G2 |', B1: 'D2 D2 | E2 D2 | D2 D2 | D2 D2 |', B2: 'G,2 G,2 | C,2 G,2 | D,2 D,2 | G,2 G,2 |' };
 const V2 = { T1: 'B2 c2 | B2 A2 | G2 A2 | G4 |', T2: 'G2 G2 | G2 F2 | D2 F2 | D4 |', B1: 'E2 E2 | D2 D2 | B,2 C2 | B,4 |', B2: 'E,2 C,2 | G,2 D,2 | G,2 D,2 | G,4 |' };
-const W = ['Sa-le la lu-na sul mon-te', 'Can-ta la dol-ce not-te', 'Scen-de la neb-bia sul pra-to', 'Can-ta la dol-ce not-te'];
+const RA = { T1: 'e2 d2 | d2 B2 | c2 A2 | B2 B2 |', T2: 'G2 A2 | B2 G2 | G2 F2 | G2 G2 |', B1: 'E2 F2 | D2 E2 | E2 D2 | D2 D2 |', B2: 'C,2 D,2 | G,2 E,2 | C,2 D,2 | G,2 G,2 |' };
+const RB = { T1: 'e2 f2 | f2 e2 | c2 c2 | B4 |', T2: 'c2 A2 | d2 B2 | A2 A2 | G4 |', B1: 'G2 F2 | F2 G2 | E2 F2 | D4 |', B2: 'C,2 D,2 | B,2 E,2 | A,2 D,2 | G,4 |' };
+const IN = { T1: 'B4 | A4 | B4 | A4 |', T2: 'G4 | F4 | G4 | F4 |', B1: 'D4 | D4 | D4 | D4 |', B2: 'G,4 | D,4 | G,4 | D,4 |' };
+const PA = { T1: 'B2 B2 | c2 c2 | d2 d2 | A2 A2 |', T2: 'G2 G2 | G2 G2 | B2 B2 | F2 F2 |', B1: 'E2 E2 | E2 E2 | D2 D2 | D2 D2 |', B2: 'E,2 E,2 | C,2 C,2 | G,2 G,2 | D,2 D,2 |' };
+const PB = { T1: 'B2 c2 | e2 d2 | B2 c2 | A4 |', T2: 'G2 A2 | G2 F2 | G2 G2 | F4 |', B1: 'E2 E2 | E2 D2 | E2 E2 | D4 |', B2: 'E,2 A,2 | C,2 D,2 | E,2 C,2 | D,4 |' };
+const RIT = [[RA, 'Lu-na bian-ca re-sta qui con'], [RB, 'me fi-no al mat-ti-no']];
+const STROFE = [['Sa-le la lu-na sul mon-te', 'can-ta la dol-ce not-te'], ['Scen-de la neb-bia sul pra-to', 'tor-na la se-ra ne-ra'],
+  ['Cor-re l\'ac-qua dal-la fon-te', 'e suo-na da lon-ta-no'], ['Bru-cia la le-gna nel fuo-co', 'si scal-da la ca-set-ta'],
+  ['Ec-co che tor-na l\'e-sta-te', 'fio-ri-sce la col-li-na'], ['Suo-na la cam-pa-na al-ta', 'chia-ma tut-to il pae-se'],
+  ['Ul-ti-ma not-te d\'in-ver-no', 'spun-ta la lu-ce chia-ra']];
+const strofa = i => ['Strofa ' + (i + 1), [[V1, STROFE[i][0]], [V2, STROFE[i][1]]]];
+const PIECES = {
+  corto: { title: 'Sale la luna', segs: [['Strofa 1', [[V1, 'Sa-le la lu-na sul mon-te']]], ['Ritornello', [[V2, 'Can-ta la dol-ce not-te']]],
+    ['Strofa 2', [[V1, 'Scen-de la neb-bia sul pra-to']]], ['Ritornello', [[V2, 'Can-ta la dol-ce not-te']]]] },
+  lungo: { title: 'Canto lungo di prova', segs: [['Introduzione', [[IN, 'Uh Uh Uh Uh']]],
+    ...[0, 1, 2, 3, 4].flatMap(i => [strofa(i), ['Ritornello', RIT]]),
+    ['Ponte', [[PA, 'Ah Ah Ah Ah Ah Ah Ah Ah'], [PB, 'Ah Ah Ah Ah Ah Ah Ah']]],
+    ...[5, 6].flatMap(i => [strofa(i), ['Ritornello', RIT]]),
+    ['Finale', [[V2, 'Can-ta la dol-ce not-te']]]] },
+};
+const PIECE_ID = (() => { try { return localStorage.getItem('ripassa-brano') === 'lungo' ? 'lungo' : 'corto'; } catch (e) { return 'corto'; } })();
+const PIECE = PIECES[PIECE_ID];
 const IDS = ['T1', 'T2', 'B1', 'B2'], OCT = [-12, -12, 0, 0];   // i tenori in chiave di violino si leggono un'ottava sopra
-const PARTS = [[V1, W[0]], [V2, W[1]], [V1, W[2]], [V2, W[3]]];
+const PARTS = PIECE.segs.flatMap(g => g[1]);
 const block = (src, w, end) => IDS.map(v => '[V:' + v + '] ' + (end ? src[v].replace(/\|$/, '|]') : src[v]) + '\nw: ' + w).join('\n');
-const ABC = 'X:1\nT:Sale la luna\nM:4/4\nL:1/4\nK:G\n%%staffsep 90\n%%score [T1 T2 B1 B2]\n' +
+const ABC = 'X:1\nT:' + PIECE.title + '\nM:4/4\nL:1/4\nK:G\n%%staffsep 90\n%%score [T1 T2 B1 B2]\n' +
   'V:T1 clef=treble-8 name="Ten. I" snm="T.I"\nV:T2 clef=treble-8 name="Ten. II" snm="T.II"\nV:B1 clef=bass name="Bar." snm="Bar."\nV:B2 clef=bass name="Bassi" snm="B."\n' +
-  PARTS.map((p, i) => block(p[0], p[1], i === 3)).join('\n');
+  PARTS.map((p, i) => block(p[0], p[1], i === PARTS.length - 1)).join('\n');
 // eventi per il suono: {start, dur, midi} in sedicesimi
 const SEMI = { C: 0, D: 2, E: 4, F: 6, G: 7, A: 9, B: 11 };   // Sol maggiore: fa diesis
 function events(v) {
@@ -179,24 +207,20 @@ const VOICES = [
   { n: 'Bassi', s: 'Bassi', c: 'var(--p3)', tint: 'rgba(53,87,184,.13)' },
 ];
 const EV = VOICES.map((_, v) => events(v));
-const NB = 16, BAR = 16;
-const SEGS = [
-  { n: 'Strofa 1', a: 1, b: 4, w: 'Sale la luna' },
-  { n: 'Ritornello', a: 5, b: 8, w: 'Canta la dolce' },
-  { n: 'Strofa 2', a: 9, b: 12, w: 'Scende la nebbia' },
-  { n: 'Ritornello', a: 13, b: 16, w: 'Canta la dolce' },
-];
+const NB = PARTS.length * 4, BAR = 16;
+const SEGS = []; { let a = 1; for (const [n, units] of PIECE.segs) { const w = units[0][1].replace(/-/g, '').split(' ').slice(0, 3).join(' '); SEGS.push({ n, a, b: a + units.length * 4 - 1, w }); a += units.length * 4; } }
 const MODES = ['in evidenza', 'più piano', 'senza di loro', 'con la vicina'];
 const NOTE = ['do', 'do♯', 're', 'mi♭', 'mi', 'fa', 'fa♯', 'sol', 'la♭', 'la', 'si♭', 'si'];
 const $ = id => document.getElementById(id);
 const neighOf = s => s === 0 ? 1 : s - 1;
 
 // ---------- stato ----------
-let st = { sec: 3, mode: 0, a: 13, b: 16, bpm: 72, count: true };
+let st = { sec: 3, mode: 0, a: SEGS[1].a, b: SEGS[1].b, bpm: 72, count: true };
 let pick = 0;           // 1: aspetto la battuta finale
+let focus = 0, userFocus = false;   // il pezzo del canto mostrato battuta per battuta sotto la mappa
 const hist = [], saved = [], recent = [];
-try { const k = JSON.parse(localStorage.getItem('ripassa-prova') || 'null'); if (k) { Object.assign(st, k.st); saved.push(...k.saved); recent.push(...k.recent); } } catch (e) { /* niente */ }
-const keep = () => { try { localStorage.setItem('ripassa-prova', JSON.stringify({ st, saved, recent })); } catch (e) { /* niente */ } };
+try { const k = JSON.parse(localStorage.getItem('ripassa-prova-' + PIECE_ID) || 'null'); if (k) { Object.assign(st, k.st); saved.push(...k.saved); recent.push(...k.recent); } } catch (e) { /* niente */ }
+const keep = () => { try { localStorage.setItem('ripassa-prova-' + PIECE_ID, JSON.stringify({ st, saved, recent })); } catch (e) { /* niente */ } };
 
 function segOf(s) { return SEGS.find(g => g.a === s.a && g.b === s.b); }
 function rangeName(s) {
@@ -220,7 +244,7 @@ function change(fn) {
   hist.push(before); if (hist.length > 60) hist.shift();
   after();
 }
-function after() { keep(); paint(); if (playing) startPlay(); }
+function after() { userFocus = false; keep(); paint(); if (playing) startPlay(); }
 
 // ---------- partitura ----------
 const wideShort = () => innerWidth > innerHeight && innerHeight < 600;
@@ -316,8 +340,9 @@ function paint() {
   $('stWho').textContent = pick ? 'Tocca la battuta finale' : who(st);
   $('stWhat').textContent = rangeName(st) + ' · ' + st.bpm + ' al minuto' + (st.count ? ' · con conteggio' : '');
   $('undo').disabled = !hist.length;
-  document.querySelectorAll('#tape .seg').forEach((s, i) => s.classList.toggle('in', st.a <= SEGS[i].a && st.b >= SEGS[i].b));
-  document.querySelectorAll('#tape .tick').forEach(b => {
+  zoomUi();
+  document.querySelectorAll('#map .mp').forEach((m, i) => { const g = SEGS[i]; m.classList.toggle('in', st.a <= g.b && st.b >= g.a); m.classList.toggle('focus', i === focus); m.classList.toggle('now', nowBar >= g.a && nowBar <= g.b); });
+  document.querySelectorAll('#ticks .tick').forEach(b => {
     const k = +b.dataset.k;
     b.classList.toggle('in', k >= st.a && k <= st.b); b.classList.toggle('edge', k === st.a || k === st.b); b.classList.toggle('now', k === nowBar);
   });
@@ -401,13 +426,22 @@ async function wake() { try { if (navigator.wakeLock && !lock && document.visibi
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
 
 // ---------- costruzione ----------
-$('tape').innerHTML = SEGS.map((g, i) => '<div class="seg"><button class="nm" data-seg="' + i + '">' + g.n + '<i>' + g.w + '…</i></button><div class="ticks">' +
-  [0, 1, 2, 3].map(j => '<button class="tick" data-k="' + (g.a + j) + '">' + (g.a + j) + '</button>').join('') + '</div></div>').join('');
-$('tape').addEventListener('click', e => {
-  const s = e.target.closest('[data-seg]'), k = e.target.closest('.tick');
-  if (s) { const g = SEGS[+s.dataset.seg]; pick = 0; change(() => { st.a = g.a; st.b = g.b; }); scrollToBar(st.a, true); }
-  else if (k) tapBar(+k.dataset.k);
-});
+const TYPE = n => /^Strofa/.test(n) ? ['#d9b86a', 'S' + n.split(' ')[1]] : n === 'Ritornello' ? ['#62d3b8', 'Rit'] : n === 'Ponte' ? ['#a9bbff', 'Pon'] : n === 'Finale' ? ['#ff8f80', 'Fi'] : ['#cdbb9b', 'In'];
+$('map').innerHTML = SEGS.map((g, i) => { const [c, sh] = TYPE(g.n); return '<button class="mp" data-i="' + i + '" style="--c:' + c + ';--w:' + (g.b - g.a + 1) + '" aria-label="' + g.n + '">' + sh + '</button>'; }).join('');
+$('map').addEventListener('click', e => { const m = e.target.closest('.mp'); if (!m) return; const i = +m.dataset.i; if (focus === i && !pick) { pickSeg(i); } else { focus = i; userFocus = true; paint(); scrollToBar(SEGS[i].a, true); } });
+function pickSeg(i) { const g = SEGS[i]; pick = 0; focus = i; change(() => { st.a = g.a; st.b = g.b; }); scrollToBar(st.a, true); }
+function zoomUi() {
+  if (!userFocus && !pick) { const i = SEGS.findIndex(g => (nowBar || st.a) >= g.a && (nowBar || st.a) <= g.b); if (i >= 0) focus = i; }
+  const g = SEGS[focus], n = g.b - g.a + 1;
+  $('zName').innerHTML = g.n + '<i>' + g.w + '… · batt. ' + g.a + '–' + g.b + '</i>';
+  const T = $('ticks');
+  if (T.dataset.seg !== String(focus)) { T.dataset.seg = focus; T.style.setProperty('--n', n); T.innerHTML = Array.from({ length: n }, (_, j) => '<button class="tick" data-k="' + (g.a + j) + '">' + (g.a + j) + '</button>').join(''); }
+  $('prevSeg').disabled = focus === 0; $('nextSeg').disabled = focus === SEGS.length - 1;
+}
+$('zName').onclick = () => pickSeg(focus);
+$('ticks').addEventListener('click', e => { const k = e.target.closest('.tick'); if (k) tapBar(+k.dataset.k); });
+$('prevSeg').onclick = () => { focus = Math.max(0, focus - 1); userFocus = true; paint(); scrollToBar(SEGS[focus].a, true); };
+$('nextSeg').onclick = () => { focus = Math.min(SEGS.length - 1, focus + 1); userFocus = true; paint(); scrollToBar(SEGS[focus].a, true); };
 $('secs').innerHTML = '<button class="key sec" data-s="-1" style="--c:var(--brass)"><i></i>Tutti</button>' +
   VOICES.map((v, i) => '<button class="key sec" data-s="' + i + '" style="--c:' + v.c + '"><i></i>' + v.n.replace(' ', '<br>') + '</button>').join('');
 $('secs').addEventListener('click', e => { const b = e.target.closest('.sec'); if (b) change(() => { st.sec = +b.dataset.s; }); });
@@ -434,6 +468,8 @@ $('play').onclick = () => { if (playing) { stopPlay(); return; } playing = true;
 $('paper').addEventListener('click', scoreTap);
 let rT = 0;
 addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { draw(); paint(); }, 150); });
+$('title').textContent = PIECE.title + ' (inventato, ' + NB + ' battute) ▾';
+$('title').onclick = () => { stopPlay(); try { localStorage.setItem('ripassa-brano', PIECE_ID === 'lungo' ? 'corto' : 'lungo'); } catch (e) { /* niente */ } location.reload(); };
 draw(); paint(); scrollToBar(st.a); wake();
 document.fonts && document.fonts.ready.then(() => { draw(); paint(); scrollToBar(st.a); });
 }
