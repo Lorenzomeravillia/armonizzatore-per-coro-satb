@@ -89,6 +89,10 @@ button:focus-visible{outline:2px solid var(--hl)}
 /* lavagna */
 .sheet{position:fixed;inset:auto 0 0 0;max-height:75%;background:#1d1209;border-top:2px solid var(--brass);border-radius:12px 12px 0 0;padding:10px 10px calc(14px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s;z-index:20;display:flex;flex-direction:column;gap:8px;box-shadow:0 -10px 30px rgba(0,0,0,.6)}
 .sheet.open{transform:none}
+#basi small,.librow small{display:block;font:500 12px/1.2 var(--sans);opacity:.75;margin-top:2px}
+#basi .seg{display:flex;gap:6px;flex-wrap:wrap}
+#basi .seg .key{flex:1;min-width:30%}
+#basiOut .chip .key{min-height:38px;padding:4px 10px}
 #txt textarea{width:100%;font:16px/1.45 ui-monospace,Menlo,monospace;background:#fff;color:#000;border-radius:6px;border:0;padding:8px;box-sizing:border-box}
 #txtVoices{display:flex;gap:6px;flex-wrap:wrap}
 #txtVoices .key{flex:1;min-height:40px}
@@ -177,6 +181,15 @@ label.key{display:inline-flex;align-items:center;cursor:pointer}
   <textarea id="txtArea" rows="7" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
   <p class="m" style="color:var(--mute);margin:2px">Una sillaba per nota, nell'ordine. Trattino tra le sillabe di una parola (ca-su), spazio tra le parole, _ per tenere la sillaba sulla nota seguente (anche sulla nota legata), * per una nota senza sillaba.</p>
 </div>
+<div class="sheet" id="basi" role="dialog" aria-label="Basi MP3">
+  <div class="top"><h2>Basi MP3</h2><button class="key" id="basiGo">Crea</button><button class="key dark" id="basiClose">Chiudi</button></div>
+  <div class="list">
+    <div class="lab">Tipi di base</div><div class="seg" id="basiTypes"></div>
+    <div class="lab">Per le voci</div><div class="seg" id="basiVoices"></div>
+    <p class="m" id="basiNote" style="margin:2px;color:var(--mute)"></p>
+    <div id="basiOut" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 
 <script src="../../js/abcjs-basic-min.js"></script>
@@ -184,6 +197,7 @@ label.key{display:inline-flex;align-items:center;cursor:pointer}
 <script src="../../js/parsers.js"></script>
 <script src="../../js/synth.js"></script>
 <script src="../../js/sing.js"></script>
+<script src="../../js/mp3.js"></script>
 <script>
 {
 // ---------- i brani (inventati): 4 voci in 4/4, a blocchi di 4 battute ----------
@@ -560,7 +574,7 @@ document.querySelector('.lock').textContent = PRIVATE ? 'Privato' : 'Prova';
 // ---------- elenco dei brani e apertura da file ----------
 function libList() {
   const row = (id, t, sub, del) => '<div class="chip" style="cursor:pointer" data-id="' + id + '"><span class="dot" style="--c:' + (id === PIECE_ID ? 'var(--hl)' : '#6b5a44') + '"></span><span class="g"><b>' + t.replace(/</g, '&lt;') + '</b><br><span class="m">' + sub + '</span></span>' + (del ? '<button class="key dark" data-del="' + id + '" style="min-height:36px">Togli</button>' : '') + '</div>';
-  $('libList').innerHTML = (PRIVATE ? '<div class="librow"><button class="key" id="txtOpen">Testo<small>correggi le sillabe</small></button><button class="key" id="exportAbc">Esporta<small>file ABC a più voci</small></button></div>' : '') + mine.map(m => row(m.id, m.title, 'privato, su questo telefono', true)).join('') + row('corto', BUILT.corto.title, 'inventato, 16 battute') + row('lungo', BUILT.lungo.title, 'inventato, 128 battute');
+  $('libList').innerHTML = '<div class="librow"><button class="key" id="basiOpen">Basi MP3<small>da mandare ai coristi</small></button></div>' + (PRIVATE ? '<div class="librow"><button class="key" id="txtOpen">Testo<small>correggi le sillabe</small></button><button class="key" id="exportAbc">Esporta<small>file ABC a più voci</small></button></div>' : '') + mine.map(m => row(m.id, m.title, 'privato, su questo telefono', true)).join('') + row('corto', BUILT.corto.title, 'inventato, 16 battute') + row('lungo', BUILT.lungo.title, 'inventato, 128 battute');
 }
 function openLib(on) { if (on) libList(); $('lib').classList.toggle('open', on); $('scrim').classList.toggle('open', on); }
 const go = id => { stopPlay(); try { localStorage.setItem('ripassa-brano', id); } catch (e) { /* niente */ } location.reload(); };
@@ -642,6 +656,7 @@ function openTxt(on) { if (on) { openLib(false); txtShow(); } $('txt').classList
 $('libList').addEventListener('click', e => {
   if (e.target.closest('#txtOpen')) { e.stopPropagation(); openTxt(true); }
   if (e.target.closest('#exportAbc')) { e.stopPropagation(); exportAbc(); }
+  if (e.target.closest('#basiOpen')) { e.stopPropagation(); openBasi(true); }
 }, true);
 $('txtVoices').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (b) { txtVoice = +b.dataset.v; txtShow(); } });
 $('txtArea').addEventListener('input', txtCount);
@@ -662,6 +677,93 @@ function exportAbc() {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+
+// ---------- basi MP3 per provare a casa: un file per voce e per tipo, tutto il canto ----------
+// come le basi dell'armonizzatore, con l'equilibrio di Ripassa: la voce da imparare sopra, le altre un sostegno
+const BASI = [
+  { n: 'Impara la parte', d: 'la tua voce forte, le altre piano', lv: (v, me) => v === me ? 1 : v < me ? 0.06 : v === ALL.length - 1 ? 0.2 : 0.12, hl: true },
+  { n: 'Con la guida', d: 'le altre piene, la tua appena accennata', lv: (v, me) => v === me ? 0.15 : 1 },
+  { n: 'Senza guida', d: 'le altre piene, la tua la canti tu', lv: (v, me) => v === me ? 0 : 1 },
+];
+const KBPS = 64;
+const bopt = (() => { let o = null; try { o = JSON.parse(localStorage.getItem('ripassa-basi') || 'null'); } catch (e) { /* niente */ } return o && o.types ? o : { types: [true, true, true], voices: {} }; })();
+const bVoiceOn = v => bopt.voices[PIECE.defs[v].n] !== false;
+const bKeep = () => { try { localStorage.setItem('ripassa-basi', JSON.stringify(bopt)); } catch (e) { /* niente */ } };
+const fname = t => String(t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Brano';
+let bRun = null, bFiles = [], bAudio = null;
+function bList() { const out = []; ALL.forEach(v => { if (bVoiceOn(v)) BASI.forEach((t, k) => { if (bopt.types[k]) out.push({ v, k }); }); }); return out; }
+function basiShow() {
+  $('basiTypes').innerHTML = BASI.map((t, k) => '<button class="key' + (bopt.types[k] ? ' on' : '') + '" data-k="' + k + '">' + t.n + '<small>' + t.d + '</small></button>').join('');
+  $('basiVoices').innerHTML = ALL.map(v => '<button class="key' + (bVoiceOn(v) ? ' on' : '') + '" data-v="' + v + '">' + VOICES[v].n + '</button>').join('');
+  const n = bList().length, secs = (S(NB + 1) - S(1)) / 4 * 60 / st.bpm + 4;
+  $('basiGo').disabled = !n || !!bRun;
+  if (!bRun) $('basiNote').textContent = n ? n + (n === 1 ? ' file' : ' file') + ' MP3 di circa ' + (secs * KBPS / 8 / 1024).toFixed(1).replace('.', ',') + ' MB, ' + Math.round(secs) + ' secondi, a ♩ = ' + st.bpm + '. ' + (st.words ? 'Con le parole cantate (tasto Parole).' : 'Al pianoforte; con il tasto Parole acceso cantano il testo.') + ' Una battuta di conteggio prima di cominciare.' : 'Scegli almeno un tipo e una voce.';
+}
+function openBasi(on) { if (on) { openLib(false); basiShow(); } else bStop(); $('basi').classList.toggle('open', on); $('scrim').classList.toggle('open', on); }
+function bStop() { if (bAudio) bAudio.pause(); for (const b of document.querySelectorAll('#basiOut [data-p].on')) b.classList.remove('on'); }
+$('basiClose').onclick = () => openBasi(false);
+$('scrim').addEventListener('click', () => { if ($('basi').classList.contains('open')) openBasi(false); });
+$('basiTypes').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b || bRun) return; bopt.types[+b.dataset.k] = !bopt.types[+b.dataset.k]; bKeep(); basiShow(); });
+$('basiVoices').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if (!b || bRun) return; const n = PIECE.defs[+b.dataset.v].n; bopt.voices[n] = !bVoiceOn(+b.dataset.v); bKeep(); basiShow(); });
+async function makeBasi() {
+  const list = bList(); if (!list.length || bRun) return;
+  stopPlay(); bStop();
+  const run = bRun = { stopped: false };
+  for (const f of bFiles) URL.revokeObjectURL(f.url);
+  bFiles = []; $('basiOut').innerHTML = ''; $('basiGo').disabled = true;
+  const S0 = S(1), voices = EV.map((evs, v) => evs.map(e => ({ start: e.start - S0, dur: e.dur, midi: e.midi, lyric: e.lyric, mel: v === 0 })));
+  const spb = 60 / st.bpm, bt = spb * PIECE.beat / 4, nb = BAR / PIECE.beat, cn = nb < 3 ? 2 * nb : nb, clicks = [];
+  for (let i = 0; i < cn; i++) clicks.push({ t: 0.25 + i * bt, accent: i % nb === 0 });
+  const lead = 0.25 + cn * bt;
+  const prog = () => { $('basiNote').textContent = 'Preparo le basi: ' + bFiles.length + ' di ' + list.length + '…'; };
+  prog(); await new Promise(r => setTimeout(r, 30));
+  let err = null;
+  try {
+    for (let i = 0; i < list.length && !run.stopped; i += 3) {
+      await Promise.all(list.slice(i, i + 3).map(async j => {
+        const t = BASI[j.k];
+        synth.tim = ALL.map(v => st.words ? (t.hl && v !== j.v ? 5 : 6) : t.hl && v === j.v ? TIM_HL : 5); synth.lang = 'it';
+        const mix = synth.mixTrack(voices, st.bpm, ALL.map(v => t.lv(v, j.v)), clicks, lead);
+        const what = VOICES[j.v].n + ' – ' + (j.k + 1) + ' ' + t.n;
+        const data = await SATB.mp3.encode(mix, SATB.Synth.RATE, KBPS, { title: PIECE.title + ' – ' + what, artist: VOICES[j.v].n, album: PIECE.title }, run);
+        if (run.stopped) return;
+        const name = fname(PIECE.title) + ' - ' + fname(VOICES[j.v].n) + ' - ' + (j.k + 1) + ' ' + t.n + '.mp3';
+        bFiles.push({ v: j.v, k: j.k, name, data, url: URL.createObjectURL(new Blob([data], { type: 'audio/mpeg' })) });
+        prog();
+      }));
+    }
+  } catch (e) { err = e && e.message || String(e); run.stopped = true; }
+  bRun = null;
+  if (run.stopped) { bFiles = []; basiShow(); $('basiNote').textContent = err ? 'Le basi non si sono potute creare: ' + err : 'Annullato.'; return; }
+  bFiles.sort((a, c) => a.v - c.v || a.k - c.k);
+  basiShow(); basiOut();
+}
+const asFiles = l => l.map(f => new File([f.data], f.name, { type: 'audio/mpeg' }));
+const canShare = l => { try { return !!(navigator.canShare && navigator.canShare({ files: asFiles(l.slice(0, 1)) })); } catch (e) { return false; } };
+async function share(l) {
+  try { await navigator.share({ files: asFiles(l), title: PIECE.title + ' – basi' }); }
+  catch (e) { if (!e || e.name !== 'AbortError') toast('Condivisione non riuscita: scarica i file e mandali da lì', 4000); }
+}
+function basiOut() {
+  const tot = bFiles.reduce((n, f) => n + f.data.length, 0), sh = canShare(bFiles);
+  $('basiNote').textContent = (bFiles.length === 1 ? '1 base pronta' : bFiles.length + ' basi pronte') + ' (' + (tot / 1048576).toFixed(1).replace('.', ',') + ' MB in tutto). ▶ per ascoltare' + (sh ? ', Manda per WhatsApp o posta.' : ', Scarica per salvarle.');
+  $('basiOut').innerHTML = (sh && bFiles.length > 1 ? '<div class="librow"><button class="key" data-all="1">Manda tutte</button></div>' : '') + bFiles.map((f, i) =>
+    '<div class="chip"><button class="key dark" data-p="' + i + '" aria-label="Ascolta">▶</button><span class="g"><b>' + VOICES[f.v].n.replace(/</g, '&lt;') + '</b><br><span class="m">' + (f.k + 1) + ' ' + BASI[f.k].n + '</span></span>' +
+    (sh ? '<button class="key" data-s="' + i + '">Manda</button>' : '') + '<a class="key dark" style="display:inline-flex;align-items:center;text-decoration:none" href="' + f.url + '" download="' + f.name.replace(/"/g, '') + '">Scarica</a></div>').join('');
+}
+$('basiGo').onclick = makeBasi;
+$('basiOut').addEventListener('click', e => {
+  const p = e.target.closest('[data-p]'), s1 = e.target.closest('[data-s]'), all = e.target.closest('[data-all]');
+  if (all) share(bFiles);
+  if (s1) share([bFiles[+s1.dataset.s]]);
+  if (p) {
+    const was = p.classList.contains('on'); bStop(); if (was) return;
+    stopPlay();
+    bAudio = bAudio || new Audio(); bAudio.src = bFiles[+p.dataset.p].url; bAudio.onended = bStop;
+    const r = bAudio.play(); if (r && r.catch) r.catch(() => bStop());
+    p.classList.add('on');
+  }
+});
 $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   const text = (await f.text()).replace(/\r/g, '');

@@ -126,7 +126,7 @@ textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid v
 .mxfx h3{font-size:17px}
 .mxopts{display:flex;flex-wrap:wrap;align-items:end;gap:8px 16px}
 .mxopts select{min-height:38px;padding:4px 6px;font-size:14px}
-.basi{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
+.basi{scroll-margin-top:84px;display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
 .basi h3{font-size:17px}
 .btypes{display:grid;gap:6px}
 .btypes label{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:start;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);cursor:pointer}
@@ -829,6 +829,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
     </section>
     <section class="sec" id="pnMix" role="tabpanel" aria-labelledby="tbMix" hidden>
       <h2 class="ph">Mixer</h2>
+      <button type="button" class="btn small" id="toBasi">↓ Basi MP3 per i coristi</button>
       <div class="mixer" id="mixer" role="group" aria-label="Volume e timbro di ogni voce"></div>
       <div class="mxacts"><button type="button" class="btn small" id="mixDistinct">Un timbro diverso per voce</button><button type="button" class="btn small" id="mixSing">Tutte cantano le parole</button><button type="button" class="btn small" id="mixReset">Come all'inizio</button></div>
       <div class="mxsing" id="mxSing" hidden>
@@ -881,6 +882,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <button type="button" class="btn small" id="cloudSaveAs" title="Ctrl+Maiusc+S">Salva con nome</button>
         <button type="button" class="btn small" id="cloudOpen">Apri</button>
         <button type="button" class="btn small" id="expBtn" aria-haspopup="dialog" title="MusicXML, MIDI, ABC">Esporta…</button>
+        <button type="button" class="btn small" id="basiBtn" title="Un MP3 per voce, da mandare ai coristi">Basi MP3</button>
       </div>
     </div>
     <div class="player" id="player" role="region" aria-label="Ascolto">

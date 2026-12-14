@@ -2621,6 +2621,13 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     if (st.view.follow && synth.playing) { const k = sysAt(synth.position()); fol.sys = k; followTo(k, 'show'); }
   });
   $('expBtn').addEventListener('click', openExport);
+  // le basi stanno in fondo al Mixer: un tasto in vista ci porta dritto
+  const goBasi = () => {
+    setPanel('Mix'); if (narrow()) setSheet(true); save();
+    requestAnimationFrame(() => { $('basi').scrollIntoView({ block: 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' }); $('bGo').focus({ preventScroll: true }); });
+  };
+  $('basiBtn').addEventListener('click', goBasi);
+  $('toBasi').addEventListener('click', goBasi);
   $('expClose').addEventListener('click', () => $('dlgExp').close());
   $('expCopyAbc').addEventListener('click', () => { if (st.res) copy(files().abc, 'ABC'); });
   $('expCopyXml').addEventListener('click', () => { if (st.res) copy(files().xml, 'MusicXML'); });
