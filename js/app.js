@@ -2387,11 +2387,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         const opt = (t) => (t.name || 'Traccia ' + (t.index + 1)) + ' · ' + t.notes.length + ' note';
         const mel = $('melTrack'), chs = $('chordTrack');
         mel.innerHTML = ''; chs.innerHTML = '';
-        const none = document.createElement('option'); none.value = -1; none.textContent = 'nessuna (le scrivo io)'; chs.appendChild(none);
+        const auto = document.createElement('option'); auto.value = -2; auto.textContent = 'ricavati dalle voci'; chs.appendChild(auto);
+        const none = document.createElement('option'); none.value = -1; none.textContent = 'nessuno (li scrivo io)'; chs.appendChild(none);
         for (const t of st.mid.tracks) {
           if (!t.notes.length) continue;
           const o = document.createElement('option'); o.value = t.index; o.textContent = opt(t); mel.appendChild(o);
-          chs.appendChild(o.cloneNode(true));
+          const c = o.cloneNode(true); c.textContent = 'dalla traccia ' + opt(t); chs.appendChild(c);
         }
         mel.value = String(g.melody); chs.value = String(g.chords);
         $('midiSel').hidden = false;

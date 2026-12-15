@@ -356,7 +356,9 @@
     const mono = cand.filter(t => t.poly < 0.2).sort((a, b) => b.mean - a.mean);
     const melody = (mono[0] || cand.sort((a, b) => b.mean - a.mean)[0] || {}).index;
     const poly = cand.filter(t => t.index !== melody && t.poly >= 0.2).sort((a, b) => b.notes.length - a.notes.length);
-    return { melody: melody == null ? -1 : melody, chords: poly[0] ? poly[0].index : -1 };
+    // un brano già a più voci (una traccia per voce): gli accordi si ricavano dalle voci
+    const chords = poly[0] ? poly[0].index : cand.length >= 3 ? -2 : -1;
+    return { melody: melody == null ? -1 : melody, chords };
   }
 
   const TEMPLATES = [['', [0, 4, 7]], ['m', [0, 3, 7]], ['7', [0, 4, 7, 10]], ['maj7', [0, 4, 7, 11]], ['m7', [0, 3, 7, 10]], ['dim', [0, 3, 6]], ['m7b5', [0, 3, 6, 10]], ['dim7', [0, 3, 6, 9]], ['+', [0, 4, 8]], ['sus4', [0, 5, 7]], ['sus2', [0, 2, 7]], ['6', [0, 4, 7, 9]], ['m6', [0, 3, 7, 9]], ['add9', [0, 2, 4, 7]], ['5', [0, 7]]];
@@ -404,7 +406,160 @@
     return out;
   }
 
-  const STRICT_CHORD = /^[A-G][#b]?(m|min|maj|M|dim|aug|sus|add|\+|°|ø|\d|\(|\/|b|#|-)*[0-9a-z#b+()\/-]*$/;
+  // Accordi ricavati dalle voci di un brano già armonizzato (una traccia per voce, 3 o 4 voci o più).
+  // Un accordo per movimento al massimo; le note brevi fuori dal movimento che arrivano e ripartono per grado
+  // (note di passaggio, di volta) contano poco; il basso suggerisce il rivolto. Se il movimento dice le stesse
+  // note dell'accordo di prima, l'accordo continua. Restituisce le sigle e i punti dubbi da controllare.
+  const VOICE_TEMPLATES = [['', [0, 4, 7], 0], ['m', [0, 3, 7], 0], ['7', [0, 4, 7, 10], 0.06], ['m7', [0, 3, 7, 10], 0.12], ['dim', [0, 3, 6], 0.1], ['maj7', [0, 4, 7, 11], 0.18], ['m7b5', [0, 3, 6, 10], 0.16], ['dim7', [0, 3, 6, 9], 0.16], ['sus4', [0, 5, 7], 0.2], ['+', [0, 4, 8], 0.35]];
+  function chordsFromVoices(voices, song) {
+    const E = S.engine, beat = E.beatLen(song), end = song.end;
+    const tonic = T.keyTonic(song.key), minor = song.key.mode === 'minor';
+    const scale = new Set((minor ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]).map(x => mod(tonic + x, 12)));
+    // i movimenti, contati da ogni battuta (anche dopo una battuta in levare corta)
+    const bars = E.allBars(song), isBarStart = t => bars.includes(t);
+    const grid = [];
+    bars.forEach((b, i) => {
+      const nb = bars[i + 1] != null ? bars[i + 1] : end;
+      if (i === 0 && bars.length > 1 && nb - b < E.barLen(song)) { for (let t = nb - beat; t > b; t -= beat) grid.unshift(t); grid.unshift(b); return; }
+      for (let t = b; t < nb; t += beat) grid.push(t);
+    });
+    const onGrid = new Set(grid);
+    // note di ogni voce, con il segno «probabile nota di passaggio»
+    const all = [];
+    for (const v of voices) {
+      const ns = v.filter(n => n.dur > 0).slice().sort((a, b) => a.start - b.start);
+      ns.forEach((n, i) => {
+        const p = ns[i - 1], x = ns[i + 1];
+        const prevJoined = p && Math.abs(p.start + p.dur - n.start) <= 1, nextJoined = x && Math.abs(n.start + n.dur - x.start) <= 1;
+        const offBeat = !onGrid.has(n.start);
+        const stepIn = prevJoined && Math.abs(n.midi - p.midi) <= 2 && n.midi !== p.midi;
+        const stepOut = nextJoined && Math.abs(x.midi - n.midi) <= 2 && x.midi !== n.midi;
+        // di passaggio o di volta: breve, fuori dal movimento, per grado; anche l'anticipazione (arriva per grado e si ripete)
+        const nct = offBeat && n.dur < beat && stepIn && (stepOut || (nextJoined && x.midi === n.midi));
+        all.push({ start: n.start, end: n.start + n.dur, midi: n.midi, nct });
+      });
+    }
+    // tutte le sigle possibili, sempre nello stesso ordine
+    const CANDS = [];
+    for (const [suf, ivs, cost] of VOICE_TEMPLATES) for (let r = 0; r < 12; r++) {
+      const tp = ivs.map(x => mod(r + x, 12));
+      CANDS.push({ r, suf, tp, cost, diat: tp.every(pc => scale.has(pc)) });
+    }
+    // punteggio di ogni sigla: wc = note dell'accordo, wn = probabili note di passaggio, bpc = basso
+    function scores(wc, wn, bpc) {
+      const maxW = Math.max(...wc) || 1;
+      return CANDS.map(c => {
+        const tp = c.tp;
+        let sc = 0;
+        for (let pc = 0; pc < 12; pc++) {
+          if (wc[pc] > 0) sc += tp.includes(pc) ? wc[pc] : -0.7 * wc[pc];
+          if (wn[pc] > 0) sc += tp.includes(pc) ? 0.25 * wn[pc] : -0.1 * wn[pc];
+        }
+        if (!wc[c.r]) sc -= 0.45 * maxW;
+        if (!wc[tp[1]]) sc -= 0.4 * maxW;
+        if (!wc[tp[2]]) sc -= 0.12 * maxW;
+        if (tp.length > 3 && !wc[tp[3]]) sc -= 0.6 * maxW;
+        if (bpc === c.r) sc += 0.3 * maxW;
+        else if (bpc != null && tp.includes(bpc)) sc += 0.05 * maxW;
+        if (c.diat) sc += 0.12 * maxW;
+        if (!scale.has(c.r)) sc -= 0.1 * maxW;
+        if (c.r === tonic) sc += 0.04 * maxW;
+        return (sc - c.cost * maxW) / maxW;
+      });
+    }
+    // 1. ogni movimento: note dell'accordo, note di passaggio, basso
+    const beats = [];
+    grid.forEach((s, gi) => {
+      const e = Math.min(end, grid[gi + 1] != null ? grid[gi + 1] : s + beat), wc = new Array(12).fill(0), wn = new Array(12).fill(0);
+      let bass = null, bassAny = null;
+      for (const n of all) {
+        const ov = Math.min(e, n.end) - Math.max(s, n.start);
+        if (ov <= 0) continue;
+        const atStart = n.start <= s && n.end > s;
+        (n.nct ? wn : wc)[mod(n.midi, 12)] += ov * (atStart ? 1.3 : 1);
+        if (!n.nct && atStart && (bass == null || n.midi < bass)) bass = n.midi;
+        if (!n.nct && (bassAny == null || n.midi < bassAny)) bassAny = n.midi;
+      }
+      if (bass == null) bass = bassAny;
+      const maxW = Math.max(...wc);
+      const nPcs = wc.filter(x => x > 0.2 * maxW).length;
+      beats.push({ s, e, wc, wn, bpc: bass == null ? null : mod(bass, 12), empty: !maxW, nPcs, sc: maxW ? scores(wc, wn, bass == null ? null : mod(bass, 12)) : null });
+    });
+    // 2. la sequenza migliore: cambiare accordo costa, meno a inizio battuta e sui tempi forti
+    // (le voci si muovono più spesso dell'armonia: un movimento solo non basta a cambiare accordo)
+    const K = CANDS.length, groups = T.groupStarts(song.meter);
+    const penalty = s => {
+      if (isBarStart(s)) return 0.3;
+      let b = 0; while (b + 1 < bars.length && bars[b + 1] <= s) b++;
+      return groups.includes(s - bars[b]) ? 0.9 : 1.3;
+    };
+    let run = null; // tratto di movimenti con note, senza vuoti
+    const runs = [];
+    for (let i = 0; i < beats.length; i++) {
+      if (beats[i].empty || beats[i].nPcs < 2 && !run) { if (run) { runs.push(run); run = null; } continue; }
+      if (!run) run = [];
+      run.push(i);
+    }
+    if (run) runs.push(run);
+    const chosen = new Array(beats.length).fill(-1);
+    for (const rn of runs) {
+      let acc = beats[rn[0]].sc.slice();
+      const back = [];
+      for (let j = 1; j < rn.length; j++) {
+        const b = beats[rn[j]], pen = penalty(b.s);
+        let bi = 0; for (let k = 1; k < K; k++) if (acc[k] > acc[bi]) bi = k;
+        const nx = new Array(K), bk = new Array(K);
+        for (let k = 0; k < K; k++) {
+          const stay = acc[k], move = acc[bi] - pen;
+          // un movimento con una nota sola non cambia accordo
+          if (b.nPcs < 2 || stay >= move) { nx[k] = stay + (b.nPcs < 2 ? 0 : b.sc[k]); bk[k] = k; }
+          else { nx[k] = move + b.sc[k]; bk[k] = bi; }
+        }
+        back.push(bk); acc = nx;
+      }
+      let k = 0; for (let x = 1; x < K; x++) if (acc[x] > acc[k]) k = x;
+      for (let j = rn.length - 1; j >= 0; j--) { chosen[rn[j]] = k; if (j) k = back[j - 1][k]; }
+    }
+    // 3. tratti con la stessa sigla: rivolto dal basso all'inizio, dubbi sul tratto intero
+    const name = c => pcName(c.r, song.key.fifths) + c.suf;
+    const out = [], doubts = [];
+    for (let i = 0; i < beats.length; i++) {
+      const k = chosen[i];
+      if (k < 0) continue;
+      const first = i === 0 || chosen[i - 1] !== k;
+      if (!first && !isBarStart(beats[i].s)) continue;
+      let j = i; while (j + 1 < beats.length && chosen[j + 1] === k && !isBarStart(beats[j + 1].s)) j++;
+      const c = CANDS[k], wc = new Array(12).fill(0), wn = new Array(12).fill(0);
+      for (let x = i; x <= j; x++) for (let pc = 0; pc < 12; pc++) { wc[pc] += beats[x].wc[pc]; wn[pc] += beats[x].wn[pc]; }
+      const bpc = beats[i].bpc;
+      let sym = name(c);
+      if (bpc != null && bpc !== c.r && c.tp.includes(bpc)) {
+        // il basso si scrive come nota dell'accordo (A/C#, non A/Db)
+        const sp = T.spellInChord(60 + bpc, T.parseChord(sym), song.key.fifths);
+        sym += '/' + (sp ? sp.step + (sp.alter > 0 ? '#'.repeat(sp.alter) : 'b'.repeat(-sp.alter)) : pcName(bpc, song.key.fifths));
+      }
+      out.push({ start: beats[i].s, sym });
+      if (!first) continue; // la ripetizione a inizio battuta non ha dubbi nuovi
+      // dubbi: accordo incompleto, oppure un'altra sigla quasi altrettanto buona
+      let j2 = i; while (j2 + 1 < beats.length && chosen[j2 + 1] === k) j2++;
+      for (let x = j + 1; x <= j2; x++) for (let pc = 0; pc < 12; pc++) { wc[pc] += beats[x].wc[pc]; wn[pc] += beats[x].wn[pc]; }
+      const sc = scores(wc, wn, bpc), mine = sc[k];
+      const sub = (x, y) => x.tp.every(pc => y.tp.includes(pc));
+      let rival = -1;
+      for (let x = 0; x < K; x++) if (CANDS[x].r !== c.r && !sub(c, CANDS[x]) && !sub(CANDS[x], c) && (rival < 0 || sc[x] > sc[rival])) rival = x;
+      const nPcs = c.tp.filter(pc => wc[pc] > 0).length + wc.filter((x, pc) => x > 0 && !c.tp.includes(pc)).length;
+      const why = [];
+      if (!wc[c.r]) why.push('manca la fondamentale');
+      else if (!wc[c.tp[1]] && c.suf !== 'sus4') why.push('manca la terza');
+      else if (nPcs <= 2) why.push('solo due note');
+      if (rival >= 0 && mine - sc[rival] < 0.15) why.push('oppure ' + name(CANDS[rival]) + '?');
+      else if (why.length && rival >= 0 && mine - sc[rival] < 0.5) why.push('forse ' + name(CANDS[rival]));
+      if (why.length) doubts.push({ start: beats[i].s, sym, why: sym + ': ' + why.join(', ') });
+    }
+    return { chords: out, doubts };
+  }
+
+  const STRICT_CHORD =/^[A-G][#b]?(m|min|maj|M|dim|aug|sus|add|\+|°|ø|\d|\(|\/|b|#|-)*[0-9a-z#b+()\/-]*$/;
   function midiToSong(mid, sel) {
     const song = emptySong('midi');
     const unit = mid.division / 4;
@@ -450,6 +605,19 @@
       const cn = mid.tracks[sel.chords].notes.map(n => ({ start: Math.round(q(n.tick)), dur: Math.max(1, Math.round(q(n.dur))), midi: n.midi }));
       song.key = mid.keySig ? checkKey(mid.keySig, song.melody.concat(cn), [], true) : estimateKey(song.melody.concat(cn), []);
       raw = detectChords(cn, S.engine.beatLen(song), song.end, song.key.fifths);
+    }
+    if (!raw.length && sel.chords === -2) {
+      const vt = mid.tracks.filter(t => t.notes.length && !t.drums);
+      const vs = vt.map(t => t.notes.map(n => ({ start: Math.round(q(n.tick)), dur: Math.max(1, Math.round(q(n.dur))), midi: n.midi })));
+      const flat = [].concat(...vs);
+      song.key = mid.keySig ? checkKey(mid.keySig, flat, [], true) : estimateKey(flat, []);
+      const got = chordsFromVoices(vs, song);
+      raw = got.chords;
+      song.chordDoubts = got.doubts;
+      if (raw.length) {
+        const where = got.doubts.slice(0, 12).map(d => S.engine.posLabel(song, d.start) + ': ' + d.why);
+        song.warnings.push('Accordi ricavati dalle ' + vt.length + ' voci del file.' + (got.doubts.length ? ' Da controllare a orecchio (' + got.doubts.length + '): ' + where.join('; ') + (got.doubts.length > 12 ? '; e altri ' + (got.doubts.length - 12) : '') + '.' : ' Nessun punto dubbio.'));
+      }
     }
     for (const n of song.melody) n.spell = T.spellInKey(n.midi, song.key.fifths);
     song.chords = [];
@@ -732,5 +900,5 @@
     return s;
   }
 
-  S.parsers = { parseABC, readMIDI, guessTracks, midiToSong, musicXMLParts, musicXMLToSong, unzipMXL, parseChordLine, formatChordLine, estimateKey, detectChords };
+  S.parsers = { parseABC, readMIDI, guessTracks, midiToSong, musicXMLParts, musicXMLToSong, unzipMXL, parseChordLine, formatChordLine, estimateKey, detectChords, chordsFromVoices };
 })(globalThis.SATB = globalThis.SATB || {});
