@@ -345,19 +345,35 @@
       tr.mean = n ? tr.notes.reduce((a, x) => a + x.midi, 0) / n : 0;
       let over = 0;
       for (let j = 1; j < n; j++) if (tr.notes[j].tick < tr.notes[j - 1].tick + tr.notes[j - 1].dur - out.division / 8) over++;
-      tr.poly = n ? over / n : 0;
-      tr.drums = n && tr.notes.every(x => x.ch === 9);
+      // a più note: note che si sovrappongono, o che partono insieme (un pianoforte staccato non si sovrappone)
+      let together = 0;
+      for (let j = 1; j < n; j++) if (tr.notes[j].tick - tr.notes[j - 1].tick <= out.division / 8) together++;
+      tr.poly = n ? Math.max(over, together) / n : 0;
+      // batteria: canale 10, oppure il nome lo dice (alcuni file la mettono su altri canali)
+      tr.drums = n && (tr.notes.every(x => x.ch === 9) || /drum|batter|percus/i.test(tr.name || ''));
     });
     return out;
   }
 
+  // tracce copiate due volte nello stesso file (stesse note): conta solo la prima
+  function sameNotes(a, b) {
+    if (a.notes.length !== b.notes.length) return false;
+    return a.notes.every((n, i) => n.tick === b.notes[i].tick && n.midi === b.notes[i].midi);
+  }
+  function distinctTracks(mid) {
+    const out = [];
+    for (const t of mid.tracks) if (t.notes.length && !t.drums && !out.some(o => sameNotes(o, t))) out.push(t);
+    return out;
+  }
   function guessTracks(mid) {
-    const cand = mid.tracks.filter(t => t.notes.length >= 4 && !t.drums);
+    const cand = distinctTracks(mid).filter(t => t.notes.length >= 4);
     const mono = cand.filter(t => t.poly < 0.2).sort((a, b) => b.mean - a.mean);
     const melody = (mono[0] || cand.sort((a, b) => b.mean - a.mean)[0] || {}).index;
     const poly = cand.filter(t => t.index !== melody && t.poly >= 0.2).sort((a, b) => b.notes.length - a.notes.length);
     // un brano già a più voci (una traccia per voce): gli accordi si ricavano dalle voci
-    const chords = poly[0] ? poly[0].index : cand.length >= 3 ? -2 : -1;
+    // anche un pianoforte solo (melodia e accompagnamento nella stessa traccia)
+    const mt = cand.find(t => t.index === melody);
+    const chords = poly[0] ? poly[0].index : cand.length >= 2 || (mt && mt.poly >= 0.2) ? -2 : -1;
     return { melody: melody == null ? -1 : melody, chords };
   }
 
@@ -559,6 +575,49 @@
     return { chords: out, doubts };
   }
 
+  // Un MIDI suonato a mano: note staccate e attacchi un po' sfasati. Le note che partono quasi insieme
+  // (entro una biscroma) formano un attacco solo.
+  function onsetGroups(notes, division) {
+    const tol = division / 8, groups = [];
+    for (const n of notes.slice().sort((a, b) => a.tick - b.tick)) {
+      const g = groups[groups.length - 1];
+      if (g && n.tick - g.tick <= tol) g.notes.push(n); else groups.push({ tick: n.tick, notes: [n] });
+    }
+    return groups;
+  }
+  // note molto più corte della distanza dall'attacco dopo (staccato del pianoforte): si allungano fino
+  // all'attacco successivo, al massimo due movimenti; le pause vere (più lunghe) restano
+  function sustain(notes, division) {
+    const gs = onsetGroups(notes, division);
+    const ratios = [];
+    gs.forEach((g, i) => { if (gs[i + 1]) for (const n of g.notes) ratios.push(n.dur / (gs[i + 1].tick - g.tick)); });
+    ratios.sort((a, b) => a - b);
+    if (!ratios.length || ratios[ratios.length >> 1] >= 0.6) return notes;
+    const out = [];
+    gs.forEach((g, i) => {
+      const next = gs[i + 1] ? gs[i + 1].tick : null;
+      for (const n of g.notes) {
+        const gap = next == null ? 0 : next - g.tick;
+        out.push(Object.assign({}, n, { tick: g.tick, dur: next != null && gap <= division * 2 ? Math.max(n.dur, gap) : n.dur }));
+      }
+    });
+    return out;
+  }
+  // la melodia da una traccia: se è a più note (pianoforte), la nota più alta di ogni attacco, saltando
+  // le note d'accompagnamento che suonano sotto una nota della melodia ancora tenuta
+  function melodyLine(tr, division) {
+    if (tr.poly < 0.2) return sustain(tr.notes, division);
+    const tol = division / 8, line = [];
+    for (const g of onsetGroups(tr.notes, division)) {
+      const top = g.notes.reduce((a, n) => n.midi > a.midi ? n : a, g.notes[0]);
+      const last = line[line.length - 1];
+      const held = last ? last.tick + last.dur - g.tick : 0;
+      if (held > 0 && top.midi < last.midi && (held > tol / 2 || top.midi < last.midi - 4)) continue;
+      line.push({ tick: g.tick, dur: top.dur, midi: top.midi });
+    }
+    return sustain(line, division);
+  }
+
   const STRICT_CHORD =/^[A-G][#b]?(m|min|maj|M|dim|aug|sus|add|\+|°|ø|\d|\(|\/|b|#|-)*[0-9a-z#b+()\/-]*$/;
   function midiToSong(mid, sel) {
     const song = emptySong('midi');
@@ -569,10 +628,14 @@
     const mt = mid.tracks[sel.melody];
     if (!mt) throw new Error('Scegli la traccia della melodia');
     song.title = mt.name || 'Brano MIDI';
-    const q = x => x / unit;
-    song.melody = mt.notes.map(n => ({ start: q(n.tick), dur: q(n.dur), midi: n.midi, spell: null, lyric: null }));
+    // le battute vuote prima della melodia (spesso il conteggio della batteria) si tolgono
+    const barT = mid.division * 4 * song.meter.num / song.meter.den;
+    const firstT = mt.notes.length ? Math.min(...mt.notes.map(n => n.tick)) : 0;
+    const off = Math.max(0, Math.floor((firstT + mid.division / 8) / barT) * barT);
+    const q = x => (x - off) / unit;
+    song.melody = melodyLine(mt, mid.division).filter(n => n.tick >= off).map(n => ({ start: q(n.tick), dur: n.dur / unit, midi: n.midi, spell: null, lyric: null }));
     let end = 0;
-    for (const tr of mid.tracks) for (const n of tr.notes) end = Math.max(end, q(n.tick + n.dur));
+    for (const tr of mid.tracks) if (!tr.drums) for (const n of tr.notes) end = Math.max(end, q(n.tick) + n.dur / unit);
     song.end = end;
     const bl = song.meter.num * 16 / song.meter.den;
     song.bars = [];
@@ -596,21 +659,25 @@
     let raw = [];
     for (const tr of mid.tracks) for (const tx of tr.texts) {
       const t = tx.text.trim();
-      if ((tx.type === 0x01 || tx.type === 0x06 || tx.type === 0x07) && STRICT_CHORD.test(t) && T.parseChord(t) && !T.parseChord(t).unknown) raw.push({ start: q(tx.tick), sym: t });
+      if ((tx.type === 0x01 || tx.type === 0x06 || tx.type === 0x07) && STRICT_CHORD.test(t) && T.parseChord(t) && !T.parseChord(t).unknown) if (tx.tick >= off) raw.push({ start: q(tx.tick), sym: t });
     }
     // la tonalità dichiarata nel file si controlla sulle note: molti programmi scrivono Do maggiore per
     // abitudine o non dicono se è minore
     song.key = mid.keySig ? checkKey(mid.keySig, song.melody, raw, true) : estimateKey(song.melody, raw);
     if (!raw.length && sel.chords >= 0 && mid.tracks[sel.chords]) {
-      const cn = mid.tracks[sel.chords].notes.map(n => ({ start: Math.round(q(n.tick)), dur: Math.max(1, Math.round(q(n.dur))), midi: n.midi }));
+      const cn = sustain(mid.tracks[sel.chords].notes, mid.division).filter(n => n.tick >= off).map(n => ({ start: Math.round(q(n.tick)), dur: Math.max(1, Math.round(n.dur / unit)), midi: n.midi }));
       song.key = mid.keySig ? checkKey(mid.keySig, song.melody.concat(cn), [], true) : estimateKey(song.melody.concat(cn), []);
       raw = detectChords(cn, S.engine.beatLen(song), song.end, song.key.fifths);
     }
     if (!raw.length && sel.chords === -2) {
-      const vt = mid.tracks.filter(t => t.notes.length && !t.drums);
-      const vs = vt.map(t => t.notes.map(n => ({ start: Math.round(q(n.tick)), dur: Math.max(1, Math.round(q(n.dur))), midi: n.midi })));
+      const vt = distinctTracks(mid);
+      const vs = vt.map(t => sustain(t.notes, mid.division).filter(n => n.tick >= off).map(n => ({ start: Math.round(q(n.tick)), dur: Math.max(1, Math.round(n.dur / unit)), midi: n.midi })));
       const flat = [].concat(...vs);
       song.key = mid.keySig ? checkKey(mid.keySig, flat, [], true) : estimateKey(flat, []);
+      // Do maggiore scritto per abitudine, ma il brano finisce sulla tonica di un'altra tonalità (Sol, Fa…)
+      const est = estimateKey(flat, []), lastMel = song.melody[song.melody.length - 1];
+      if (mid.keySig && mid.keySig.fifths === 0 && song.key.fifths === 0 && est.fifths !== 0 && lastMel &&
+        mod(lastMel.midi, 12) === T.keyTonic(est) && ![0, 9].includes(mod(lastMel.midi, 12))) song.key = est;
       const got = chordsFromVoices(vs, song);
       raw = got.chords;
       song.chordDoubts = got.doubts;
