@@ -112,4 +112,40 @@ function smf(tracks, div) {
   check(ps.key.fifths === 1, 'tonalità Sol maggiore, non Do: ' + JSON.stringify(ps.key));
   check(E.chordAt(ps, 0) && E.chordAt(ps, 0).sym === 'G' && E.chordAt(ps, 8) && /^C/.test(E.chordAt(ps, 8).sym), 'accordi del pianoforte: ' + P.formatChordLine(ps));
 }
+// 5. MIDI di tipo 0 (tutti gli strumenti in una traccia, un canale ciascuno) con il testo del karaoke:
+// si divide per canale, la melodia è la traccia le cui note cadono sulle sillabe (anche se non è la più alta)
+{
+  const D = 120;
+  const sung = [[64, 'Can'], [64, 'ta'], [67, 're '], [65, 'in '], [64, 'co'], [62, 'ro '], [60, 'tut'], [62, 'ti '], [64, 'in'], [64, 'sie'], [62, 'me'], [60, '\r']];
+  const notes = [], texts = [];
+  sung.forEach(([m, sy], i) => {
+    const t = i * D;
+    notes.push([t + 3, D - 10, m, 1]);       // voce, canale 2
+    notes.push([t, D * 2 - 5, 48 + (i % 2 ? 7 : 0), 0]);  // basso, canale 1
+    if (i % 2 === 0) notes.push([t + 60, 50, 79, 2], [t + 90, 20, 81, 2]); // riempitivo alto, canale 3
+    texts.push([t + 8, sy]);
+  });
+  const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
+  const ev = [];
+  for (const [t, d, m, ch] of notes) { ev.push([t, [0x90 | ch, m, 80]]); ev.push([t + d, [0x80 | ch, m, 0]]); }
+  for (const [t, sy] of texts) ev.push([t, [0xff, 0x05, sy.length, ...[...sy].map(c => c.charCodeAt(0))]]);
+  ev.push([0, [0xc1, 81]], [0, [0xc0, 33]]);
+  ev.sort((a, b) => a[0] - b[0]);
+  let data = [0, 0xff, 0x03, 5, ...[...'Prova'].map(c => c.charCodeAt(0))], t = 0;
+  for (const [tt, b] of ev) { data = data.concat(vlq(tt - t), b); t = tt; }
+  data = data.concat([0, 0xff, 0x2f, 0]);
+  const bytes = [...'MThd'].map(c => c.charCodeAt(0)).concat([0, 0, 0, 6, 0, 0, 0, 1, 0, D], [...'MTrk'].map(c => c.charCodeAt(0)), [data.length >>> 24, (data.length >> 16) & 255, (data.length >> 8) & 255, data.length & 255], data);
+  const km = P.readMIDI(new Uint8Array(bytes).buffer);
+  const withNotes = km.tracks.filter(x => x.notes.length);
+  check(withNotes.length === 3 && withNotes.every(x => new Set(x.notes.map(n => n.ch)).size === 1), 'tipo 0: una traccia per canale ' + km.tracks.map(x => x.name + ':' + x.notes.length).join(', '));
+  check(km.title === 'Prova', 'titolo del file: ' + km.title);
+  const kg = P.guessTracks(km);
+  check(kg.melody >= 0 && km.tracks[kg.melody].notes[0].ch === 1, 'la melodia è la traccia del testo, non il riempitivo alto: ' + (km.tracks[kg.melody] || {}).name);
+  check(/Synth solista/.test(km.tracks[kg.melody].name), 'nome dallo strumento: ' + km.tracks[kg.melody].name);
+  const ks = P.midiToSong(km, kg);
+  const words = ks.melody.map(n => n.lyric ? n.lyric.text + (n.lyric.syl === 'begin' || n.lyric.syl === 'middle' ? '-' : '') : '_').join(' ');
+  console.log('karaoke', ks.title, words, '|', P.formatChordLine(ks));
+  check(words.startsWith('Can- ta- re in co- ro tut- ti in- sie- me'), 'sillabe del karaoke: ' + words);
+  check(ks.title === 'Prova', 'titolo del brano: ' + ks.title);
+}
 console.log(process.exitCode ? 'accordi dalle voci: errori' : 'accordi dalle voci ok');

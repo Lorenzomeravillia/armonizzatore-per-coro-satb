@@ -306,7 +306,7 @@
     for (let k = 0; k < ntrk && p < d.byteLength - 8; k++) {
       const id = str(4), len = u32(), end = p + len;
       if (id !== 'MTrk') { p = end; continue; }
-      const tr = { name: '', notes: [], texts: [] };
+      const tr = { name: '', notes: [], texts: [], programs: {} };
       const open = {};
       let tick = 0, rs = 0;
       while (p < end) {
@@ -328,6 +328,7 @@
           const hi = st & 0xf0, ch = st & 0x0f;
           const a = d.getUint8(p++), b = (hi === 0xc0 || hi === 0xd0) ? 0 : d.getUint8(p++);
           const key = ch * 128 + a;
+          if (hi === 0xc0 && tr.programs[ch] == null) tr.programs[ch] = a;
           if (hi === 0x90 && b > 0) { (open[key] = open[key] || []).push(tick); }
           else if (hi === 0x80 || (hi === 0x90 && b === 0)) {
             const q = open[key];
@@ -339,6 +340,18 @@
       tr.notes.sort((x, y) => x.tick - y.tick || y.midi - x.midi);
       out.tracks.push(tr);
     }
+    // una traccia con più canali (MIDI di tipo 0, tutto in una traccia): una traccia per canale, ognuna con il
+    // testo; le tracce senza nome prendono il nome dello strumento
+    const split = [];
+    const named = out.tracks.find(t => t.name.trim() && !/:\/\/|www\./i.test(t.name));
+    out.title = named ? named.name.trim() : '';
+    for (const tr of out.tracks) {
+      const chs = [...new Set(tr.notes.map(n => n.ch))].sort((a, b) => a - b);
+      if (chs.length < 2) { if (!tr.name.trim() && chs.length) tr.name = instrumentName(chs[0], tr.programs[chs[0]]); split.push(tr); continue; }
+      for (const ch of chs) split.push({ name: instrumentName(ch, tr.programs[ch]) + ' (canale ' + (ch + 1) + ')', notes: tr.notes.filter(n => n.ch === ch), texts: tr.texts, programs: tr.programs });
+      if (tr.texts.length) split.push({ name: tr.name, notes: [], texts: tr.texts, programs: {} });
+    }
+    out.tracks = split;
     out.tracks.forEach((tr, i) => {
       tr.index = i;
       const n = tr.notes.length;
@@ -355,6 +368,30 @@
     return out;
   }
 
+  // famiglie di strumenti General MIDI
+  const GM_FAMILY = ['Pianoforte', 'Percussioni intonate', 'Organo', 'Chitarra', 'Basso', 'Archi', 'Coro e insiemi', 'Ottoni', 'Ance', 'Flauti', 'Synth solista', 'Synth pad', 'Effetti synth', 'Strumenti etnici', 'Percussioni', 'Effetti sonori'];
+  function instrumentName(ch, prog) {
+    if (ch === 9) return 'Batteria';
+    return prog == null ? 'Strumento' : GM_FAMILY[prog >> 3] || 'Strumento';
+  }
+  // testo cantato del file (karaoke): eventi di testo cantato, oppure di testo nei file .kar
+  function lyricEvents(tr) {
+    const ly = tr.texts.filter(x => x.type === 0x05);
+    const src = ly.length ? ly : tr.texts.filter(x => x.type === 0x01 && !/^@/.test(x.text));
+    return src;
+  }
+  const lyricWord = x => x.text.replace(/[\r\n\/\\]/g, '').trim();
+  // parte delle sillabe che cadono sull'attacco di una nota della traccia
+  function lyricHits(tr, ly, division) {
+    if (!ly.length || !tr.notes.length) return 0;
+    const ticks = tr.notes.map(n => n.tick);
+    let hit = 0, j = 0;
+    for (const x of ly) {
+      while (j + 1 < ticks.length && ticks[j + 1] <= x.tick) j++;
+      if (Math.abs(ticks[j] - x.tick) <= division / 8 || (ticks[j + 1] != null && Math.abs(ticks[j + 1] - x.tick) <= division / 8)) hit++;
+    }
+    return hit / ly.length;
+  }
   // tracce copiate due volte nello stesso file (stesse note): conta solo la prima
   function sameNotes(a, b) {
     if (a.notes.length !== b.notes.length) return false;
@@ -368,12 +405,25 @@
   function guessTracks(mid) {
     const cand = distinctTracks(mid).filter(t => t.notes.length >= 4);
     const mono = cand.filter(t => t.poly < 0.2).sort((a, b) => b.mean - a.mean);
-    const melody = (mono[0] || cand.sort((a, b) => b.mean - a.mean)[0] || {}).index;
+    let melody = (mono[0] || cand.slice().sort((a, b) => b.mean - a.mean)[0] || {}).index;
+    // con il testo cantato nel file: la traccia le cui note cadono sulle sillabe
+    const ly = mid.tracks.reduce((a, t) => a.length ? a : lyricEvents(t).filter(lyricWord), []);
+    const byLyr = ly.length >= 8 ? cand.map(t => ({ t, h: lyricHits(t, ly, mid.division) - t.poly })).sort((a, b) => b.h - a.h)[0] : null;
+    if (byLyr && byLyr.h > 0.5) melody = byLyr.t.index;
+    else if (mono.length) {
+      // un arrangiamento con molti strumenti: la voce è la traccia a una nota nel registro del canto con più note
+      // (una traccia alta con poche note è un riempitivo); tra le voci di un coro, la più alta
+      const sing = mono.filter(t => t.mean >= 57 && t.mean <= 80);
+      const most = sing.slice().sort((a, b) => b.notes.length - a.notes.length)[0];
+      if (most && sing[0].notes.length < 0.6 * most.notes.length) melody = most.index;
+      else if (sing[0]) melody = sing[0].index;
+    }
     const poly = cand.filter(t => t.index !== melody && t.poly >= 0.2).sort((a, b) => b.notes.length - a.notes.length);
     // un brano già a più voci (una traccia per voce): gli accordi si ricavano dalle voci
     // anche un pianoforte solo (melodia e accompagnamento nella stessa traccia)
     const mt = cand.find(t => t.index === melody);
-    const chords = poly[0] ? poly[0].index : cand.length >= 2 || (mt && mt.poly >= 0.2) ? -2 : -1;
+    // con tre tracce o più (coro, gruppo) si ascoltano tutte; con melodia e una traccia d'accompagnamento, quella
+    const chords = cand.length >= 3 ? -2 : poly[0] ? poly[0].index : cand.length >= 2 || (mt && mt.poly >= 0.2) ? -2 : -1;
     return { melody: melody == null ? -1 : melody, chords };
   }
 
@@ -627,7 +677,7 @@
     if (mid.keySig) song.key = mid.keySig;
     const mt = mid.tracks[sel.melody];
     if (!mt) throw new Error('Scegli la traccia della melodia');
-    song.title = mt.name || 'Brano MIDI';
+    song.title = mid.title || mt.name || 'Brano MIDI';
     // le battute vuote prima della melodia (spesso il conteggio della batteria) si tolgono
     const barT = mid.division * 4 * song.meter.num / song.meter.den;
     const firstT = mt.notes.length ? Math.min(...mt.notes.map(n => n.tick)) : 0;
@@ -642,15 +692,22 @@
     for (let b = 0; b < end; b += bl) song.bars.push(b);
     finish(song, null);
     // testo cantato
-    for (const tx of mt.texts.filter(x => x.type === 0x05)) {
-      const at = Math.round(q(tx.tick));
-      const n = song.melody.find(x => Math.abs(x.start - at) <= 1);
-      if (n && tx.text.trim()) {
-        const raw = tx.text.trim();
-        const hy = raw.endsWith('-');
-        n.lyric = { text: raw.replace(/-$/, ''), syl: hy ? 'begin' : 'single' };
-      }
-    }
+    // (karaoke: una sillaba senza spazio dopo continua nella sillaba seguente; \\ e / vanno a capo)
+    const lyr = lyricEvents(mt);
+    lyr.forEach((tx, i) => {
+      if (tx.tick < off) return;
+      const at = q(tx.tick);
+      const raw = tx.text.replace(/[\r\n]/g, ' ').replace(/^[\/\\]/, ' ');
+      const word = raw.trim();
+      if (!word) return;
+      // la nota più vicina ancora senza sillaba (le sillabe del karaoke sono un po' sfasate)
+      let n = null;
+      for (const x of song.melody) if (!x.lyric && Math.abs(x.start - at) <= 1.2 && (!n || Math.abs(x.start - at) < Math.abs(n.start - at))) n = x;
+      if (!n) return;
+      const next = lyr[i + 1] ? lyr[i + 1].text.replace(/[\r\n]/g, ' ').replace(/^[\/\\]/, ' ') : ' ';
+      const hy = word.endsWith('-') || (!/\s$/.test(raw) && !/^\s/.test(next) && /\p{L}$/u.test(word));
+      n.lyric = { text: word.replace(/-$/, ''), syl: hy ? 'begin' : 'single' };
+    });
     for (let i = 1; i < song.melody.length; i++) {
       const a = song.melody[i - 1].lyric, b = song.melody[i].lyric;
       if (a && b && (a.syl === 'begin' || a.syl === 'middle')) b.syl = b.syl === 'begin' ? 'middle' : 'end';
