@@ -118,6 +118,15 @@
       if (i === 0 && n.start > 0) B.add(n.start);
     }
     const pts = [...B].filter(x => x >= 0 && x <= end).sort((a, b) => a - b);
+    // dove la melodia tace per almeno una battuta (introduzione, interludio, finale strumentale) le altre voci
+    // cantano lo stesso l'accordo, su «Uh»; le pause più corte (i respiri tra le frasi) restano pause
+    const bl = barLen(song), gaps = [];
+    if (opts.fill !== false) {
+      let t = 0;
+      for (const n of song.melody) { if (n.start - t >= bl) gaps.push([t, n.start]); t = Math.max(t, n.start + n.dur); }
+      if (end - t >= bl) gaps.push([t, end]);
+    }
+    const inGap = (s, e) => gaps.some(g => s >= g[0] && e <= g[1]);
     const slots = [];
     for (let i = 0; i + 1 < pts.length; i++) {
       const s = pts[i], e = pts[i + 1];
@@ -126,9 +135,11 @@
       const ch = chordAt(song, s);
       let rest = !ch || ch.nc;
       const sounding = melAt(song, s);
-      if (sc.mode === 'homo' && !sounding) rest = true;
-      const slot = { start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red, part: !!sc.part, bom: bomOf(sc), inno: !!sc.inno && !sc.red };
-      if (!rest) {
+      let noMel = false;
+      if (sc.mode === 'homo' && !sounding) { if (!rest && !sc.red && inGap(s, e)) noMel = true; else rest = true; }
+      const slot = { noMel, start: s, end: e, ch, rest, ref: null, lyric: null, melMin: null, melMax: null, sec: si, mv: sc.mv, mode: sc.mode, colore: sc.colore, pop: Math.max(0, Math.min(3, sc.pop | 0)), ext: !!opts.ext || sc.colore >= 1 || !!sc.red, order: sc.order || [0, 1, 2, 3], red: !!sc.red, part: !!sc.part, bom: bomOf(sc), inno: !!sc.inno && !sc.red };
+      if (noMel) { slot.pop = 0; slot.refLong = false; slot.lastMel = null; }
+      else if (!rest) {
         const inSpan = song.melody.filter(n => n.start < e && n.start + n.dur > s);
         if (sc.mode === 'homo') slot.ref = sounding.midi;
         else {
@@ -272,7 +283,7 @@
     const order = slot.order || [0, 1, 2, 3], red = !!slot.red;
     const lists = [0, 1, 2, 3].map(i => {
       if (!order.includes(i)) return [null];
-      if (i === melVoice) return [ref];
+      if (i === melVoice) return [slot.noMel ? null : ref];
       // la voce che raddoppia la melodia all'ottava (se tutta la melodia del momento ci sta); sull'ultimo accordo
       // canta la sua nota, perché l'accordo finale sia completo
       if (i === slot.dblV && ref != null && !slot.last) {
@@ -1328,6 +1339,7 @@
         sl.dblV = sl.pop === 3 && !sl.red && !sl.part ? ({ 0: 2, 2: 3, 3: 2 })[sl.mv] : undefined;
         // con il bom bom i bassi battono i tempi: niente note di passaggio né melodia raddoppiata nel basso
         if (sl.bom) { sl.passOk = false; if (sl.dblV === 3) sl.dblV = undefined; }
+        if (sl.noMel) { sl.passOk = false; sl.dblB = false; sl.dblV = undefined; }
         pr = sl;
       }
     }
@@ -1485,7 +1497,7 @@
           const dur = s.end - s.start;
           const p = s.rest || !s.voicing ? null : s.voicing[i];
           if (p == null) { rest(s.start, dur); continue; }
-          const pad = s.mode === 'pad';
+          const pad = s.mode === 'pad' || s.noMel;
           let lyric = pad ? null : s.lyric;
           const pieces = s.orn && s.orn[i] ? s.orn[i] : [{ t: s.start, midi: p }];
           pieces.forEach((pc, k) => {
