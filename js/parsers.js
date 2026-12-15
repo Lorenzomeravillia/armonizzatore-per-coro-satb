@@ -1026,5 +1026,5 @@
     return s;
   }
 
-  S.parsers = { parseABC, readMIDI, guessTracks, midiToSong, musicXMLParts, musicXMLToSong, unzipMXL, parseChordLine, formatChordLine, estimateKey, detectChords, chordsFromVoices };
+  S.parsers = { parseABC, readMIDI, guessTracks, distinctTracks, midiToSong, musicXMLParts, musicXMLToSong, unzipMXL, parseChordLine, formatChordLine, estimateKey, detectChords, chordsFromVoices };
 })(globalThis.SATB = globalThis.SATB || {});

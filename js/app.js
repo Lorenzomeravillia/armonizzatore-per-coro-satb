@@ -2396,7 +2396,10 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
         }
         mel.value = String(g.melody); chs.value = String(g.chords);
         $('midiSel').hidden = false;
+        st.midGuess = g.melody;
         fromMidi(true);
+        // più tracce: si sceglie la melodia ascoltandole (l'ipotesi dell'app è già pronta sotto)
+        if (P.distinctTracks(st.mid).length > 1) openTracks(true);
       } else if (kind === 'mxl') {
         st.xml = await P.unzipMXL(await readBuf(f)); st.mid = null; fromXml(true);
       } else if (kind === 'xml') {
@@ -2427,6 +2430,67 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   function fromMidi(isNew) {
     st.fileSong = P.midiToSong(st.mid, { melody: +$('melTrack').value, chords: +$('chordTrack').value });
     afterFileSong(isNew === true);
+  }
+  // scelta della traccia della melodia, con l'ascolto di ogni traccia (pianoforte, dal suo primo attacco)
+  const preview = new S.Synth();
+  preview.tim = [5, 5, 5, 5];
+  let pvBtn = null, pvNew = false;
+  function stopPreview() {
+    preview.stop();
+    if (pvBtn) { pvBtn.innerHTML = PLAY_ICON; pvBtn.setAttribute('aria-label', pvBtn.dataset.label); pvBtn = null; }
+  }
+  function trackLine(t) {
+    let lo = 127, hi = 0;
+    for (const n of t.notes) { lo = Math.min(lo, n.midi); hi = Math.max(hi, n.midi); }
+    return t.notes.length + ' note · da ' + T.noteName(lo) + ' a ' + T.noteName(hi) + ' · ' + (t.poly >= 0.2 ? 'accordi' : 'una nota alla volta');
+  }
+  function openTracks(isNew) {
+    if (!st.mid) return;
+    pvNew = isNew === true;
+    const list = $('trkList'), cur = +$('melTrack').value;
+    list.innerHTML = '';
+    // in cima la traccia scelta ora, poi le altre nell'ordine del file
+    const tracks = P.distinctTracks(st.mid).sort((a, b) => (b.index === cur) - (a.index === cur));
+    for (const t of tracks) {
+      const li = document.createElement('li');
+      li.setAttribute('aria-current', t.index === cur ? 'true' : 'false');
+      const name = t.name || 'Traccia ' + (t.index + 1);
+      const pb = document.createElement('button');
+      pb.type = 'button'; pb.className = 'btn tplay'; pb.innerHTML = PLAY_ICON; pb.dataset.label = 'Ascolta ' + name; pb.setAttribute('aria-label', pb.dataset.label);
+      pb.addEventListener('click', () => playTrack(t, pb));
+      const info = document.createElement('div'); info.className = 'tinfo';
+      const b = document.createElement('b'); b.textContent = name;
+      const sm = document.createElement('small'); sm.textContent = trackLine(t) + (t.index === st.midGuess ? ' · proposta dall\'app' : '');
+      info.append(b, sm);
+      const ch = document.createElement('button');
+      ch.type = 'button'; ch.className = 'btn small' + (t.index === cur ? ' primary' : ''); ch.textContent = 'Melodia';
+      ch.setAttribute('aria-pressed', t.index === cur ? 'true' : 'false');
+      ch.addEventListener('click', () => chooseTrack(t.index));
+      li.append(pb, info, ch);
+      list.appendChild(li);
+    }
+    if (!$('dlgTracks').open) $('dlgTracks').showModal();
+  }
+  function playTrack(t, btn) {
+    const again = pvBtn === btn;
+    stopPreview();
+    if (again) return;
+    if (synth.playing) pause();
+    const unit = st.mid.division / 4, tempo = st.mid.tempo || 100;
+    const first = Math.min(...t.notes.map(n => n.tick)), span = 25 / (60 / tempo / 4) * unit; // circa 25 secondi
+    const notes = t.notes.filter(n => n.tick - first < span).map(n => ({ start: (n.tick - first) / unit, dur: Math.max(0.5, n.dur / unit), midi: n.midi }));
+    try {
+      preview.unlock();
+      preview.play([notes, [], [], []], tempo, 0, () => stopPreview());
+    } catch (e) { toast('L\'audio non è disponibile in questa finestra'); return; }
+    pvBtn = btn; btn.innerHTML = PAUSE_ICON; btn.setAttribute('aria-label', 'Ferma');
+  }
+  function chooseTrack(idx) {
+    stopPreview();
+    $('dlgTracks').close();
+    if (+$('melTrack').value === idx) return;
+    $('melTrack').value = String(idx);
+    fromMidi(pvNew);
   }
   function fromXml(fillParts) {
     if (fillParts) {
@@ -2554,6 +2618,9 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
   $('melTrack').addEventListener('change', () => fromMidi(false));
+  $('trkOpen').addEventListener('click', () => openTracks(false));
+  $('trkClose').addEventListener('click', () => $('dlgTracks').close());
+  $('dlgTracks').addEventListener('close', stopPreview);
   $('chordTrack').addEventListener('change', () => fromMidi(false));
   $('part').addEventListener('change', () => fromXml(false));
   // gli aiuti lunghi (testo fisso, senza pulsanti dentro) si piegano a due righe, con «Mostra tutto» sotto.
