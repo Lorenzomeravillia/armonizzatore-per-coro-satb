@@ -39,3 +39,11 @@ assert.strictEqual(ex(plain).abc, plain); assert.strictEqual(ex(plain).changed, 
 assert.strictEqual(ex(H + '|: c4 :|').warn.length, 0);
 assert.ok(ex(H + 'c4 | d4 !D.C.! |]').warn.length === 1 && ex(H + 'c4 | "^Fine"d4 |]').warn.length === 1, 'D.C. / Fine');
 console.log('ritornelli ok');
+// 8. armonizzatore: solo i finali, e ogni riga w: resta una strofa
+const strofe = 'X:1\nT:S\nM:2/4\nL:1/8\nK:C\n|: c2 d2 | e4 :| f4 |]\nw: a b c d\nw: e f g h\n';
+assert.strictEqual(S.ritornelli.expand(strofe, { soloFinali: true }).changed, false, 'senza finali non si tocca');
+const fin = 'X:1\nT:S\nM:2/4\nL:1/8\nK:C\n|: c2 d2 |1 e4 :|2 f4 |]\nw: la la lu fi\nw: mo mo ma\n';
+const rf = S.ritornelli.expand(fin, { soloFinali: true, strofe: true });
+assert.strictEqual(notes(rf.abc), notes(H + 'c2 d2 | e4 | c2 d2 | f4 |'), 'finali per l\'armonizzatore');
+assert.strictEqual((rf.abc.match(/^w:/mg) || []).length, 2, 'due strofe restano due righe w:');
+console.log('ritornelli armonizzatore ok');

@@ -4,7 +4,9 @@
    la seconda volta canta la seconda riga. Un testo senza ritornelli torna indietro così com'è.
    D.C., D.S., Coda e Fine non sono gestiti: si segnalano in warn.
    expand(abc, opts) → { abc, changed, map: per ogni battuta srotolata la battuta scritta (da 0), warn: [] }
-   opts.barLen(text) → durata della battuta in sedicesimi (per riconoscere l'anacrusi); opts.full = durata della battuta intera */
+   opts.barLen(text) → durata della battuta in sedicesimi (per riconoscere l'anacrusi); opts.full = durata della battuta intera
+   opts.soloFinali: si srotola solo se ci sono finali [1 [2 (armonizzatore: i |: :| semplici li fanno già le strofe)
+   opts.strofe: ogni riga w: resta una strofa (armonizzatore): le stesse parole a ogni passaggio, una riga w: per strofa */
 (function (S) {
   'use strict';
 
@@ -158,10 +160,12 @@
     const warn = [];
     const body = abc.split(/^K:.*$/m).slice(1).join('');
     if (UNSUPPORTED.test(body)) warn.push('Il file contiene D.C., D.S., Coda o Fine: questi salti non li seguo, il brano suona come è scritto.');
-    if (!/\|:|:\||::|\[\d|\|\d/.test(body.replace(/"[^"]*"/g, '').replace(/^w:.*$/mg, ''))) return { abc, changed: false, map: null, warn };
+    const music = body.replace(/"[^"]*"/g, '').replace(/^w:.*$/mg, '').replace(/^%.*$/mg, '');
+    if (!/\|:|:\||::|\[\d|\|\d/.test(music)) return { abc, changed: false, map: null, warn };
     const { head, voices } = split(abc);
     const all = voices.map(barsOf);
     if (!all.length || !all[0].length) return { abc, changed: false, map: null, warn };
+    if (opts.soloFinali && !all.some(bs => bs.some(b => b.ending))) return { abc, changed: false, map: null, warn };
     // l'anacrusi: la prima battuta più corta delle altre (non si ripete quando un :| torna all'inizio)
     let pickup = false;
     if (opts.barLen && opts.full) { try { pickup = opts.barLen(all[0][0].s) < opts.full - 1e-6; } catch (e) { pickup = false; } }
@@ -177,11 +181,15 @@
         const grp = seq.slice(g, g + 4).filter(x => bars[x.i]);
         const music = grp.map((x, k) => bars[x.i].s.trim() + (g + k === seq.length - 1 ? ' |]' : ' |')).join(' ');
         outLines.push(music);
-        // una riga w: per gruppo: per ogni battuta la riga del passaggio giusto (o la prima)
-        const toks = [];
-        for (const x of grp) { const w = bars[x.i].w, n = slotsOf(bars[x.i].s); const t = (w[x.pass - 1] && w[x.pass - 1].length ? w[x.pass - 1] : w[0]) || []; for (let k = 0; k < n; k++) toks.push(t[k] || '*'); }
-        while (toks.length && toks[toks.length - 1] === '*') toks.pop();
-        if (toks.length) outLines.push('w: ' + joinLyr(toks));
+        // una riga w: per gruppo: per ogni battuta la riga del passaggio giusto (o la prima);
+        // con opts.strofe una riga per strofa, con le stesse parole a ogni passaggio
+        const nv = opts.strofe ? Math.max(1, ...grp.map(x => bars[x.i].w.length)) : 1;
+        for (let k = 0; k < nv; k++) {
+          const toks = [];
+          for (const x of grp) { const w = bars[x.i].w, n = slotsOf(bars[x.i].s), j = opts.strofe ? k : x.pass - 1; const t = (w[j] && w[j].length ? w[j] : opts.strofe ? [] : w[0]) || []; for (let q = 0; q < n; q++) toks.push(t[q] || '*'); }
+          while (toks.length && toks[toks.length - 1] === '*') toks.pop();
+          if (toks.length || (opts.strofe && nv > 1)) outLines.push('w: ' + joinLyr(toks));
+        }
       }
     });
     let out = outLines.join('\n') + '\n';
