@@ -249,8 +249,15 @@ function voiceDefs(abc) {
   return out;
 }
 function voiceText(abc, id) {
-  let cur = null; const out = [];
-  for (const line of abc.split('\n')) { const m = /^\s*\[?V:\s*([^\]\s]+)/.exec(line); if (m) cur = m[1]; if (cur === null || cur === id) out.push(line); }
+  // l'intestazione (fino a K:) vale per tutte le voci: le definizioni V: messe lì non cambiano voce,
+  // e delle definizioni si tiene solo quella della voce cercata
+  let cur = null, body = false; const out = [];
+  for (const line of abc.split('\n')) {
+    const m = /^\s*\[?V:\s*([^\]\s]+)/.exec(line);
+    if (!body) { if (/^K:/.test(line.trim())) body = true; if (!m || m[1] === id) out.push(line); continue; }
+    if (m) cur = m[1];
+    if (cur === null || cur === id) out.push(line);
+  }
   return out.join('\n');
 }
 function loadPiece(abc) {
