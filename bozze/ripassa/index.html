@@ -198,6 +198,7 @@ label.key{display:inline-flex;align-items:center;cursor:pointer}
 <script src="../../js/synth.js"></script>
 <script src="../../js/sing.js"></script>
 <script src="../../js/mp3.js"></script>
+<script src="../../js/ritornelli.js"></script>
 <script>
 {
 // ---------- i brani (inventati): 4 voci in 4/4, a blocchi di 4 battute ----------
@@ -260,7 +261,15 @@ function voiceText(abc, id) {
   }
   return out.join('\n');
 }
-function loadPiece(abc) {
+// i ritornelli scritti per intero, prima di tutto il resto: si suona e si vede il brano srotolato
+function unroll(abc) {
+  const defs = voiceDefs(abc), id = defs.length ? defs[0].id : null;
+  const s0 = SATB.parsers.parseABC(id ? voiceText(abc, id) : abc);
+  const head = abc.split(/^K:.*$/m)[0] + ((/^K:.*$/m.exec(abc) || [''])[0]);
+  return SATB.ritornelli.expand(abc, { full: s0.meter.num * 16 / s0.meter.den, barLen: t => SATB.parsers.parseABC(head + '\n' + t).end });
+}
+function loadPiece(abc0) {
+  const ex = unroll(abc0), abc = ex.abc;
   const defs = voiceDefs(abc);
   if (!defs.length) defs.push({ id: null, n: 'Voce', s: 'Voce' });
   const songs = defs.map(d => SATB.parsers.parseABC(d.id ? voiceText(abc, d.id) : abc, { tieSlots: true }));
@@ -283,7 +292,7 @@ function loadPiece(abc) {
   }
   let shown = abc.replace(/^Q:.*\n/m, '').replace(/^(X:.*)$/m, '$1\n%%staffsep 90\n%%gchordfont Helvetica 12');
   if (!/^%%score/m.test(shown) && defs[0].id) shown = shown.replace(/^(K:.*)$/m, '$1\n%%score [' + defs.map(d => d.id).join(' ') + ']');
-  return { title, defs, EV, BAR, starts, beat, NB, SEGS, ABC: shown, tempo: /^Q:/m.test(abc) ? s0.tempo : 72 };
+  return { title, defs, EV, BAR, starts, beat, NB, SEGS, ABC: shown, warn: ex.warn, map: ex.map, tempo: /^Q:/m.test(abc) ? s0.tempo : 72 };
 }
 const PIECE = loadPiece(BUILT[PIECE_ID] ? BUILT[PIECE_ID].abc : mine.find(m => m.id === PIECE_ID).abc);
 const { EV, NB, BAR, SEGS, ABC } = PIECE;
@@ -798,6 +807,7 @@ $('file').addEventListener('change', async e => {
   toast('Aperti ' + added.length + ' canti.'); go(added[0].id);
 });
 focus = segIdx(st.a);
+if (PIECE.warn && PIECE.warn.length) setTimeout(() => toast(PIECE.warn.join(' '), 6000), 600);
 draw(); paint(); scrollToBar(st.a); wake();
 document.fonts && document.fonts.ready.then(() => { draw(); paint(); scrollToBar(st.a); });
 }
