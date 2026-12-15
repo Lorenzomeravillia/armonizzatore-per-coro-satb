@@ -693,7 +693,9 @@
     finish(song, null);
     // testo cantato
     // (karaoke: una sillaba senza spazio dopo continua nella sillaba seguente; \\ e / vanno a capo)
-    const lyr = lyricEvents(mt);
+    // il testo può stare su una traccia a parte (.kar: traccia «Words»)
+    let lyr = lyricEvents(mt);
+    if (!lyr.some(lyricWord)) lyr = mid.tracks.map(lyricEvents).find(x => x.some(lyricWord)) || [];
     lyr.forEach((tx, i) => {
       if (tx.tick < off) return;
       const at = q(tx.tick);

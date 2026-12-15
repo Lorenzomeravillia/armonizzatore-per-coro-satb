@@ -147,5 +147,11 @@ function smf(tracks, div) {
   console.log('karaoke', ks.title, words, '|', P.formatChordLine(ks));
   check(words.startsWith('Can- ta- re in co- ro tut- ti in- sie- me'), 'sillabe del karaoke: ' + words);
   check(ks.title === 'Prova', 'titolo del brano: ' + ks.title);
+  // lo stesso testo su una traccia a parte, senza note (come nei .kar)
+  const mt = km.tracks[kg.melody], tx = mt.texts;
+  for (const x of km.tracks) x.texts = [];
+  km.tracks.push({ name: 'Words', notes: [], texts: tx, index: km.tracks.length, poly: 0, mean: 0 });
+  const k2 = P.midiToSong(km, P.guessTracks(km));
+  check(k2.melody.filter(n => n.lyric).length >= 10, 'testo da una traccia a parte: ' + k2.melody.filter(n => n.lyric).length);
 }
 console.log(process.exitCode ? 'accordi dalle voci: errori' : 'accordi dalle voci ok');
