@@ -330,6 +330,11 @@ details.legend{border-top:0;margin:0;padding:0}
 .arch button[aria-current=true]{border-color:color-mix(in srgb,var(--v2) 60%,var(--line));background:color-mix(in srgb,var(--v2) 10%,var(--panel))}
 .arch b{font-weight:600;overflow-wrap:anywhere}
 .arch small{color:var(--mute);font-size:13px}
+.trk li{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.trk li[aria-current=true]{border-color:color-mix(in srgb,var(--v2) 60%,var(--line));background:color-mix(in srgb,var(--v2) 10%,var(--panel))}
+.trk .tinfo{display:grid;gap:2px;min-width:0}
+.trk .tplay{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;padding:0}
+.trk .tplay svg{width:18px;height:18px}
 /* tasti al posto dei menu a tendina: una fila (o due) di tasti, premuto quello scelto */
 .seg.keys{grid-auto-flow:row;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr))}
 .seg.keys button{min-height:44px;line-height:1.15;padding:6px 4px;touch-action:manipulation}
@@ -701,6 +706,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <p class="hint" id="fileName"></p>
         <div id="midiSel" class="row" hidden>
           <label class="f" for="melTrack">Traccia della melodia<select id="melTrack"></select></label>
+          <button type="button" class="btn small" id="trkOpen">Ascolta le tracce</button>
           <label class="f" for="chordTrack">Accordi<select id="chordTrack"></select></label>
         </div>
         <label class="f" id="partSel" for="part" hidden>Parte con la melodia<select id="part"></select></label>
@@ -993,6 +999,11 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
   <input type="search" id="openFind" placeholder="Cerca per titolo o per nome" aria-label="Cerca nell'archivio" autocomplete="off">
   <p class="dnote" id="openNote" aria-live="polite"></p>
   <ul class="arch" id="openList"></ul>
+</dialog>
+<dialog class="dlg wide" id="dlgTracks" aria-labelledby="trkT">
+  <div class="dhead"><h2 id="trkT">Quale traccia canta la melodia?</h2><button type="button" class="btn small" id="trkClose">Chiudi</button></div>
+  <p class="dsub">Tocca ▶ per ascoltare una traccia, poi «Melodia» su quella giusta.</p>
+  <ul class="arch trk" id="trkList"></ul>
 </dialog>
 <dialog class="dlg" id="dlgExp" aria-labelledby="expT">
   <div class="dhead"><h2 id="expT">Esporta l'armonizzazione</h2><button type="button" class="btn small" id="expClose">Chiudi</button></div>

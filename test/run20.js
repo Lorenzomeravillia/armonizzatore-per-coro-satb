@@ -154,4 +154,21 @@ function smf(tracks, div) {
   const k2 = P.midiToSong(km, P.guessTracks(km));
   check(k2.melody.filter(n => n.lyric).length >= 10, 'testo da una traccia a parte: ' + k2.melody.filter(n => n.lyric).length);
 }
+
+// 6. dove la melodia tace per almeno una battuta (interludio) le altre voci cantano l'accordo su «Uh»; la pausa
+// corta di un respiro resta pausa
+{
+  const song = P.parseABC(`X:1\nM:4/4\nL:1/4\nK:C\n"C"c c "G"B z | "C"c2 G2 | "F"z4 | "G7"z4 | "C"e d "G"c B | "C"c4 |]`);
+  const h = E.harmonize(song, {});
+  const at = (i, t) => h.voices[i].find(n => n.start <= t && t < n.start + n.dur);
+  for (const t of [32, 40, 48, 56]) {
+    check(at(0, t).midi == null, 'soprani in pausa nell\'interludio, a ' + t);
+    for (const i of [1, 2, 3]) check(at(i, t).midi != null, 'voce ' + i + ' canta nell\'interludio, a ' + t);
+  }
+  check(at(3, 48).midi % 12 === 7, 'basso sul Sol di G7: ' + at(3, 48).midi);
+  check([0, 1, 2, 3].every(i => at(i, 12).midi == null), 'il respiro di un quarto resta pausa');
+  check(at(1, 32).lyric && at(1, 32).lyric.text === 'Uh', 'le voci cantano su Uh');
+  const off = E.harmonize(song, { fill: false });
+  check([1, 2, 3].every(i => off.voices[i].find(n => n.start <= 40 && 40 < n.start + n.dur).midi == null), 'fill: false lascia la pausa');
+}
 console.log(process.exitCode ? 'accordi dalle voci: errori' : 'accordi dalle voci ok');
