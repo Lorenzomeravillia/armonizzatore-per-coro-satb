@@ -1,5 +1,6 @@
 node_modules/
 *.png
 !icons/*.png
+!bozze/ripassa/icons/*.png
 .DS_Store
 __pycache__/
