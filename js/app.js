@@ -2423,7 +2423,12 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
       } else if (kind === 'xml') {
         st.xml = await readText(f); st.mid = null; fromXml(true);
       } else {
-        $('abc').value = await readText(f); setTab('abc'); st.fileSong = null; runSoon(0); return;
+        // un brano nuovo: la riga degli accordi del brano di prima non vale per questo (le sigle, se ci sono, le
+        // scrive l'ABC stesso o si ricavano dalle sue voci)
+        $('abc').value = await readText(f); setTab('abc'); st.fileSong = null;
+        $('chords').value = ''; st.abcFor = null; st.abcChordSig = null;
+        st.seed = 0; st.opts.transpose = 0; st.pendingNew = true;
+        runSoon(0); return;
       }
     } catch (e) {
       st.fileSong = null;
