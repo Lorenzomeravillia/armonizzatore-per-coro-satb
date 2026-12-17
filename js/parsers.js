@@ -680,7 +680,9 @@
     song.title = mid.title || mt.name || 'Brano MIDI';
     // le battute vuote prima della melodia (spesso il conteggio della batteria) si tolgono
     const barT = mid.division * 4 * song.meter.num / song.meter.den;
-    const firstT = mt.notes.length ? Math.min(...mt.notes.map(n => n.tick)) : 0;
+    // (un'introduzione suonata dagli strumenti invece resta: le voci la cantano sugli accordi)
+    let firstT = mt.notes.length ? Math.min(...mt.notes.map(n => n.tick)) : 0;
+    for (const tr of mid.tracks) if (!tr.drums) for (const n of tr.notes) if (n.tick < firstT) firstT = n.tick;
     const off = Math.max(0, Math.floor((firstT + mid.division / 8) / barT) * barT);
     const q = x => (x - off) / unit;
     song.melody = melodyLine(mt, mid.division).filter(n => n.tick >= off).map(n => ({ start: q(n.tick), dur: n.dur / unit, midi: n.midi, spell: null, lyric: null }));
@@ -1026,5 +1028,5 @@
     return s;
   }
 
-  S.parsers = { parseABC, readMIDI, guessTracks, midiToSong, musicXMLParts, musicXMLToSong, unzipMXL, parseChordLine, formatChordLine, estimateKey, detectChords, chordsFromVoices };
+  S.parsers = { parseABC, readMIDI, guessTracks, distinctTracks, midiToSong, musicXMLParts, musicXMLToSong, unzipMXL, parseChordLine, formatChordLine, estimateKey, detectChords, chordsFromVoices };
 })(globalThis.SATB = globalThis.SATB || {});

@@ -193,6 +193,8 @@ details summary{font-family:var(--serif);letter-spacing:.04em}
 .dlg{background:#24170b;border:1px solid var(--brassdk);border-radius:8px;box-shadow:0 20px 60px -10px #000}
 .dlg::backdrop{background:rgba(10,5,2,.6)}
 .arch button,.xlist button{background:#170e06;border-color:#000}
+.trk li{background:#170e06;border-color:#000}
+.trk li[aria-current=true]{border-color:var(--brass,#b8893a);background:#2a1a0b}
 .toast{background:var(--plate);color:var(--keyink);font-family:var(--serif);box-shadow:0 6px 18px -6px #000}
 .pill{font-family:var(--serif);letter-spacing:.03em;color:#2a1d10;box-shadow:0 4px 0 #9b6a1c,0 8px 20px -6px #000}
 .lyrbar{background:#24170b;border-color:var(--brassdk)}
