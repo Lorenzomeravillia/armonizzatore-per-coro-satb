@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="#f3e8d2"/>
+<rect x="0" y="420" width="512" height="92" fill="#c9362a"/>
+<g fill="#1a1009">
+<rect x="92" y="96" width="34" height="290"/>
+<rect x="146" y="96" width="12" height="290"/>
+<circle cx="196" cy="196" r="20"/><circle cx="196" cy="286" r="20"/>
+<circle cx="316" cy="196" r="20"/><circle cx="316" cy="286" r="20"/>
+<rect x="354" y="96" width="12" height="290"/>
+<rect x="386" y="96" width="34" height="290"/></g>
+<text x="256" y="484" font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="58" fill="#f3e8d2" text-anchor="middle" letter-spacing="4">RIPASSA</text>
+</svg>
