@@ -72,7 +72,8 @@
     let lastEv = null, tiePending = false, chordPending = null, broken = 0, tuplet = null;
     // sovrapposizione di voce (&): se ne prendono solo le sigle, nel loro punto della battuta; le note no
     let ovl = null;
-    let voiceId = null, skipVoice = false, inBody = false;
+    let voiceId = (opts && opts.voice) || null, skipVoice = false, inBody = false;
+    const voiceIds = [];
     let blockStart = 0, lastWasLyric = true, lyricsDone = false;
     const notes = song.melody, slots = [];
     const unitLen = () => {
@@ -102,11 +103,12 @@
       }
       else if (name === 'V') {
         const toks = val.split(/\s+/), id = toks[0];
+        if (id && !voiceIds.includes(id)) voiceIds.push(id);
         if (voiceId == null) voiceId = id;
         skipVoice = id !== voiceId;
         if (!skipVoice) setClef(clefOf(toks.slice(1)));
-        const wv = 'Il file ABC ha più voci: uso solo la prima (' + voiceId + ').';
-        if (skipVoice && !song.warnings.includes(wv)) song.warnings.push(wv);
+        const wv = 'Il file ABC ha più voci: la melodia è la prima (' + voiceId + ').';
+        if (skipVoice && !(opts && opts.voice) && !song.warnings.includes(wv)) song.warnings.push(wv);
       } else if (name === 'w' && !skipVoice) lyrics(val);
     }
     // chiave: con quella di violino ottava sotto (tenori) le note si scrivono un'ottava sopra il suono, come le disegna abcjs
@@ -287,7 +289,24 @@
     if (!inBody) song.warnings.push('Manca la riga K: (tonalità) nell\'ABC.');
     song.end = t;
     if (!song.title) song.title = 'Senza titolo';
-    return finish(song, raw);
+    finish(song, raw);
+    // un brano a più voci senza sigle (un canone, un coro già armonizzato): gli accordi si ricavano dalle voci,
+    // come per un MIDI con una traccia per voce
+    if (!(opts && opts.voice) && !raw.length && voiceIds.length > 1 && song.melody.length && S.engine) {
+      const vs = [song.melody].concat(voiceIds.filter(id => id !== voiceId).map(id => parseABC(text, { voice: id, tieSlots }).melody));
+      const n = vs.filter(v => v.length).length;
+      if (n > 1) {
+        const got = chordsFromVoices(vs, song);
+        if (got.chords.length) {
+          song.chords = finish(Object.assign(emptySong('abc'), { end: song.end, bars: song.bars.slice() }), got.chords).chords;
+          song.chordDoubts = got.doubts;
+          const where = got.doubts.slice(0, 12).map(d => S.engine.posLabel(song, d.start) + ': ' + d.why);
+          song.warnings = song.warnings.filter(w => !/^Il file ABC ha più voci/.test(w));
+          song.warnings.push('Il file ABC ha ' + n + ' voci: la melodia è la prima (' + voiceId + '), gli accordi sono ricavati da tutte.' + (got.doubts.length ? ' Da controllare a orecchio (' + got.doubts.length + '): ' + where.join('; ') + (got.doubts.length > 12 ? '; e altri ' + (got.doubts.length - 12) : '') + '.' : ''));
+        }
+      }
+    }
+    return song;
   }
 
   // ---------------- MIDI ----------------
@@ -477,7 +496,11 @@
   // (note di passaggio, di volta) contano poco; il basso suggerisce il rivolto. Se il movimento dice le stesse
   // note dell'accordo di prima, l'accordo continua. Restituisce le sigle e i punti dubbi da controllare.
   const VOICE_TEMPLATES = [['', [0, 4, 7], 0], ['m', [0, 3, 7], 0], ['7', [0, 4, 7, 10], 0.06], ['m7', [0, 3, 7, 10], 0.12], ['dim', [0, 3, 6], 0.1], ['maj7', [0, 4, 7, 11], 0.18], ['m7b5', [0, 3, 6, 10], 0.16], ['dim7', [0, 3, 6, 9], 0.16], ['sus4', [0, 5, 7], 0.2], ['+', [0, 4, 8], 0.35]];
+  const FEW = { bar: 0.3, group: 0.6, beat: 1.3 };
   function chordsFromVoices(voices, song) {
+    // poche voci (un canone, un duetto): due note non bastano a dire l'accordo, quindi l'armonia cambia di rado
+    // (al più ogni mezza battuta) e anche le battute dove canta una voce sola ricevono un accordo
+    const few = voices.filter(v => v.length).length <= 2;
     const E = S.engine, beat = E.beatLen(song), end = song.end;
     const tonic = T.keyTonic(song.key), minor = song.key.mode === 'minor';
     const scale = new Set((minor ? [0, 2, 3, 5, 7, 8, 10, 11] : [0, 2, 4, 5, 7, 9, 11]).map(x => mod(tonic + x, 12)));
@@ -490,6 +513,12 @@
       for (let t = b; t < nb; t += beat) grid.push(t);
     });
     const onGrid = new Set(grid);
+    if (few) {
+      // con poche voci un accordo per battuta o per mezza battuta (4/4, 2/2, 6/8, 12/8); la battuta in levare resta per movimenti
+      const bl = E.barLen(song), gs = T.groupStarts(song.meter), half = bl >= 12 && gs.length % 2 === 0 ? gs[gs.length / 2] : null;
+      const keep = t => { let b = 0; while (b + 1 < bars.length && bars[b + 1] <= t) b++; const nb = bars[b + 1] != null ? bars[b + 1] : end; return nb - bars[b] < bl && b === 0 || t === bars[b] || t - bars[b] === half; };
+      for (let i = grid.length - 1; i >= 0; i--) if (!keep(grid[i])) grid.splice(i, 1);
+    }
     // note di ogni voce, con il segno «probabile nota di passaggio»
     const all = [];
     for (const v of voices) {
@@ -507,7 +536,8 @@
     }
     // tutte le sigle possibili, sempre nello stesso ordine
     const CANDS = [];
-    for (const [suf, ivs, cost] of VOICE_TEMPLATES) for (let r = 0; r < 12; r++) {
+    // con poche voci solo triadi e settima di dominante: due note dicono troppo poco per una settima minore o una sus4
+    for (const [suf, ivs, cost] of VOICE_TEMPLATES) if (!few || ['', 'm', '7'].includes(suf)) for (let r = 0; r < 12; r++) {
       const tp = ivs.map(x => mod(r + x, 12));
       CANDS.push({ r, suf, tp, cost, diat: tp.every(pc => scale.has(pc)) });
     }
@@ -525,9 +555,14 @@
         if (!wc[tp[1]]) sc -= 0.4 * maxW;
         if (!wc[tp[2]]) sc -= 0.12 * maxW;
         if (tp.length > 3 && !wc[tp[3]]) sc -= 0.6 * maxW;
-        if (bpc === c.r) sc += 0.3 * maxW;
+        if (bpc === c.r) sc += (few ? 0.1 : 0.3) * maxW;
         else if (bpc != null && tp.includes(bpc)) sc += 0.05 * maxW;
         if (c.diat) sc += 0.12 * maxW;
+        // poche voci: una nota fuori scala che nessuno canta non si inventa, e la settima vuole la sua terza
+        else if (few && tp.some(pc => !scale.has(pc) && !wc[pc])) sc -= 0.8 * maxW;
+        if (few && tp.length > 3 && !wc[tp[1]]) sc -= 0.8 * maxW;
+        // e, tra due letture possibili di due note (Mi-Sol: Do o Mim?), quella con gli accordi principali (I, IV, V)
+        if (few && [0, 5, 7].includes(mod(c.r - tonic, 12))) sc += 0.35 * maxW;
         if (!scale.has(c.r)) sc -= 0.1 * maxW;
         if (c.r === tonic) sc += 0.04 * maxW;
         return (sc - c.cost * maxW) / maxW;
@@ -555,14 +590,14 @@
     // (le voci si muovono più spesso dell'armonia: un movimento solo non basta a cambiare accordo)
     const K = CANDS.length, groups = T.groupStarts(song.meter);
     const penalty = s => {
-      if (isBarStart(s)) return 0.3;
+      if (isBarStart(s)) return few ? FEW.bar : 0.3;
       let b = 0; while (b + 1 < bars.length && bars[b + 1] <= s) b++;
-      return groups.includes(s - bars[b]) ? 0.9 : 1.3;
+      return groups.includes(s - bars[b]) ? (few ? FEW.group : 0.9) : (few ? FEW.beat : 1.3);
     };
     let run = null; // tratto di movimenti con note, senza vuoti
     const runs = [];
     for (let i = 0; i < beats.length; i++) {
-      if (beats[i].empty || beats[i].nPcs < 2 && !run) { if (run) { runs.push(run); run = null; } continue; }
+      if (beats[i].empty || beats[i].nPcs < 2 && !run && !few) { if (run) { runs.push(run); run = null; } continue; }
       if (!run) run = [];
       run.push(i);
     }
@@ -578,7 +613,7 @@
         for (let k = 0; k < K; k++) {
           const stay = acc[k], move = acc[bi] - pen;
           // un movimento con una nota sola non cambia accordo
-          if (b.nPcs < 2 || stay >= move) { nx[k] = stay + (b.nPcs < 2 ? 0 : b.sc[k]); bk[k] = k; }
+          if (b.nPcs < 2 && !few || stay >= move) { nx[k] = stay + (b.nPcs < 2 && !few ? 0 : b.sc[k]); bk[k] = k; }
           else { nx[k] = move + b.sc[k]; bk[k] = bi; }
         }
         back.push(bk); acc = nx;
@@ -599,7 +634,8 @@
       for (let x = i; x <= j; x++) for (let pc = 0; pc < 12; pc++) { wc[pc] += beats[x].wc[pc]; wn[pc] += beats[x].wn[pc]; }
       const bpc = beats[i].bpc;
       let sym = name(c);
-      if (bpc != null && bpc !== c.r && c.tp.includes(bpc)) {
+      // con poche voci la più bassa non è un basso: niente rivolti
+      if (!few && bpc != null && bpc !== c.r && c.tp.includes(bpc)) {
         // il basso si scrive come nota dell'accordo (A/C#, non A/Db)
         const sp = T.spellInChord(60 + bpc, T.parseChord(sym), song.key.fifths);
         sym += '/' + (sp ? sp.step + (sp.alter > 0 ? '#'.repeat(sp.alter) : 'b'.repeat(-sp.alter)) : pcName(bpc, song.key.fifths));
@@ -617,7 +653,7 @@
       const why = [];
       if (!wc[c.r]) why.push('manca la fondamentale');
       else if (!wc[c.tp[1]] && c.suf !== 'sus4') why.push('manca la terza');
-      else if (nPcs <= 2) why.push('solo due note');
+      else if (nPcs <= 2 && !few) why.push('solo due note');
       if (rival >= 0 && mine - sc[rival] < 0.15) why.push('oppure ' + name(CANDS[rival]) + '?');
       else if (why.length && rival >= 0 && mine - sc[rival] < 0.5) why.push('forse ' + name(CANDS[rival]));
       if (why.length) doubts.push({ start: beats[i].s, sym, why: sym + ': ' + why.join(', ') });
