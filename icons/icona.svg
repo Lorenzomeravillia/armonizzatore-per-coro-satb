@@ -6,7 +6,7 @@
 <rect width="512" height="512" fill="url(#w)"/>
 <g stroke="#ffffff" stroke-opacity=".05" stroke-width="3" fill="none">
 <path d="M0 70 C150 50 330 95 512 60"/><path d="M0 150 C170 130 300 175 512 140"/><path d="M0 380 C160 360 340 400 512 370"/><path d="M0 455 C180 440 320 475 512 445"/></g>
-<g transform="translate(256 210) scale(0.78) translate(-256 -256)"><rect x="64" y="96" width="384" height="320" rx="34" fill="url(#b)" stroke="#5a4020" stroke-width="6"/>
+<g transform="translate(256 256) scale(0.7) translate(-256 -256)"><rect x="64" y="96" width="384" height="320" rx="34" fill="url(#b)" stroke="#5a4020" stroke-width="6"/>
 <g stroke="#2a1d10" stroke-width="7">
 <line x1="96" y1="168" x2="416" y2="168"/><line x1="96" y1="212" x2="416" y2="212"/><line x1="96" y1="256" x2="416" y2="256"/><line x1="96" y1="300" x2="416" y2="300"/><line x1="96" y1="344" x2="416" y2="344"/></g>
 <g fill="#2a1d10">
@@ -17,5 +17,7 @@
 <rect x="279" y="112" width="9" height="212"/></g>
 </g>
 <rect x="0" y="420" width="512" height="92" fill="#1a1009"/><rect x="0" y="420" width="512" height="4" fill="#8a6a3a"/>
-<text x="256" y="484" font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="58" fill="#d9b86a" text-anchor="middle" letter-spacing="4">HARMONY</text>
+<text x="256" y="484" font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="54" fill="#d9b86a" text-anchor="middle" letter-spacing="3">HARMONIST</text>
+<rect x="0" y="0" width="512" height="92" fill="#1a1009"/><rect x="0" y="88" width="512" height="4" fill="#8a6a3a"/>
+<text x="256" y="66" font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="58" fill="#d9b86a" text-anchor="middle" letter-spacing="8">SATB</text>
 </svg>
