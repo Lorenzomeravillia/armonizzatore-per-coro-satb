@@ -591,11 +591,29 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
   }
 
   // ---------- costruzione del brano ----------
+  // i finali 1° e 2° ([1 [2) si scrivono per intero prima di leggere la melodia; i ritornelli semplici |: :|
+  // restano come sono, perché la ripetizione la fanno già le strofe (js/ritornelli.js, lo stesso di Ripassa)
+  let ritAvvisato = null;
+  function readABC(txt) {
+    let ex = null;
+    if (S.ritornelli) {
+      try {
+        const s0 = P.parseABC(txt), head = txt.split(/^K:.*$/m)[0] + ((/^K:.*$/m.exec(txt) || [''])[0]);
+        ex = S.ritornelli.expand(txt, { soloFinali: true, strofe: true, full: s0.meter.num * 16 / s0.meter.den, barLen: t => P.parseABC(head + '\n' + t).end });
+      } catch (e) { ex = null; }
+    }
+    const song = P.parseABC(ex && ex.changed ? ex.abc : txt);
+    if (ex && (ex.changed || ex.warn.length) && ritAvvisato !== txt) {
+      ritAvvisato = txt;
+      setTimeout(() => toast((ex.changed ? 'Finali 1° e 2°: li ho scritti per intero, nell\'ordine in cui si cantano. ' : '') + ex.warn.join(' '), 6000), 300);
+    }
+    return song;
+  }
   function baseSong() {
     if (st.tab === 'abc') {
       const txt = $('abc').value;
       if (txt !== st.abcFor) {
-        st.abcSong = P.parseABC(txt); st.abcFor = txt;
+        st.abcSong = readABC(txt); st.abcFor = txt;
         const sig = st.abcSong.chords.length ? P.formatChordLine(st.abcSong) : null;
         if (sig && sig !== st.abcChordSig) $('chords').value = sig;
         st.abcChordSig = sig;
@@ -2970,7 +2988,7 @@ w: pre-cious_ did that grace ap-pear the hour I_ first be-lieved`;
     } else { st.fileSong = null; st.fileName = ''; $('fileName').textContent = ''; setTab('abc'); }
     // la riga degli accordi salvata vince su quella letta dall'ABC
     if (saved && saved.chords != null) {
-      if (st.tab === 'abc') { st.abcSong = P.parseABC($('abc').value); st.abcFor = $('abc').value; st.abcChordSig = st.abcSong.chords.length ? P.formatChordLine(st.abcSong) : null; }
+      if (st.tab === 'abc') { st.abcSong = readABC($('abc').value); st.abcFor = $('abc').value; st.abcChordSig = st.abcSong.chords.length ? P.formatChordLine(st.abcSong) : null; }
       $('chords').value = saved.chords;
     }
     if (saved && saved.tempo) { st.baseTempoFor = st.tab === 'abc' ? st.abcSong : st.fileSong; $('tempo').value = saved.tempo; }
