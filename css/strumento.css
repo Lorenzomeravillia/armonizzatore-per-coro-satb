@@ -224,6 +224,52 @@ details summary{font-family:var(--serif);letter-spacing:.04em}
   .shead .acts .btn{padding-left:9px;padding-right:9px}
   #sheetPlay{min-width:40px}
 }
+/* ── guida (js/guida.js): domanda alla prima apertura e quattro capitoli come tasti ── */
+.guida{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.guida:not([open]){display:none}
+#dlgBenv{padding:0 20px 18px}
+.guida .gplate{margin:0 -20px 16px;padding:12px 20px;background:var(--plate);color:var(--keyink);font:700 15px var(--serif);letter-spacing:.14em;text-transform:uppercase;text-align:center;box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
+#dlgBenv .dsub{font-size:16px;line-height:1.45;color:var(--ink)}
+#dlgBenv .dacts{justify-content:stretch}
+#dlgBenv .dacts .btn{flex:1 1 auto;min-height:46px}
+.gnote{margin:12px 0 0;font-size:13.5px;color:var(--mute)}
+@media(min-width:601px){.gphone{display:none}}
+#dlgGuida{width:min(640px,calc(100vw - 16px));max-height:calc(100dvh - 16px)}
+#dlgGuida .dhead{padding:14px 18px 0;margin-bottom:10px}
+.gtabs{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;padding:6px 6px 0;background:#120a04}
+.gtabs button{position:relative;display:grid;justify-items:center;gap:1px;min-height:54px;padding:6px 2px 8px;border:0;border-radius:0 0 5px 5px;
+  background:linear-gradient(180deg,#fffdf6,#e9e2d0);color:var(--keyink);font:600 15px var(--serif);letter-spacing:.02em;cursor:pointer;box-shadow:0 4px 0 #b9ae95}
+.gtabs button i{font:700 12px var(--mono);font-style:normal;opacity:.6}
+.gtabs button[aria-selected=true]{background:linear-gradient(180deg,#e6dfcc,#d4cab0);color:#b3271c;box-shadow:0 1px 0 #b9ae95;transform:translateY(3px)}
+.gtabs button[aria-selected=true] i{opacity:1;color:var(--led);text-shadow:0 0 6px rgba(255,74,46,.6)}
+.gbody{flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 18px 6px}
+.gpage h3{margin:0 0 8px;font-size:17px}
+.gpage p{margin:0 0 12px;line-height:1.5}
+.gpage .hint{font-size:14.5px}
+.gsteps{margin:0 0 12px;padding:0;list-style:none;counter-reset:g;display:grid;gap:10px}
+.gsteps li{counter-increment:g;position:relative;padding:10px 12px 10px 50px;background:#1a1009;border:1px solid #000;border-radius:6px;box-shadow:inset 0 1px 3px rgba(0,0,0,.6);line-height:1.45}
+.gsteps li::before{content:counter(g);position:absolute;left:12px;top:10px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+  background:var(--plate);color:var(--keyink);font:700 15px var(--serif);box-shadow:0 1px 2px #000}
+.glist{margin:0 0 12px;display:grid;gap:4px}
+.glist dt{font:700 16px var(--serif);letter-spacing:.04em;color:var(--brass);margin-top:6px}
+.glist dt small{font:400 13px var(--mono);color:var(--mute);letter-spacing:0;margin-left:6px}
+.glist dd{margin:0;line-height:1.45}
+.gkey{padding:10px 12px;border-left:3px solid var(--hl);background:#1a1009;border-radius:0 6px 6px 0}
+.gric{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.gric li{display:grid;gap:2px;padding:9px 12px;background:linear-gradient(180deg,#fffdf6,#e9e2d0);color:var(--keyink);border-radius:5px;box-shadow:0 3px 0 #b9ae95}
+.gric b{font:700 16px var(--serif);letter-spacing:.03em}
+.gric span{font-size:14.5px;line-height:1.35;color:#4a3a26}
+.gnav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 18px calc(14px + env(safe-area-inset-bottom));border-top:1px solid #000;background:#1a1009}
+.gnav .btn{min-height:44px;min-width:104px}
+.gdots{display:flex;gap:7px}
+.gdots i{width:8px;height:8px;border-radius:50%;background:#4a3320;box-shadow:inset 0 1px 2px #000}
+.gdots i.on{background:var(--led);box-shadow:0 0 7px var(--led)}
+@media(max-width:600px){
+  #dlgGuida{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;border:0}
+  .gtabs button{font-size:14px;min-height:50px}
+  .gbody{padding:14px 14px 6px}
+  .gnav{padding-left:14px;padding-right:14px}
+}
 /* iPhone con iOS più vecchio di 16.2: color-mix() non c'è e quelle tinte sparirebbero; qui le stesse in esadecimale.
    (light-dark() del foglio di base non serve: tutti i colori della veste sono in esadecimale qui sopra) */
 @supports not (color:color-mix(in srgb,red,blue)){

@@ -878,6 +878,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <button type="button" class="btn small" id="startFile">Carica un file</button>
         <button type="button" class="btn small" id="startAbc">Incolla l'ABC</button>
         <button type="button" class="btn small" id="startOpen">Apri dall'archivio</button>
+        <button type="button" class="btn small" id="startGuida">Guida</button>
       </div>
       <button type="button" class="startx" id="startX" aria-label="Nascondi questo riquadro">✕</button>
     </section>
@@ -889,6 +890,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
         <button type="button" class="btn small" id="cloudOpen">Apri</button>
         <button type="button" class="btn small" id="expBtn" aria-haspopup="dialog" title="MusicXML, MIDI, ABC">Esporta…</button>
         <button type="button" class="btn small" id="basiBtn" title="Un MP3 per voce, da mandare ai coristi">Basi MP3</button>
+        <button type="button" class="btn small" id="guidaBtn" aria-haspopup="dialog">Guida</button>
       </div>
     </div>
     <div class="player" id="player" role="region" aria-label="Ascolto">
@@ -1015,6 +1017,78 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
   <h2 id="askT"></h2>
   <p class="dsub" id="askTxt"></p>
   <div class="dacts" id="askActs"></div>
+</dialog>
+<dialog class="dlg guida" id="dlgBenv" aria-labelledby="benvT">
+  <p class="gplate" aria-hidden="true">Armonizzatore SATB</p>
+  <h2 id="benvT">Prima volta qui?</h2>
+  <p class="dsub">Vuoi una guida di due minuti? Spiega come portare dentro un brano e quali armonizzazioni si possono ottenere.</p>
+  <div class="dacts"><button type="button" class="btn primary" id="benvSi">Sì, mostrami la guida</button><button type="button" class="btn" id="benvNo">No, grazie</button></div>
+  <p class="gnote">La ritrovi quando vuoi nel tasto <b>Guida</b><span class="gphone"> (sul telefono, nel menu File)</span>.</p>
+</dialog>
+<dialog class="dlg wide guida" id="dlgGuida" aria-labelledby="guidaT">
+  <div class="dhead"><h2 id="guidaT">Guida</h2><button type="button" class="btn small" id="guidaClose">Chiudi</button></div>
+  <div class="gtabs" role="tablist" aria-label="Capitoli della guida">
+    <button type="button" role="tab" id="gt0" aria-controls="gp0" aria-selected="true"><i>1</i>In breve</button>
+    <button type="button" role="tab" id="gt1" aria-controls="gp1" aria-selected="false" tabindex="-1"><i>2</i>Il brano</button>
+    <button type="button" role="tab" id="gt2" aria-controls="gp2" aria-selected="false" tabindex="-1"><i>3</i>Armonie</button>
+    <button type="button" role="tab" id="gt3" aria-controls="gp3" aria-selected="false" tabindex="-1"><i>4</i>Dettagli</button>
+  </div>
+  <div class="gbody" id="guidaBody">
+    <section class="gpage" id="gp0" role="tabpanel" aria-labelledby="gt0">
+      <h3>Dalla melodia al coro a quattro voci</h3>
+      <p>Dai all'app una melodia con i suoi accordi: lei scrive soprani, contralti, tenori e bassi, con le regole del canto corale, ogni voce nella sua estensione.</p>
+      <ol class="gsteps">
+        <li><b>Porta dentro il brano.</b> Caricalo da un file (MusicXML, MIDI o ABC) oppure scrivilo nell'editor.</li>
+        <li><b>Scegli come armonizzare.</b> Nella scheda <b>Strofe</b> una ricetta per ogni strofa, dalla più semplice alla più ricca.</li>
+        <li><b>Ascolta e porta via.</b> ▶ fa sentire il coro; <b>Esporta</b> dà la partitura per MuseScore o Finale; <b>Basi MP3</b> fa un file per ogni voce, da mandare ai coristi.</li>
+      </ol>
+      <p class="hint">Alla prima apertura c'è un brano d'esempio: puoi provare tutto su quello.</p>
+    </section>
+    <section class="gpage" id="gp1" role="tabpanel" aria-labelledby="gt1" hidden>
+      <h3>Portare dentro il brano</h3>
+      <dl class="glist">
+        <dt>MusicXML <small>.musicxml .xml .mxl</small></dt>
+        <dd>Da MuseScore, Finale, Sibelius, Dorico. L'app prende la melodia, il testo e le sigle degli accordi, se ci sono. Con più parti scegli quella che canta la melodia.</dd>
+        <dt>MIDI <small>.mid</small></dt>
+        <dd>Ascolti le tracce e tocchi quella della melodia. Gli accordi l'app li ricava dalle altre tracce e ti segnala i punti dubbi da controllare.</dd>
+        <dt>ABC <small>.abc o testo incollato</small></dt>
+        <dd>Il formato di testo della musica. Se le voci sono già due o più, gli accordi si ricavano da quelle.</dd>
+        <dt>Editor</dt>
+        <dd>Per scrivere a mano: tocchi il rigo all'altezza della nota, la senti e scegli la durata. Accordi e testo si aggiungono dopo.</dd>
+      </dl>
+      <p class="gkey"><b>Gli accordi non li inventa l'app</b> dalla sola melodia: li prende dal file o dalle altre voci. Se mancano, le sigle le scrivi nella scheda <b>Accordi</b> (<code>| C | Am | F G | C |</code>) o le tocchi sulla partitura. Un PDF o una foto dello spartito vanno prima trascritti.</p>
+      <p class="hint">I file si caricano dalla scheda <b>Melodia</b>, «Carica un file». Con <b>Apri</b> (sul telefono nel menu File) trovi l'<b>archivio condiviso</b>, con i brani già salvati dal gruppo.</p>
+    </section>
+    <section class="gpage" id="gp2" role="tabpanel" aria-labelledby="gt2" hidden>
+      <h3>Che armonizzazione: le ricette</h3>
+      <p>Ogni strofa ha la sua ricetta, scelta con un tocco nella scheda <b>Strofe</b>. Per esempio la prima strofa semplice e l'ultima ricca.</p>
+      <ul class="gric">
+        <li><b>Inno semplice</b><span>Gli accordi come li hai scritti, tutto il coro insieme. Parti facili.</span></li>
+        <li><b>Coro popolare</b><span>La seconda voce a terze, il basso che canta una linea. Parti facili.</span></li>
+        <li><b>Tre voci</b><span>Una sezione tace, i bassi fanno il basso. Parti facili.</span></li>
+        <li><b>Accordi tenuti</b><span>La melodia canta le parole, le altre voci tengono l'accordo su una vocale. Parti medie.</span></li>
+        <li><b>Arrangiamento ricco</b><span>Idee armoniche, ritardi, qualche cromatismo. Parti medie.</span></li>
+      </ul>
+      <p class="hint"><b>Un'altra soluzione</b>, sopra la partitura, propone un'altra disposizione delle voci con le stesse scelte.</p>
+    </section>
+    <section class="gpage" id="gp3" role="tabpanel" aria-labelledby="gt3" hidden>
+      <h3>Per chi vuole scegliere tutto</h3>
+      <dl class="glist">
+        <dt>Avanzate <small>scheda Strofe</small></dt>
+        <dd>Ogni ricetta è fatta di quattro scelte che puoi cambiare una per una. <b>Colore</b>: quante idee armoniche, da Semplice ad Audace. <b>Carattere</b>: Classico, Inno, Terze, Popolare, A orecchio. <b>Voci</b> che cantano: quattro, tre, o meno con l'accompagnamento. <b>Bassi</b>: come le altre voci o «bom» sui tempi.</dd>
+        <dt>Idee</dt>
+        <dd>L'elenco delle idee armoniche usate (settime, ritardi, dominanti secondarie…): ognuna si ascolta e si toglie o si aggiunge con una spunta.</dd>
+        <dt>Coro</dt>
+        <dd>Tonalità, difficoltà delle parti, estensione di ogni voce (coro amatoriale o preparato).</dd>
+        <dt>Mixer</dt>
+        <dd>Volume e timbro di ogni voce, le parole cantate, riverbero e basi MP3.</dd>
+        <dt>Controllo della scrittura</dt>
+        <dd>In fondo alla pagina: segnala quinte e ottave parallele e gli altri punti da guardare.</dd>
+      </dl>
+      <p class="hint">In ogni scheda Strofe c'è anche «Che cosa fanno le ricette e i menu delle Avanzate», con la spiegazione completa.</p>
+    </section>
+  </div>
+  <div class="gnav"><button type="button" class="btn" id="guidaPrev">Indietro</button><span class="gdots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><button type="button" class="btn primary" id="guidaNext">Avanti</button></div>
 </dialog>
 <div class="ed" id="ed" hidden role="dialog" aria-modal="true" aria-label="Editor della melodia">
   <div class="edtop">
@@ -1158,6 +1232,7 @@ div.f{display:grid;gap:6px;font-size:14px;font-weight:500}
 <script src="js/cloud.js"></script>
 <script src="js/app.js"></script>
 <script src="js/veste.js"></script>
+<script src="js/guida.js"></script>
 <script src="js/editor.js"></script>
 </body>
 </html>
